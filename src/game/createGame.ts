@@ -8,6 +8,7 @@ export function createGame(options: {
   tickHz: number;
   monsterIds: readonly string[];
   playerRadius: number;
+  afterTick?: () => void;
 }): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
@@ -27,6 +28,7 @@ export function createGame(options: {
         game.registry.set('tickHz', options.tickHz);
         game.registry.set('monsterIds', options.monsterIds);
         game.registry.set('playerRadius', options.playerRadius);
+        game.registry.set('afterTick', options.afterTick ?? null);
       },
     },
   });

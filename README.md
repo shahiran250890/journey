@@ -1,6 +1,6 @@
 # Browser MMORPG POC
 
-Milestone 2 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a short dungeon stub, and fight the monsters camped in the overworld. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Loot, quests, classes, and leveling are later milestones.
+Milestone 3 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a short dungeon stub, fight the monsters camped in the overworld, and level up. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Loot, quests, and classes are later milestones.
 
 Requirements v0.2 are the source of the content. Where Muhammad approved different numbers for this milestone, the JSON uses those numbers.
 
@@ -60,11 +60,13 @@ Signed-off skill names live in `content/classes.json`. Classless: Basic melee at
 
 Proposed, and marked `"status": "proposed"` until they are signed off: basic-attack damage and cooldowns, dodge distance and i-frames, heal-on-kill, crits, and every monster's combat stats. They live in `content/combat.json` and `content/monsters.json`. The reasoning is in `docs/tuning.md`. Class skill numbers stay off `content/classes.json` (`skillNumbers` is still `unagreed`).
 
-Still not in the JSON, because the requirements do not give a number: the absolute XP amount for level 1 and the stat multipliers beyond the proposed combat formulas. `xpMultiplierForLevel` returns the relative cost. Level 1 is `1`, level 2 is `1.2`, level 3 is `1.44`. Killing a monster adds its XP onto the player. Nothing spends that XP yet.
+Proposed, and marked `"status": "proposed"` in `content/progression.json`: level 2 costs 100 XP, the level cap is 20, and a level-up refills HP. The reasoning and the XP table for levels 1–20 are in `docs/tuning.md`. `xpToNextLevel` rounds each 20% step to a whole number. Killing a monster adds its XP, and crossing the bar levels the character.
 
-## Save stub
+## Save
 
-`createSaveStore` is the interface Milestone 3 will fill in: load, save, clear, a version number, and a migration hook. The IndexedDB adapter (`mmorpg-poc` / object store `saves`) round-trips a version 1 placeholder. A version 0 record is migrated on load. Full character saves, slots, and autosave are not implemented.
+One IndexedDB slot, `slot-1`, in the database `mmorpg-poc`. The record is version 2: level, total XP, base stats, allocated points, unspent points, zone, position, and attack style. Version 0 and the Milestone 0 placeholder (version 1) migrate to a fresh level-1 character. A corrupt record logs a warning and starts a fresh character. The game loads the slot on boot.
+
+Autosave runs on level-up, on confirming an allocation, on a zone change, every 30 seconds, and on `beforeunload` or when the tab is hidden. HP is not stored. Loading restores full HP. Three slots, a title screen, and export/import stay later, with the rest of the proposed save policy.
 
 ## Maps
 
@@ -92,13 +94,13 @@ Depth is the screen Y of a sprite's foot. Taller things (trees, houses, the char
 
 ## Debug panel
 
-The panel is not in the DOM during normal play. Press `` ` `` (backtick) to toggle it. `?debug=1` opens it on load. It shows FPS, the simulation tick, the configured tick rate, the current zone, and the character position. Teleport buttons go to town, the overworld, and the dungeon entrance (a spot in the overworld, in front of the cave). Coordinate teleport stays in the current zone. Show collision draws the blockers. Show hitboxes draws body, aggro, and attack radii. God mode ignores damage. Kill all defeats every living monster in the current zone. Spawn each places one of each monster beside the player. Set player HP writes the current health, and 0 kills. Grant XP, force rarity, and spawn item still only log. Reset save clears slot `slot-1` through the save interface.
+The panel is not in the DOM during normal play. Press `` ` `` (backtick) to toggle it. `?debug=1` opens it on load. It shows FPS, the simulation tick, the configured tick rate, the current zone, and the character position. Teleport buttons go to town, the overworld, and the dungeon entrance (a spot in the overworld, in front of the cave). Coordinate teleport stays in the current zone. Show collision draws the blockers. Show hitboxes draws body, aggro, and attack radii. God mode ignores damage. Kill all defeats every living monster in the current zone. Spawn each places one of each monster beside the player. Set player HP writes the current health, and 0 kills. Grant XP adds that much experience. Set level jumps to a level and sets XP to the start of its bar. Force rarity and spawn item still only log. Save now, Load, and Wipe save use slot `slot-1`.
 
-Checkboxes blur after a click. While a text field is focused, Phaser releases those keys so 1, 2, 3, WASD, R, and Space can be typed. F7, F8, and F9 work only while the debug panel is open. R on the death screen respawns even when the panel is closed.
+Checkboxes blur after a click. While a text field or the character sheet is focused, Phaser releases gameplay keys so they are not swallowed, including on the same turn as the click. F7, F8, and F9 work only while the debug panel is open. R on the death screen respawns even when the panel is closed.
 
 ## Playing
 
-WASD moves. The mouse aims. Left click uses the current basic attack. 1 is melee, 2 is magic, 3 is ranged. Space dodges, with a short window where hits do not land. The overlay shows health, the current style, and the dodge cooldown. Each monster has its own health bar. At 0 HP a death screen appears. Respawn returns you to town at full health and keeps XP, style, and god mode. Monsters idle, chase inside their aggro radius, attack in range, and walk home if they are pulled past the leash. A defeated monster comes back on its respawn timer. A kill heals the player by the proposed heal-on-kill amount.
+WASD moves. The mouse aims. Left click uses the current basic attack. 1 is melee, 2 is magic, 3 is ranged. Space dodges, with a short window where hits do not land. C opens the character sheet and Esc closes it. While the sheet is focused, WASD and attacks do not reach the simulation. Points you add there stay pending until Confirm, and Confirm is final. The overlay shows level, an XP bar, health, the current style, and the dodge cooldown. Each monster has its own health bar. A level-up flashes the character gold, floats the new level, and refills HP. At 0 HP a death screen appears. Respawn returns you to town at full health and keeps level, XP, stats, style, and god mode. Monsters idle, chase inside their aggro radius, attack in range, and walk home if they are pulled past the leash. A defeated monster comes back on its respawn timer. A kill heals the player by the proposed heal-on-kill amount and adds that monster's XP.
 
 ## Scripts
 
@@ -142,4 +144,4 @@ When `PAGES_ENABLED` is `true`, a push to `main` builds with `BASE_PATH=/journey
 
 ## Tests
 
-Unit tests cover the seeded RNG, the fixed-tick clock, command-driven simulation and interpolation, collision and sliding, the lake tile that used to be a gap, camp-mark color, Tiled map parsing, the shipped maps (including a scripted walk from town to the dungeon and back), the shipped content schema (including rejection of the old +10-all rule, the old class thresholds, and skill names that were not signed off), rarity tickets, damage, cooldowns, monster AI, death and respawn, heal-on-kill, the migration hook, and an IndexedDB round-trip through `fake-indexeddb`. Projection math, camera bounds, depth order, text-entry focus, and the `?debug=1` rule are tested too.
+Unit tests cover the seeded RNG, the fixed-tick clock, command-driven simulation and interpolation, collision and sliding, the lake tile that used to be a gap, camp-mark color, Tiled map parsing, the shipped maps (including a scripted walk from town to the dungeon and back), the shipped content schema (including rejection of the old +10-all rule, the old class thresholds, and skill names that were not signed off), rarity tickets, damage, cooldowns, monster AI, death and respawn, heal-on-kill, the XP curve, level-up, point allocation, derived stats, save migration from the Milestone 0 stub, corrupt-save fallback, and an IndexedDB round-trip through `fake-indexeddb`. Projection math, camera bounds, depth order, text-entry focus, and the `?debug=1` rule are tested too. Playwright covers debug typing, including a field that is typed into on the same turn it is focused, and the character sheet.

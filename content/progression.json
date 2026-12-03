@@ -1,9 +1,12 @@
 {
+  "status": "proposed",
   "startingLevel": 1,
-  "levelCap": null,
+  "levelCap": 20,
+  "xpForLevelTwo": 100,
   "xpGrowthRatio": 1.2,
   "levelUpAllStats": 2,
   "freePointsPerLevel": 5,
   "unspentPointsPersist": true,
+  "refillHpOnLevelUp": true,
   "tickHz": 20
 }

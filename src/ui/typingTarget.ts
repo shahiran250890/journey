@@ -21,6 +21,17 @@ export interface TextEntryLike {
  * True when WASD should be ignored because the player is typing.
  * Checkboxes, radios, ranges, and selects do not count.
  */
+/**
+ * True when gameplay keys should be ignored: a text field, or any focused
+ * control inside a character sheet (or another `[data-blocks-gameplay]` panel).
+ */
+export function blocksGameplayInput(target: object | null): boolean {
+  if (isTextEntryTarget(target)) return true;
+  if (target === null) return false;
+  const element = target as { closest?: (selector: string) => unknown };
+  return typeof element.closest === 'function' && element.closest('[data-blocks-gameplay]') != null;
+}
+
 export function isTextEntryTarget(target: object | null): boolean {
   if (target === null) return false;
   const element = target as TextEntryLike;

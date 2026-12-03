@@ -32,6 +32,18 @@ test('types gameplay keys into a debug field without moving or attacking', async
   await expect(page.getByRole('button', { name: '1 Melee' })).toHaveClass(/style-on/);
 });
 
+test('keeps the first keys typed into Teleport X on the same turn as focus', async ({ page }) => {
+  await page.goto('/?debug=1');
+  await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible();
+  const field = page.getByRole('textbox', { name: 'Teleport X' });
+  await field.click();
+  await page.keyboard.type('12.5', { delay: 0 });
+  await expect(field).toHaveValue(/1/);
+  await expect(field).toHaveValue(/2/);
+  await expect(field).toHaveValue(/\./);
+  await expect(field).toHaveValue(/5/);
+});
+
 test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death screen', async ({
   page,
 }) => {

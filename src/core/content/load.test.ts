@@ -6,12 +6,15 @@ describe('content schema', () => {
   it('accepts the shipped config and locks the approved numbers', () => {
     const content = loadShippedContent();
     expect(content.progression).toMatchObject({
+      status: 'proposed',
       startingLevel: 1,
-      levelCap: null,
+      levelCap: 20,
+      xpForLevelTwo: 100,
       xpGrowthRatio: 1.2,
       levelUpAllStats: 2,
       freePointsPerLevel: 5,
       unspentPointsPersist: true,
+      refillHpOnLevelUp: true,
       tickHz: 20,
     });
     expect(content.stats.map((stat) => [stat.id, stat.startingValue])).toEqual([

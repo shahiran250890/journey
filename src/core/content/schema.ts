@@ -12,12 +12,15 @@ const statDefinition = z
 
 const progressionSchema = z
   .object({
+    status: z.literal('proposed'),
     startingLevel: z.literal(1),
-    levelCap: z.null(),
+    levelCap: z.number().int().positive(),
+    xpForLevelTwo: z.number().int().positive(),
     xpGrowthRatio: z.literal(1.2),
     levelUpAllStats: z.literal(2),
     freePointsPerLevel: z.literal(5),
     unspentPointsPersist: z.literal(true),
+    refillHpOnLevelUp: z.literal(true),
     tickHz: z.literal(20),
   })
   .strict();

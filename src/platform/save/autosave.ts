@@ -1,12 +1,17 @@
+import { EQUIP_SLOTS } from '../../core/loot/types.ts';
 import { STAT_IDS } from '../../core/progression.ts';
 import type { CharacterSave } from '../../core/save/character.ts';
 import type { SaveStore } from '../../core/save/types.ts';
+
+export const NEWER_SAVE_BLOCKED = 'Not saved: a newer save is present';
 
 export interface SaveFingerprint {
   level: number;
   zoneId: string;
   unspent: number;
   allocated: string;
+  items: string;
+  equipment: string;
 }
 
 export function fingerprint(save: CharacterSave): SaveFingerprint {
@@ -15,6 +20,8 @@ export function fingerprint(save: CharacterSave): SaveFingerprint {
     zoneId: save.zoneId,
     unspent: save.unspent,
     allocated: STAT_IDS.map((id) => save.allocated[id]).join(','),
+    items: save.items.map((item) => item.instanceId).join(','),
+    equipment: EQUIP_SLOTS.map((slot) => save.equipment[slot] ?? '').join(','),
   };
 }
 
@@ -22,11 +29,12 @@ export function fingerprint(save: CharacterSave): SaveFingerprint {
 export function autosaveTrigger(
   previous: SaveFingerprint | null,
   next: SaveFingerprint,
-): 'level-up' | 'zone' | 'allocate' | null {
+): 'level-up' | 'zone' | 'allocate' | 'loot' | null {
   if (previous === null) return null;
   if (next.level !== previous.level) return 'level-up';
   if (next.zoneId !== previous.zoneId) return 'zone';
   if (next.unspent !== previous.unspent || next.allocated !== previous.allocated) return 'allocate';
+  if (next.items !== previous.items || next.equipment !== previous.equipment) return 'loot';
   return null;
 }
 
@@ -69,8 +77,11 @@ export function createAutosave(options: {
 } {
   let previous: SaveFingerprint | null = null;
   let paused = false;
-  const write = (save: CharacterSave) => {
-    if (paused) return Promise.resolve();
+  const write = (save: CharacterSave, manual: boolean) => {
+    if (paused) {
+      if (manual) return Promise.reject(new Error(NEWER_SAVE_BLOCKED));
+      return Promise.resolve();
+    }
     return options.store.save(options.slotId, save);
   };
   return {
@@ -82,12 +93,12 @@ export function createAutosave(options: {
       const next = fingerprint(save);
       const reason = autosaveTrigger(previous, next);
       previous = next;
-      if (reason) void write(save);
+      if (reason) void write(save, false);
     },
     saveNow() {
       const save = options.read();
       previous = fingerprint(save);
-      return write(save);
+      return write(save, true);
     },
     pause() {
       paused = true;
@@ -97,7 +108,7 @@ export function createAutosave(options: {
     },
     start() {
       const flush = () => {
-        void write(options.read());
+        void write(options.read(), false);
       };
       bindAutosaveFlush(
         {

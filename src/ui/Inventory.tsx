@@ -1,0 +1,262 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { rarityAtLeast, rarityLabel, type RarityId } from '../core/loot/types.ts';
+import { isTextEntryTarget } from './typingTarget.ts';
+import { getHudState, subscribeHud, type HudItem, type HudState } from './hudStore.ts';
+
+const CONFIRM_FROM = 'epic';
+
+export function InventoryRoot(props: {
+  onEquip: (instanceId: string) => void;
+  onUnequip: (slot: string) => void;
+  onDrop: (instanceId: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [hud, setHud] = useState<HudState>(getHudState());
+  const openRef = useRef(open);
+  openRef.current = open;
+  useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.repeat) return;
+      if (event.code === 'Escape') {
+        if (!openRef.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        return;
+      }
+      if (event.code !== 'KeyI' || isTextEntryTarget(event.target)) return;
+      event.preventDefault();
+      setOpen((value) => !value);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  if (!open) return null;
+  return (
+    <InventoryPanel
+      hud={hud}
+      onClose={() => setOpen(false)}
+      onEquip={props.onEquip}
+      onUnequip={props.onUnequip}
+      onDrop={props.onDrop}
+    />
+  );
+}
+
+function InventoryPanel(props: {
+  hud: HudState;
+  onClose: () => void;
+  onEquip: (instanceId: string) => void;
+  onUnequip: (slot: string) => void;
+  onDrop: (instanceId: string) => void;
+}) {
+  const panelRef = useRef<HTMLElement>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
+  const bag = props.hud.items.filter((item) => !item.equipped);
+  const selected = props.hud.items.find((item) => item.instanceId === selectedId) ?? null;
+  const hovered = props.hud.items.find((item) => item.instanceId === hoverId) ?? null;
+  const cells = Array.from({ length: props.hud.capacity }, (_, index) => bag[index] ?? null);
+  const equipped = (slot: string) =>
+    props.hud.items.find((item) => item.equipped && item.slot === slot) ?? null;
+  return (
+    <aside
+      ref={panelRef}
+      className="inventory"
+      role="dialog"
+      aria-label="Inventory"
+      tabIndex={-1}
+      data-blocks-gameplay="true"
+    >
+      <header className="debug-heading">
+        <p className="debug-kicker">Pack</p>
+        <h1>
+          Inventory {bag.length}/{props.hud.capacity}
+        </h1>
+        <p className="debug-note">
+          I toggles this pack. Esc closes it. Walk over a drop to pick it up.
+        </p>
+      </header>
+      <div className="inventory-body">
+        <div className="inventory-grid" role="list">
+          {cells.map((item, index) => (
+            <button
+              key={item?.instanceId ?? `empty-${index}`}
+              type="button"
+              role="listitem"
+              className={item && item.instanceId === selectedId ? 'slot slot-on' : 'slot'}
+              style={item ? { borderColor: item.color, color: item.color } : undefined}
+              disabled={!item}
+              aria-label={
+                item ? `${rarityLabel(item.rarity as RarityId)} ${item.name}` : 'Empty slot'
+              }
+              onClick={() => setSelectedId(item?.instanceId ?? null)}
+              onMouseEnter={() => setHoverId(item?.instanceId ?? null)}
+              onMouseLeave={() => setHoverId(null)}
+              onFocus={() => setHoverId(item?.instanceId ?? null)}
+              onBlur={() => setHoverId(null)}
+            >
+              {item ? item.name : ''}
+            </button>
+          ))}
+        </div>
+        <div className="inventory-side">
+          <ul className="equip-slots">
+            {['weapon', 'armour', 'helmet', 'boots', 'accessory', 'artifact'].map((slot) => {
+              const item = equipped(slot);
+              return (
+                <li key={slot}>
+                  <span className="equip-slot-name">{slot}</span>
+                  <span style={item ? { color: item.color } : undefined}>
+                    {item ? item.name : 'Empty'}
+                  </span>
+                  {item ? (
+                    <button type="button" onClick={() => props.onUnequip(slot)}>
+                      Unequip
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {selected ? (
+            <ItemDetail
+              item={selected}
+              equipped={equipped(selected.slot)}
+              onEquip={() => props.onEquip(selected.instanceId)}
+              onDrop={() => {
+                if (rarityAtLeast(selected.rarity as RarityId, CONFIRM_FROM)) {
+                  setConfirmId(selected.instanceId);
+                  return;
+                }
+                props.onDrop(selected.instanceId);
+                setSelectedId(null);
+              }}
+            />
+          ) : (
+            <p className="debug-note">Select an item to equip or drop it.</p>
+          )}
+        </div>
+      </div>
+      {hovered ? <ItemTooltip item={hovered} equipped={equipped(hovered.slot)} /> : null}
+      {confirmId ? (
+        <div className="confirm" role="alertdialog" aria-label="Confirm drop">
+          <p>
+            Drop this{' '}
+            {props.hud.items.find((item) => item.instanceId === confirmId)?.name ?? 'item'}? It
+            lands on the ground. Epic and above ask first.
+          </p>
+          <div className="sheet-actions">
+            <button
+              type="button"
+              onClick={() => {
+                props.onDrop(confirmId);
+                setConfirmId(null);
+                setSelectedId(null);
+              }}
+            >
+              Drop
+            </button>
+            <button type="button" onClick={() => setConfirmId(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <button type="button" onClick={props.onClose}>
+        Close
+      </button>
+    </aside>
+  );
+}
+
+function ItemDetail(props: {
+  item: HudItem;
+  equipped: HudItem | null;
+  onEquip: () => void;
+  onDrop: () => void;
+}) {
+  return (
+    <div className="item-detail">
+      <p style={{ color: props.item.color }}>
+        {rarityLabel(props.item.rarity as RarityId)} {props.item.name}
+      </p>
+      <ItemStats item={props.item} equipped={props.equipped} />
+      <div className="sheet-actions">
+        <button type="button" onClick={props.onEquip}>
+          Equip
+        </button>
+        <button type="button" onClick={props.onDrop}>
+          Drop
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ItemTooltip(props: { item: HudItem; equipped: HudItem | null }) {
+  return (
+    <div className="item-tooltip" role="tooltip">
+      <p style={{ color: props.item.color }}>
+        {rarityLabel(props.item.rarity as RarityId)} {props.item.name}
+      </p>
+      <ItemStats item={props.item} equipped={props.equipped} />
+    </div>
+  );
+}
+
+function ItemStats(props: { item: HudItem; equipped: HudItem | null }) {
+  const worn = props.equipped;
+  const same = worn?.instanceId === props.item.instanceId;
+  return (
+    <>
+      <ul className="item-lines">
+        {props.item.lines.map((line, index) => (
+          <li key={`${line.stat}-${line.source}-${index}`}>
+            {line.stat} +{line.amount}
+            {line.source === 'affix' ? ' affix' : ''}
+          </li>
+        ))}
+        {props.item.passive ? <li>{props.item.passive}</li> : null}
+        {props.item.lines.length === 0 && !props.item.passive ? <li>No stat lines</li> : null}
+      </ul>
+      <p className="debug-note">
+        {same || !worn
+          ? worn
+            ? 'Equipped.'
+            : `Equipped ${props.item.slot}: empty`
+          : `Equipped ${worn.name}: ${summary(worn)}. This: ${summary(props.item)} (${delta(props.item, worn)}).`}
+      </p>
+    </>
+  );
+}
+
+function summary(item: HudItem): string {
+  if (item.passive && item.lines.length === 0) return item.passive;
+  return item.lines.map((line) => `${line.stat} +${line.amount}`).join(', ') || 'nothing';
+}
+
+function delta(item: HudItem, equipped: HudItem): string {
+  const stats = new Set([
+    ...item.lines.map((line) => line.stat),
+    ...equipped.lines.map((line) => line.stat),
+  ]);
+  const parts: string[] = [];
+  for (const stat of stats) {
+    const next = total(item, stat);
+    const current = total(equipped, stat);
+    const change = next - current;
+    if (change === 0) continue;
+    parts.push(`${stat} ${change > 0 ? '+' : ''}${change}`);
+  }
+  return parts.length > 0 ? parts.join(', ') : 'same stats';
+}
+
+function total(item: HudItem, stat: string): number {
+  return item.lines.reduce((sum, line) => (line.stat === stat ? sum + line.amount : sum), 0);
+}

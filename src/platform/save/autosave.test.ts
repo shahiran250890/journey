@@ -74,7 +74,7 @@ describe('autosave triggers', () => {
     autosave.pause();
     level = 2;
     autosave.afterTick();
-    await autosave.saveNow();
+    await expect(autosave.saveNow()).rejects.toThrow('Not saved: a newer save is present');
     expect(writes).toBe(0);
     expect(await backend.get('slot-1')).toBeNull();
   });

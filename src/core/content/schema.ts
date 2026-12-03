@@ -290,6 +290,52 @@ const questsSchema = z
   })
   .strict();
 
+const artifactId = z.string().min(1);
+const artifactName = z.string().min(1);
+
+const artifactCatalogItem = z.discriminatedUnion('passive', [
+  z
+    .object({
+      id: artifactId,
+      name: artifactName,
+      passive: z.literal('crit-chance'),
+      critChanceBonus: z.number().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      id: artifactId,
+      name: artifactName,
+      passive: z.literal('heal-on-kill'),
+      healOnKill: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      id: artifactId,
+      name: artifactName,
+      passive: z.literal('lifesteal'),
+      lifesteal: z.number().positive().max(1),
+    })
+    .strict(),
+  z
+    .object({
+      id: artifactId,
+      name: artifactName,
+      passive: z.literal('move-speed'),
+      moveSpeedMultiplier: z.number().gt(1),
+    })
+    .strict(),
+  z
+    .object({
+      id: artifactId,
+      name: artifactName,
+      passive: z.literal('crit-damage'),
+      critMultiplierBonus: z.number().positive(),
+    })
+    .strict(),
+]);
+
 const artifactsSchema = z
   .object({
     examples: z.tuple([
@@ -307,6 +353,118 @@ const artifactsSchema = z
         })
         .strict(),
     ]),
+    catalog: z
+      .object({
+        status: z.literal('proposed'),
+        magnitude: z.literal('common'),
+        items: z.array(artifactCatalogItem).min(3).max(5),
+      })
+      .strict(),
+  })
+  .strict();
+
+const gearSlotSchema = z.enum(['weapon', 'armour', 'helmet', 'boots', 'accessory']);
+
+const optionalStat = z.number().int().positive().optional();
+
+const lootStatBlock = z
+  .object({
+    STR: optionalStat,
+    AGI: optionalStat,
+    INT: optionalStat,
+    VIT: optionalStat,
+    DEX: optionalStat,
+    LUK: optionalStat,
+  })
+  .strict();
+
+const rarityNumberTable = z
+  .object({
+    common: z.number().positive(),
+    rare: z.number().positive(),
+    epic: z.number().positive(),
+    legendary: z.number().positive(),
+    mythical: z.number().positive(),
+    unique: z.number().positive(),
+  })
+  .strict();
+
+const rarityCountTable = z
+  .object({
+    common: z.number().int().nonnegative(),
+    rare: z.number().int().nonnegative(),
+    epic: z.number().int().nonnegative(),
+    legendary: z.number().int().nonnegative(),
+    mythical: z.number().int().nonnegative(),
+    unique: z.number().int().nonnegative(),
+  })
+  .strict();
+
+const rarityColorTable = z
+  .object({
+    common: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    rare: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    epic: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    legendary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    mythical: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    unique: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  })
+  .strict();
+
+const dropEntrySchema = z
+  .object({
+    chance: z.number().gt(0).lte(1),
+    bases: z.array(z.string().min(1)).min(1),
+  })
+  .strict();
+
+const lootSchema = z
+  .object({
+    status: z.literal('proposed'),
+    inventoryCapacity: z.number().int().positive(),
+    pickupRadius: z.number().positive(),
+    pickupMode: z.literal('walk-over'),
+    dropOffset: z.number().positive(),
+    groundLabelMinRarity: z.literal('legendary'),
+    confirmDiscardMinRarity: z.literal('epic'),
+    dropLifetimeTicks: z.number().int().positive(),
+    lukBaseline: z.number().int().nonnegative(),
+    lukDropChancePerPoint: z.number().nonnegative(),
+    lukRarityShiftPerPoint: z.number().nonnegative(),
+    affixAmount: z.number().int().positive(),
+    artifactDropChance: z.number().min(0).max(1),
+    affixStats: z.array(z.enum(['STR', 'AGI', 'INT', 'VIT', 'DEX', 'LUK'])).min(1),
+    rarityMultipliers: rarityNumberTable,
+    affixLines: rarityCountTable,
+    colors: rarityColorTable,
+    bases: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1),
+            name: z.string().min(1),
+            slot: gearSlotSchema,
+            stats: lootStatBlock,
+          })
+          .strict(),
+      )
+      .min(1),
+    drops: z
+      .object({
+        wolf: dropEntrySchema,
+        boar: dropEntrySchema,
+        bandit: dropEntrySchema,
+        slime: dropEntrySchema,
+      })
+      .strict(),
+    classChange: z
+      .object({
+        id: z.literal('class-change'),
+        enabled: z.literal(false),
+        minRarity: z.literal('epic'),
+        note: z.string().min(1),
+      })
+      .strict(),
   })
   .strict();
 
@@ -317,6 +475,8 @@ const controlsSchema = z
     basicAttack: z.literal('MouseLeft'),
     switchStyle: z.tuple([z.literal('Digit1'), z.literal('Digit2'), z.literal('Digit3')]),
     dodge: z.literal('Space'),
+    inventory: z.literal('KeyI'),
+    close: z.literal('Escape'),
     skillHotkeys: z.literal('unspecified'),
   })
   .strict();
@@ -511,6 +671,7 @@ export const contentSchema = z
     rules: rulesSchema,
     gear: gearSchema,
     artifacts: artifactsSchema,
+    loot: lootSchema,
     quests: questsSchema,
     controls: controlsSchema,
     savePolicy: savePolicySchema,
@@ -518,6 +679,104 @@ export const contentSchema = z
     combat: combatSchema,
     monsters: monstersSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((content, context) => {
+    const multipliers = content.loot.rarityMultipliers;
+    const multiplierOrder = [
+      multipliers.common,
+      multipliers.rare,
+      multipliers.epic,
+      multipliers.legendary,
+      multipliers.mythical,
+      multipliers.unique,
+    ];
+    for (let index = 1; index < multiplierOrder.length; index += 1) {
+      if ((multiplierOrder[index] ?? 0) <= (multiplierOrder[index - 1] ?? 0)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'rarity stat multipliers must rise with each tier',
+        });
+      }
+    }
+    const lines = content.loot.affixLines;
+    const lineOrder = [
+      lines.common,
+      lines.rare,
+      lines.epic,
+      lines.legendary,
+      lines.mythical,
+      lines.unique,
+    ];
+    for (let index = 1; index < lineOrder.length; index += 1) {
+      if ((lineOrder[index] ?? 0) < (lineOrder[index - 1] ?? 0)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'affix lines must not fall as rarity rises',
+        });
+      }
+    }
+    if (content.loot.dropOffset <= content.loot.pickupRadius) {
+      context.addIssue({
+        code: 'custom',
+        message: 'a dropped item must land outside the pickup radius',
+      });
+    }
+    const baseIds = new Set<string>();
+    const slots = new Set<string>();
+    for (const base of content.loot.bases) {
+      if (base.id === content.loot.classChange.id) {
+        context.addIssue({ code: 'custom', message: 'class change is not a gear base' });
+      }
+      if (baseIds.has(base.id)) {
+        context.addIssue({ code: 'custom', message: `duplicate item base ${base.id}` });
+      }
+      baseIds.add(base.id);
+      slots.add(base.slot);
+      if (Object.values(base.stats).every((value) => value === undefined)) {
+        context.addIssue({ code: 'custom', message: `${base.id} has no stats` });
+      }
+    }
+    for (const slot of ['weapon', 'armour', 'helmet', 'boots', 'accessory']) {
+      if (!slots.has(slot)) {
+        context.addIssue({ code: 'custom', message: `no item base for ${slot}` });
+      }
+    }
+    for (const [monsterId, table] of Object.entries(content.loot.drops)) {
+      for (const baseId of table.bases) {
+        if (!baseIds.has(baseId)) {
+          context.addIssue({
+            code: 'custom',
+            message: `${monsterId} drops unknown base ${baseId}`,
+          });
+        }
+      }
+    }
+    const catalogIds = new Set<string>();
+    let critExample = false;
+    let healExample = false;
+    for (const item of content.artifacts.catalog.items) {
+      if (item.id === content.loot.classChange.id) {
+        context.addIssue({ code: 'custom', message: 'class change is not an artifact' });
+      }
+      if (catalogIds.has(item.id)) {
+        context.addIssue({ code: 'custom', message: `duplicate artifact ${item.id}` });
+      }
+      catalogIds.add(item.id);
+      if (item.passive === 'crit-chance' && item.critChanceBonus === 0.2) critExample = true;
+      if (item.passive === 'heal-on-kill') healExample = true;
+    }
+    if (!critExample) {
+      context.addIssue({
+        code: 'custom',
+        message: 'the catalog needs the +20% crit chance passive',
+      });
+    }
+    if (!healExample) {
+      context.addIssue({
+        code: 'custom',
+        message: 'the catalog needs a heal-on-kill passive',
+      });
+    }
+  });
 
 export type ContentFileBundle = z.infer<typeof contentSchema>;

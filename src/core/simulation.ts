@@ -1,4 +1,16 @@
 import { CombatSession, type CombatSlice } from './combat/session.ts';
+import { LootSession, freshLootSlice, type LootSlice } from './loot/session.ts';
+import {
+  emptyEquipment,
+  isEquipSlot,
+  isRarityId,
+  type Equipment,
+  type GearMods,
+  type GroundItem,
+  type ItemInstance,
+  type LootNotice,
+  type LootRules,
+} from './loot/types.ts';
 import { spawnCampMonsters } from './combat/spawn.ts';
 import { dormantVitals, type CombatOptions } from './combat/types.ts';
 import type {
@@ -44,7 +56,15 @@ export type Command =
   | { type: 'set-hp'; hp: number }
   | { type: 'grant-xp'; amount: number }
   | { type: 'set-level'; level: number }
-  | { type: 'allocate'; points: Stats };
+  | { type: 'allocate'; points: Stats }
+  | { type: 'spawn-item'; rarity: string; slot: string; baseId?: string }
+  | { type: 'grant-loot' }
+  | { type: 'clear-inventory' }
+  | { type: 'set-drop-rate'; multiplier: number }
+  | { type: 'set-forced-rarity'; rarity: string | null }
+  | { type: 'equip'; instanceId: string }
+  | { type: 'unequip'; slot: string }
+  | { type: 'drop-item'; instanceId: string };
 
 export interface ZoneTransition {
   fromZone: string;
@@ -79,6 +99,12 @@ export interface WorldState {
   projectiles: ProjectileActor[];
   feedback: CombatFeedback[];
   swing: SwingState | null;
+  items: ItemInstance[];
+  equipment: Equipment;
+  ground: GroundItem[];
+  notices: LootNotice[];
+  gear: GearMods;
+  lootCapacity: number;
 }
 
 export interface SimulationOptions {
@@ -93,6 +119,7 @@ export interface SimulationOptions {
   transitionLockTicks?: number;
   combat?: CombatOptions;
   progression?: ProgressionRules;
+  loot?: LootRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -114,6 +141,7 @@ export class Simulation {
   private readonly homeSpawn: string;
   private readonly origin: Vec;
   private readonly session: CombatSession | null;
+  private readonly loot: LootSession | null;
   private readonly progression: ProgressionRules | undefined;
   private state: WorldState;
   private previous: WorldState;
@@ -148,6 +176,7 @@ export class Simulation {
       player = { x: point.x, y: point.y };
     }
     this.session = options.combat ? new CombatSession(options.combat, this.rng) : null;
+    this.loot = options.loot ? new LootSession(options.loot, this.rng) : null;
     this.progression = options.progression;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
@@ -179,6 +208,8 @@ export class Simulation {
       projectiles: [],
       feedback: [],
       swing: null,
+      ...freshLootSlice(),
+      lootCapacity: options.loot?.capacity ?? 20,
     };
     this.previous = structuredClone(this.state);
   }
@@ -252,6 +283,45 @@ export class Simulation {
       this.queue.push({ type: 'allocate', points });
       return;
     }
+    if (command.type === 'spawn-item') {
+      this.queue.push(this.validSpawn(command));
+      return;
+    }
+    if (command.type === 'set-drop-rate') {
+      if (!this.loot) throw new Error('loot is not configured');
+      this.loot.setDropRate(command.multiplier);
+      this.queue.push({ type: 'set-drop-rate', multiplier: command.multiplier });
+      return;
+    }
+    if (command.type === 'set-forced-rarity') {
+      if (!this.loot) throw new Error('loot is not configured');
+      if (command.rarity !== null && !isRarityId(command.rarity)) throw new Error('unknown rarity');
+      this.queue.push({ type: 'set-forced-rarity', rarity: command.rarity });
+      return;
+    }
+    if (command.type === 'equip') {
+      if (!this.loot) throw new Error('loot is not configured');
+      if (command.instanceId.trim() === '') throw new Error('item id is required');
+      this.queue.push({ type: 'equip', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'unequip') {
+      if (!this.loot) throw new Error('loot is not configured');
+      if (!isEquipSlot(command.slot)) throw new Error('unknown equipment slot');
+      this.queue.push({ type: 'unequip', slot: command.slot });
+      return;
+    }
+    if (command.type === 'drop-item') {
+      if (!this.loot) throw new Error('loot is not configured');
+      if (command.instanceId.trim() === '') throw new Error('item id is required');
+      this.queue.push({ type: 'drop-item', instanceId: command.instanceId });
+      return;
+    }
+    if (command.type === 'grant-loot' || command.type === 'clear-inventory') {
+      if (!this.loot) throw new Error('loot is not configured');
+      this.queue.push(command);
+      return;
+    }
     this.queue.push(command.type === 'dodge' ? { type: 'dodge' } : command);
   }
 
@@ -269,6 +339,7 @@ export class Simulation {
     for (const command of this.queue) this.applyCommand(command, resolvedTick);
     this.queue = [];
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
+    this.resolveLoot(resolvedTick);
     this.resolveLevels(resolvedTick);
     this.state.tick = resolvedTick;
     if (this.zoneMaps.size > 0 && this.state.vitals.alive) this.refreshZone(resolvedTick);
@@ -294,7 +365,7 @@ export class Simulation {
 
   toSave(): CharacterSave {
     return {
-      revision: 3,
+      revision: 4,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -307,6 +378,9 @@ export class Simulation {
       placed: true,
       hp: this.state.vitals.hp,
       alive: this.state.vitals.alive,
+      items: this.state.items.map((item) => structuredClone(item)),
+      equipment: { ...this.state.equipment },
+      nextItemSerial: this.loot?.nextSerial() ?? 1,
     };
   }
 
@@ -332,6 +406,12 @@ export class Simulation {
     this.state.vitals.alive = true;
     this.state.vitals.godMode = false;
     this.session?.setGodMode(this.slice(), false);
+    this.loot?.restore(this.lootSlice(), {
+      items: save.items,
+      equipment: save.equipment,
+      nextItemSerial: save.nextItemSerial,
+    });
+    this.session?.setGear(this.slice(), this.state.gear);
     this.session?.applyStats(this.slice(), built.stats, false);
     const maxHp = this.state.vitals.maxHp;
     if (!save.alive) {
@@ -363,6 +443,14 @@ export class Simulation {
     this.state.vitals.hurtUntil = 0;
     this.state.vitals.iframesUntil = 0;
     this.session?.setGodMode(this.slice(), false);
+    if (this.loot) {
+      this.loot.restore(this.lootSlice(), {
+        items: [],
+        equipment: emptyEquipment(),
+        nextItemSerial: 1,
+      });
+      this.session?.setGear(this.slice(), this.state.gear);
+    }
     this.session?.applyStats(this.slice(), this.state.progress.stats, true);
     this.syncXpBar();
     if (this.zoneMaps.size > 0) {
@@ -453,17 +541,18 @@ export class Simulation {
       this.applyAllocation(command.points);
       return;
     }
+    if (this.applyLoot(command, tick)) return;
     if (!session) return;
     if (command.type === 'set-god-mode') session.setGodMode(this.slice(), command.enabled);
     else if (command.type === 'kill-all') session.killAll(this.slice(), tick);
     else if (command.type === 'spawn-monster') session.spawnDebug(this.slice(), command.monsterId);
-    else session.setHp(this.slice(), command.hp);
+    else if (command.type === 'set-hp') session.setHp(this.slice(), command.hp);
   }
 
   private applyMove(move: { x: number; y: number }): void {
     const length = Math.hypot(move.x, move.y);
     if (length === 0) return;
-    const scale = this.moveSpeedPerTick / length;
+    const scale = (this.moveSpeedPerTick * this.state.gear.moveSpeedMultiplier) / length;
     const delta = { x: move.x * scale, y: move.y * scale };
     const zone = this.zoneMaps.get(this.state.zoneId);
     if (!zone) {
@@ -587,6 +676,108 @@ export class Simulation {
 
   private slice(): CombatSlice {
     return this.state;
+  }
+
+  private lootSlice(): LootSlice {
+    return this.state;
+  }
+
+  private lootLuk(): number {
+    return this.state.progress.stats.LUK + this.state.gear.stats.LUK;
+  }
+
+  private resolveLoot(tick: number): void {
+    const loot = this.loot;
+    if (!loot) return;
+    const kills = [];
+    for (const monster of this.state.monsters) {
+      if (monster.alive) continue;
+      const before = this.previous.monsters.find((candidate) => candidate.id === monster.id);
+      if (!before?.alive) continue;
+      kills.push({
+        kind: monster.kind,
+        name: monster.name,
+        x: monster.x,
+        y: monster.y,
+        zoneId: monster.zoneId,
+      });
+    }
+    const slice = this.lootSlice();
+    loot.onKills(slice, tick, kills, this.lootLuk());
+    loot.pickup(slice, tick, this.state.player, this.state.vitals.alive);
+    loot.expire(slice, tick);
+  }
+
+  private applyLoot(command: Queued, tick: number): boolean {
+    const loot = this.loot;
+    if (!loot) return false;
+    const slice = this.lootSlice();
+    if (command.type === 'spawn-item') {
+      if (!isRarityId(command.rarity) || !isEquipSlot(command.slot)) return true;
+      loot.spawnAtPlayer(
+        slice,
+        tick,
+        this.state.player,
+        command.rarity,
+        command.slot,
+        command.baseId,
+      );
+      return true;
+    }
+    if (command.type === 'grant-loot') {
+      loot.grantRoll(slice, tick, this.state.player, this.lootLuk());
+      return true;
+    }
+    if (command.type === 'clear-inventory') {
+      loot.clear(slice);
+      this.syncGear();
+      return true;
+    }
+    if (command.type === 'set-drop-rate') {
+      loot.setDropRate(command.multiplier);
+      return true;
+    }
+    if (command.type === 'set-forced-rarity') {
+      loot.setForcedRarity(
+        command.rarity !== null && isRarityId(command.rarity) ? command.rarity : null,
+      );
+      return true;
+    }
+    if (command.type === 'equip') {
+      loot.equip(slice, command.instanceId);
+      this.syncGear();
+      return true;
+    }
+    if (command.type === 'unequip') {
+      if (isEquipSlot(command.slot)) loot.unequip(slice, command.slot, tick);
+      this.syncGear();
+      return true;
+    }
+    if (command.type === 'drop-item') {
+      loot.drop(slice, tick, command.instanceId, this.state.player, {
+        x: this.state.vitals.facingX,
+        y: this.state.vitals.facingY,
+      });
+      this.syncGear();
+      return true;
+    }
+    return false;
+  }
+
+  private syncGear(): void {
+    this.loot?.refreshGear(this.lootSlice());
+    this.session?.setGear(this.slice(), this.state.gear);
+  }
+
+  private validSpawn(command: Extract<Command, { type: 'spawn-item' }>): Queued {
+    if (!this.loot) throw new Error('loot is not configured');
+    if (!isRarityId(command.rarity)) throw new Error('unknown rarity');
+    if (!isEquipSlot(command.slot)) throw new Error('unknown equipment slot');
+    const baseId = command.baseId?.trim();
+    if (baseId === '') throw new Error('item id is required');
+    return baseId
+      ? { type: 'spawn-item', rarity: command.rarity, slot: command.slot, baseId }
+      : { type: 'spawn-item', rarity: command.rarity, slot: command.slot };
   }
 
   private freshProgress(stats: Stats): CharacterProgress {

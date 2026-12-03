@@ -1,5 +1,28 @@
 import type { Stats } from '../core/progression.ts';
 
+export interface HudItemLine {
+  stat: string;
+  amount: number;
+  source: string;
+}
+
+export interface HudItem {
+  instanceId: string;
+  name: string;
+  slot: string;
+  rarity: string;
+  color: string;
+  lines: HudItemLine[];
+  passive: string | null;
+  equipped: boolean;
+}
+
+export interface HudNotice {
+  id: number;
+  text: string;
+  rarity: string;
+}
+
 export interface HudState {
   hp: number;
   maxHp: number;
@@ -17,6 +40,13 @@ export interface HudState {
   atCap: boolean;
   unspent: number;
   stats: Stats;
+  gearStats: Stats;
+  items: HudItem[];
+  capacity: number;
+  notices: HudNotice[];
+  lootSig: string;
+  critChanceBonus: number;
+  moveSpeedMultiplier: number;
 }
 
 const listeners = new Set<() => void>();
@@ -40,6 +70,13 @@ let state: HudState = {
   atCap: false,
   unspent: 0,
   stats: { ...STARTING_STATS },
+  gearStats: { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+  items: [],
+  capacity: 20,
+  notices: [],
+  lootSig: '',
+  critChanceBonus: 0,
+  moveSpeedMultiplier: 1,
 };
 
 export function getHudState(): HudState {
@@ -76,7 +113,15 @@ export function patchHud(patch: Partial<HudState>): void {
     next.stats.INT === state.stats.INT &&
     next.stats.VIT === state.stats.VIT &&
     next.stats.DEX === state.stats.DEX &&
-    next.stats.LUK === state.stats.LUK
+    next.stats.LUK === state.stats.LUK &&
+    next.lootSig === state.lootSig &&
+    next.gearStats.STR === state.gearStats.STR &&
+    next.gearStats.AGI === state.gearStats.AGI &&
+    next.gearStats.INT === state.gearStats.INT &&
+    next.gearStats.VIT === state.gearStats.VIT &&
+    next.gearStats.DEX === state.gearStats.DEX &&
+    next.gearStats.LUK === state.gearStats.LUK &&
+    next.capacity === state.capacity
   ) {
     return;
   }

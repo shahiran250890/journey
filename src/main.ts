@@ -83,6 +83,27 @@ async function main(): Promise<void> {
           console.error('[debug] allocate failed', error);
         }
       },
+      onEquip: (instanceId) => {
+        try {
+          simulation.enqueue({ type: 'equip', instanceId });
+        } catch (error) {
+          console.error('[debug] equip failed', error);
+        }
+      },
+      onUnequip: (slot) => {
+        try {
+          simulation.enqueue({ type: 'unequip', slot });
+        } catch (error) {
+          console.error('[debug] unequip failed', error);
+        }
+      },
+      onDrop: (instanceId) => {
+        try {
+          simulation.enqueue({ type: 'drop-item', instanceId });
+        } catch (error) {
+          console.error('[debug] drop failed', error);
+        }
+      },
       onSaveNow: () => autosave.saveNow(),
       onLoad: async () => {
         const data = await readCharacterSlot(save, CHARACTER_SLOT);
@@ -106,8 +127,41 @@ async function main(): Promise<void> {
         autosave.resume();
         autosave.baseline();
       },
-      onForceRarity: (rarity) => console.log('[debug] force rarity', rarity),
-      onSpawnItem: (itemId) => console.log('[debug] spawn item', itemId),
+      onForceRarity: (rarity) => {
+        try {
+          simulation.enqueue({ type: 'set-forced-rarity', rarity });
+        } catch (error) {
+          console.error('[debug] force rarity failed', error);
+        }
+      },
+      onSpawnGear: (rarity, slot) => {
+        try {
+          simulation.enqueue({ type: 'spawn-item', rarity, slot });
+        } catch (error) {
+          console.error('[debug] spawn item failed', error);
+        }
+      },
+      onGrantLoot: () => {
+        try {
+          simulation.enqueue({ type: 'grant-loot' });
+        } catch (error) {
+          console.error('[debug] loot roll failed', error);
+        }
+      },
+      onClearInventory: () => {
+        try {
+          simulation.enqueue({ type: 'clear-inventory' });
+        } catch (error) {
+          console.error('[debug] clear inventory failed', error);
+        }
+      },
+      onSetDropRate: (multiplier) => {
+        try {
+          simulation.enqueue({ type: 'set-drop-rate', multiplier });
+        } catch (error) {
+          console.error('[debug] drop rate failed', error);
+        }
+      },
       onTeleport: (target) => {
         try {
           if (target.kind === 'coordinates') {

@@ -48,6 +48,9 @@ test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death scre
   page,
 }) => {
   test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    (window as unknown as { __journeyProbe?: boolean }).__journeyProbe = true;
+  });
   await page.goto('/');
   await expect(page.locator('.hp-value')).toHaveText('120/120');
   await expect.poll(() => simTick(page)).toBeGreaterThanOrEqual(0);

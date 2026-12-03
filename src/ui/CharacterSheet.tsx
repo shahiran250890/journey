@@ -11,9 +11,12 @@ import {
 import { isTextEntryTarget } from './typingTarget.ts';
 import { getHudState, subscribeHud, type HudState } from './hudStore.ts';
 
+const EQUIPPED_SLOTS = ['weapon', 'armour', 'helmet', 'boots', 'accessory', 'artifact'] as const;
+
 export function CharacterRoot(props: {
   rules: CombatStatRules;
   onAllocate: (points: Stats) => void;
+  onUnequip: (slot: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [hud, setHud] = useState<HudState>(getHudState());
@@ -43,6 +46,7 @@ export function CharacterRoot(props: {
       rules={props.rules}
       onClose={() => setOpen(false)}
       onAllocate={props.onAllocate}
+      onUnequip={props.onUnequip}
     />
   );
 }
@@ -52,6 +56,7 @@ function CharacterSheet(props: {
   rules: CombatStatRules;
   onClose: () => void;
   onAllocate: (points: Stats) => void;
+  onUnequip: (slot: string) => void;
 }) {
   const [pending, setPending] = useState<Stats>(zeroStats());
   const sheetRef = useRef<HTMLElement>(null);
@@ -62,7 +67,9 @@ function CharacterSheet(props: {
     if (sumStats(pending) > props.hud.unspent) setPending(zeroStats());
   }, [pending, props.hud.unspent]);
   const shown = addStats(props.hud.stats, pending);
-  const derived = derivedCombat(shown, props.rules);
+  const effective = addStats(shown, props.hud.gearStats);
+  const derived = derivedCombat(effective, props.rules);
+  const crit = derived.critChance + props.hud.critChanceBonus;
   const pendingCost = sumStats(pending);
   const xpLabel = props.hud.atCap ? 'MAX' : `${props.hud.xpIntoLevel} / ${props.hud.xpForNext}`;
   return (
@@ -83,6 +90,26 @@ function CharacterSheet(props: {
         XP {xpLabel}
         {props.hud.unspent > 0 ? ` · Unspent ${props.hud.unspent - pendingCost}` : ''}
       </p>
+      <ul className="equip-slots" aria-label="Equipped gear">
+        {EQUIPPED_SLOTS.map((slot) => {
+          const item = props.hud.items.find(
+            (candidate) => candidate.equipped && candidate.slot === slot,
+          );
+          return (
+            <li key={slot} data-slot={slot}>
+              <span className="equip-slot-name">{slot}</span>
+              <span style={item ? { color: item.color } : undefined}>
+                {item ? `${item.rarity} ${item.name}` : 'Empty'}
+              </span>
+              {item ? (
+                <button type="button" onClick={() => props.onUnequip(slot)}>
+                  Unequip
+                </button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
       <ul className="sheet-stats">
         {STAT_IDS.map((id) => (
           <li key={id} aria-label={`${id} ${shown[id]}`}>
@@ -90,6 +117,7 @@ function CharacterSheet(props: {
             <span className="sheet-stat-value">{shown[id]}</span>
             <span className="sheet-pending">
               {pending[id] > 0 ? `+${pending[id]} pending` : ''}
+              {props.hud.gearStats[id] > 0 ? ` gear +${props.hud.gearStats[id]}` : ''}
             </span>
             <button
               type="button"
@@ -133,7 +161,7 @@ function CharacterSheet(props: {
         </div>
         <div>
           <dt>Crit</dt>
-          <dd>{formatAmount(derived.critChance * 100)}%</dd>
+          <dd>{formatAmount(crit * 100)}%</dd>
         </div>
         <div>
           <dt>Defence</dt>
@@ -142,7 +170,7 @@ function CharacterSheet(props: {
       </dl>
       <p className="debug-note">
         DEX does not change accuracy or cast speed. Hits land when they touch a body. Confirm is
-        final.
+        final. I opens the inventory.
       </p>
       <div className="sheet-actions">
         <button

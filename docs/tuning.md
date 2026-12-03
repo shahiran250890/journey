@@ -36,3 +36,5 @@ Monster defence is subtracted from the player's hit. Player defence (4) is subtr
 Wolves are the pack. One is a short fight; three will kill a player who stands still. Boars are slow and thick. Bandits are the dangerous camp: two of them outpace heal-on-kill. Slimes are the introduction, and killing one heals more than it dealt. Respawn times are short so a cleared camp fills back in while you walk to the next one. XP is recorded only; it does not level the character yet.
 
 Body radii are 0.26 (wolf), 0.32 (boar), 0.28 (bandit), and 0.30 (slime). Attack range is center to center, a little past the two bodies touching. Camps place `count` monsters on open cells with `spawnGridStep` 0.5 and a separate RNG stream (`spawnSalt` 17) so crit rolls do not depend on how the camp was filled.
+
+Monster attacks wind up for `attackWindupTicks` (6 ticks, 0.3 seconds at 20 Hz) before the hit is checked. The monster flashes and a ring marks the ground during that windup. Dodging, or leaving attack range, during the windup avoids the hit. Walking back on the leash refills the monster to full HP. Damage, cooldowns, and the other numbers in the tables above are unchanged.

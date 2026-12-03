@@ -6,6 +6,7 @@ import type { CombatFeedback, MonsterActor } from '../core/combat/types.ts';
 import { shapeOutline } from '../core/world/collision.ts';
 import { parseTileset } from '../core/world/tiled.ts';
 import type { TilesetTile, ZoneMap } from '../core/world/types.ts';
+import { commandsForHotkeys } from './debugHotkeys.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
 import { isTextEntryTarget } from '../ui/typingTarget.ts';
@@ -74,6 +75,7 @@ export class WorldScene extends Phaser.Scene {
   private shownFeedback = new Set<number>();
   private playerRadius = 0.28;
   private attackPulse = false;
+  private capturesArmed = false;
 
   constructor() {
     super('world');
@@ -134,7 +136,7 @@ export class WorldScene extends Phaser.Scene {
         kill: keyboard.addKey(code.F8),
         spawn: keyboard.addKey(code.F9),
       };
-      keyboard.addCapture([code.SPACE, code.ONE, code.TWO, code.THREE]);
+      this.armKeyCapture();
     }
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (pointer.leftButtonDown()) this.attackPulse = true;
@@ -149,6 +151,7 @@ export class WorldScene extends Phaser.Scene {
     const clock = this.clock;
     if (!sim || !clock || !this.player) return;
     const typing = isTextEntryTarget(document.activeElement);
+    this.syncKeyCapture(typing);
     const before = sim.getState();
     if (!typing) this.readCombatKeys(sim, before.vitals.alive);
     const direction = !typing && before.vitals.alive ? this.readMove() : { x: 0, y: 0 };
@@ -299,7 +302,8 @@ export class WorldScene extends Phaser.Scene {
       view.sprite.setPosition(screen.x, screen.y);
       const depth = footDepth(world.x, world.y, this.metrics.tileHeight) + 0.4;
       view.sprite.setDepth(depth);
-      if (state.tick <= monster.hurtUntil) view.sprite.setTint(0xff5a4a);
+      if (monster.windupUntil > state.tick) view.sprite.setTint(0xffb15a);
+      else if (state.tick <= monster.hurtUntil) view.sprite.setTint(0xff5a4a);
       else view.sprite.clearTint();
       view.name.setPosition(screen.x, screen.y - 62);
       view.name.setDepth(depth + 1);
@@ -365,9 +369,25 @@ export class WorldScene extends Phaser.Scene {
     if (!graphics) return;
     graphics.clear();
     const swing = state.swing;
-    if (!swing || swing.untilTick < state.tick) return;
-    const color = swing.kind === 'magic' ? 0x7eb6ff : swing.kind === 'dodge' ? 0xd7e7ff : 0xffb089;
-    strokeCircle(graphics, swing.x, swing.y, swing.radius, this.metrics, color, 0.85);
+    if (swing && swing.untilTick >= state.tick) {
+      const color =
+        swing.kind === 'magic' ? 0x7eb6ff : swing.kind === 'dodge' ? 0xd7e7ff : 0xffb089;
+      strokeCircle(graphics, swing.x, swing.y, swing.radius, this.metrics, color, 0.85);
+    }
+    for (const monster of state.monsters) {
+      if (!monster.alive || monster.zoneId !== state.zoneId || monster.windupUntil <= state.tick) {
+        continue;
+      }
+      strokeCircle(
+        graphics,
+        monster.x,
+        monster.y,
+        monster.attackRange,
+        this.metrics,
+        0xff5a3c,
+        0.95,
+      );
+    }
   }
 
   private paintHitboxes(state: WorldState, show: boolean): void {
@@ -508,20 +528,68 @@ export class WorldScene extends Phaser.Scene {
       const style = justDownStyle(keys);
       if (style) sim.enqueue({ type: 'set-style', style });
       if (keys.dodge.isDown) sim.enqueue({ type: 'dodge' });
-    } else if (just(keys.respawn)) {
-      sim.enqueue({ type: 'respawn' });
     }
-    if (just(keys.god)) {
-      sim.enqueue({ type: 'set-god-mode', enabled: !sim.getState().vitals.godMode });
+    const commands = commandsForHotkeys({
+      debugEnabled: getDebugState().visible,
+      alive,
+      godMode: sim.getState().vitals.godMode,
+      edges: {
+        god: just(keys.god),
+        kill: just(keys.kill),
+        spawn: just(keys.spawn),
+        respawn: just(keys.respawn),
+      },
+    });
+    for (const command of commands) {
+      if (command === 'respawn') sim.enqueue({ type: 'respawn' });
+      else if (command === 'god-on') sim.enqueue({ type: 'set-god-mode', enabled: true });
+      else if (command === 'god-off') sim.enqueue({ type: 'set-god-mode', enabled: false });
+      else if (command === 'kill-all') sim.enqueue({ type: 'kill-all' });
+      else this.spawnEach(sim);
     }
-    if (just(keys.kill)) sim.enqueue({ type: 'kill-all' });
-    if (just(keys.spawn)) {
-      const ids = this.game.registry.get('monsterIds');
-      if (!Array.isArray(ids)) return;
-      for (const id of ids) {
-        if (typeof id === 'string') sim.enqueue({ type: 'spawn-monster', monsterId: id });
-      }
+  }
+
+  private spawnEach(sim: Simulation): void {
+    const ids = this.game.registry.get('monsterIds');
+    if (!Array.isArray(ids)) return;
+    for (const id of ids) {
+      if (typeof id === 'string') sim.enqueue({ type: 'spawn-monster', monsterId: id });
     }
+  }
+
+  private armKeyCapture(): void {
+    const keyboard = this.input.keyboard;
+    if (!keyboard) return;
+    const code = Phaser.Input.Keyboard.KeyCodes;
+    keyboard.addCapture([
+      code.W,
+      code.A,
+      code.S,
+      code.D,
+      code.ONE,
+      code.TWO,
+      code.THREE,
+      code.SPACE,
+      code.R,
+      code.F7,
+      code.F8,
+      code.F9,
+    ]);
+    keyboard.enableGlobalCapture();
+    this.capturesArmed = true;
+  }
+
+  /** Let a focused text field receive the keys Phaser otherwise swallows. */
+  private syncKeyCapture(typing: boolean): void {
+    const keyboard = this.input.keyboard;
+    if (!keyboard) return;
+    if (typing) {
+      keyboard.disableGlobalCapture();
+      keyboard.clearCaptures();
+      this.capturesArmed = false;
+      return;
+    }
+    if (!this.capturesArmed) this.armKeyCapture();
   }
 }
 

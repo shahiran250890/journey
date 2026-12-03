@@ -79,6 +79,7 @@ function monster(patch: Partial<MonsterDef> = {}): MonsterDef {
     respawnTicks: 5,
     count: 1,
     xp: 8,
+    attackWindupTicks: 0,
     ...patch,
   };
 }
@@ -425,6 +426,91 @@ describe('combat simulation', () => {
       true,
     );
     expect(() => sim.enqueue({ type: 'spawn-monster', monsterId: 'dragon' })).toThrow(/monster/);
+  });
+
+  it('refills HP when a monster leashes and walks home', () => {
+    const field = openZone('field', 40, 40);
+    const sim = simWith({
+      zones: [field],
+      combat: {
+        stats,
+        rules: rules(),
+        monsters: [
+          monster({
+            hp: 40,
+            damage: 0,
+            aggroRadius: 12,
+            leashRadius: 3,
+            attackRange: 0.6,
+            moveSpeedPerTick: 0.5,
+            attackCooldownTicks: 50,
+          }),
+        ],
+        camps: [],
+        spawnSalt: 1,
+        spawnGridStep: 0.5,
+      },
+    });
+    const point = placeDummy(sim);
+    strikeAt(sim, point, 'melee');
+    expect(sim.getState().monsters[0]?.hp).toBe(30);
+    sim.enqueue({ type: 'teleport', zoneId: 'field', x: 5, y: 30 });
+    sim.tick();
+    let returned = false;
+    for (let step = 0; step < 40 && !returned; step += 1) {
+      sim.tick();
+      const actor = sim.getState().monsters[0];
+      if (actor?.ai === 'return') {
+        expect(actor.hp).toBe(40);
+        returned = true;
+      }
+    }
+    expect(returned).toBe(true);
+  });
+
+  it('waits out a monster windup and lets a dodge during it avoid the hit', () => {
+    const camp: Shape = { kind: 'aabb', minX: 4.5, minY: 4.5, maxX: 5.5, maxY: 5.5 };
+    const combat: CombatOptions = {
+      stats,
+      rules: rules({
+        attacks: {
+          ...rules().attacks,
+          dodge: { id: 'dodge', cooldownTicks: 30, distance: 0.05, iframeTicks: 4 },
+        },
+      }),
+      monsters: [
+        monster({
+          damage: 10,
+          attackRange: 3,
+          aggroRadius: 5,
+          attackCooldownTicks: 40,
+          moveSpeedPerTick: 0,
+          attackWindupTicks: 4,
+        }),
+      ],
+      camps: [{ id: 'camp', zoneId: 'field', monsterId: 'wolf', shape: camp }],
+      spawnSalt: 1,
+      spawnGridStep: 0.5,
+    };
+    const winding = simWith({ combat });
+    winding.tick();
+    const started = winding.getState();
+    expect(started.vitals.hp).toBe(20);
+    expect(started.monsters[0]?.windupUntil).toBe(5);
+    for (let step = 0; step < 3; step += 1) winding.tick();
+    expect(winding.getState().vitals.hp).toBe(20);
+    expect(winding.getState().monsters[0]?.windupUntil).toBe(5);
+    winding.tick();
+    expect(winding.getState().vitals.hp).toBe(10);
+    expect(winding.getState().monsters[0]?.windupUntil).toBe(0);
+
+    const dodging = simWith({ combat });
+    dodging.tick();
+    dodging.tick();
+    dodging.enqueue({ type: 'dodge' });
+    dodging.tick();
+    for (let step = 0; step < 4; step += 1) dodging.tick();
+    expect(dodging.getState().vitals.hp).toBe(20);
   });
 
   it('is deterministic for the same seed', () => {

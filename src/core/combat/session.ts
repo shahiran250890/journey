@@ -276,6 +276,7 @@ export class CombatSession {
       }
       const distanceToPlayer = Math.hypot(world.player.x - monster.x, world.player.y - monster.y);
       const distanceToHome = Math.hypot(monster.homeX - monster.x, monster.homeY - monster.y);
+      const previousAi = monster.ai;
       monster.ai = nextMonsterAi({
         ai: monster.ai,
         distanceToPlayer,
@@ -286,6 +287,10 @@ export class CombatSession {
         homeArrive: this.options.rules.homeArrive,
         playerAlive: world.vitals.alive,
       });
+      if (monster.ai === 'return' && previousAi !== 'return') {
+        monster.hp = monster.maxHp;
+        monster.windupUntil = 0;
+      }
       if (monster.ai === 'chase' || monster.ai === 'return') {
         const target =
           monster.ai === 'chase' ? world.player : { x: monster.homeX, y: monster.homeY };
@@ -302,16 +307,53 @@ export class CombatSession {
         monster.y = next.y;
       } else if (monster.ai === 'attack') {
         this.face(monster, world.player.x - monster.x, world.player.y - monster.y);
-        if (world.vitals.alive && cooldownReady(monster.attackReadyAt, tick)) {
-          monster.attackReadyAt = armCooldown(tick, monster.attackCooldownTicks);
-          this.hurtPlayer(
-            world,
-            mitigate(monster.damage, this.defence, this.options.rules.minDamage),
-            tick,
-          );
-        }
       }
+      this.resolveMonsterAttack(
+        world,
+        monster,
+        tick,
+        Math.hypot(world.player.x - monster.x, world.player.y - monster.y),
+      );
     }
+  }
+
+  /**
+   * A swing spends its cooldown when the windup starts. Damage is checked
+   * only when the windup ends, so a dodge or a step out of range avoids it.
+   * A windup of 0 hits on the same tick, which the unit fixtures use.
+   */
+  private resolveMonsterAttack(
+    world: CombatSlice,
+    monster: MonsterActor,
+    tick: number,
+    distanceToPlayer: number,
+  ): void {
+    if (monster.windupUntil > 0) {
+      if (tick < monster.windupUntil) return;
+      monster.windupUntil = 0;
+      if (distanceToPlayer <= monster.attackRange) {
+        this.hurtPlayer(
+          world,
+          mitigate(monster.damage, this.defence, this.options.rules.minDamage),
+          tick,
+        );
+      }
+      return;
+    }
+    if (monster.ai !== 'attack' || !world.vitals.alive) return;
+    if (!cooldownReady(monster.attackReadyAt, tick)) return;
+    monster.attackReadyAt = armCooldown(tick, monster.attackCooldownTicks);
+    if (monster.attackWindupTicks <= 0) {
+      if (distanceToPlayer <= monster.attackRange) {
+        this.hurtPlayer(
+          world,
+          mitigate(monster.damage, this.defence, this.options.rules.minDamage),
+          tick,
+        );
+      }
+      return;
+    }
+    monster.windupUntil = tick + monster.attackWindupTicks;
   }
 
   private stepProjectiles(

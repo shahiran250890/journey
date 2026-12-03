@@ -36,6 +36,9 @@ export interface MonsterActor {
   attackReadyAt: number;
   respawnAt: number;
   hurtUntil: number;
+  /** Tick when a committed swing lands. 0 means no swing is winding up. */
+  windupUntil: number;
+  attackWindupTicks: number;
   bodyRadius: number;
   aggroRadius: number;
   attackRange: number;
@@ -149,6 +152,7 @@ export interface MonsterDef {
   respawnTicks: number;
   count: number;
   xp: number;
+  attackWindupTicks: number;
 }
 
 export interface CampSite {
@@ -208,6 +212,8 @@ export function actorFromDef(
     attackReadyAt: 0,
     respawnAt: 0,
     hurtUntil: 0,
+    windupUntil: 0,
+    attackWindupTicks: def.attackWindupTicks,
     bodyRadius: def.bodyRadius,
     aggroRadius: def.aggroRadius,
     attackRange: def.attackRange,

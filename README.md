@@ -94,7 +94,7 @@ Depth is the screen Y of a sprite's foot. Taller things (trees, houses, the char
 
 The panel is not in the DOM during normal play. Press `` ` `` (backtick) to toggle it. `?debug=1` opens it on load. It shows FPS, the simulation tick, the configured tick rate, the current zone, and the character position. Teleport buttons go to town, the overworld, and the dungeon entrance (a spot in the overworld, in front of the cave). Coordinate teleport stays in the current zone. Show collision draws the blockers. Show hitboxes draws body, aggro, and attack radii. God mode ignores damage. Kill all defeats every living monster in the current zone. Spawn each places one of each monster beside the player. Set player HP writes the current health, and 0 kills. Grant XP, force rarity, and spawn item still only log. Reset save clears slot `slot-1` through the save interface.
 
-Checkboxes blur after a click, and only text fields, text areas, and contenteditable elements swallow WASD. F7 toggles god mode, F8 kills every monster in the zone, F9 spawns one of each, and R respawns after death.
+Checkboxes blur after a click. While a text field is focused, Phaser releases those keys so 1, 2, 3, WASD, R, and Space can be typed. F7, F8, and F9 work only while the debug panel is open. R on the death screen respawns even when the panel is closed.
 
 ## Playing
 

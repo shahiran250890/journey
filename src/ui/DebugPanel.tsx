@@ -8,8 +8,13 @@ export type TeleportTarget =
 
 export interface DebugActions {
   tickHz: number;
+  xpGrant: number;
   rarities: readonly string[];
-  onGrantXp: () => void;
+  onGrantXp: (amount: number) => void;
+  onSetLevel: (level: number) => void;
+  onSaveNow: () => Promise<void>;
+  onLoad: () => Promise<void>;
+  onWipeSave: () => Promise<void>;
   onForceRarity: (rarity: string) => void;
   onSpawnItem: (itemId: string) => void;
   onTeleport: (target: TeleportTarget) => void;
@@ -21,7 +26,6 @@ export interface DebugActions {
   onSetHp: (hp: number) => void;
   onRespawn: () => void;
   onSetStyle: (style: 'melee' | 'magic' | 'ranged') => void;
-  onResetSave: () => void;
 }
 
 export function DebugRoot(props: DebugActions) {
@@ -71,6 +75,9 @@ function DebugPanel(
   const [x, setX] = useState('0');
   const [y, setY] = useState('0');
   const [hp, setHp] = useState('120');
+  const [xp, setXp] = useState(String(props.xpGrant));
+  const [level, setLevel] = useState('2');
+  const [saveNote, setSaveNote] = useState('');
 
   return (
     <aside className="debug-panel" role="region" aria-label="Developer debug panel">
@@ -78,8 +85,9 @@ function DebugPanel(
         <p className="debug-kicker">Developer</p>
         <h1>Debug</h1>
         <p className="debug-note">
-          ` toggles this panel. While it is open, F7 is god mode, F8 kills every monster here, and
-          F9 spawns one of each. R on the death screen respawns either way.
+          ` toggles this panel. C opens the character sheet. While the panel is open, F7 is god
+          mode, F8 kills every monster here, and F9 spawns one of each. R on the death screen
+          respawns either way.
         </p>
       </header>
       <dl className="debug-stats">
@@ -200,9 +208,54 @@ function DebugPanel(
             </button>
           </span>
         </label>
-        <button type="button" onClick={props.onGrantXp}>
+        <label>
           Grant XP
-        </button>
+          <span className="debug-row">
+            <input
+              inputMode="numeric"
+              aria-label="XP amount"
+              value={xp}
+              onInput={(event) => setXp(event.currentTarget.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const amount = Number(xp);
+                if (!Number.isInteger(amount) || amount <= 0) {
+                  console.log('[debug] grant xp ignored, amount must be a positive integer');
+                  return;
+                }
+                props.onGrantXp(amount);
+              }}
+            >
+              Grant
+            </button>
+          </span>
+        </label>
+        <label>
+          Set level
+          <span className="debug-row">
+            <input
+              inputMode="numeric"
+              aria-label="Level"
+              value={level}
+              onInput={(event) => setLevel(event.currentTarget.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const next = Number(level);
+                if (!Number.isInteger(next) || next < 1) {
+                  console.log('[debug] set level ignored, level must be a positive integer');
+                  return;
+                }
+                props.onSetLevel(next);
+              }}
+            >
+              Set level
+            </button>
+          </span>
+        </label>
         <label>
           Force rarity
           <span className="debug-row">
@@ -272,9 +325,44 @@ function DebugPanel(
             </button>
           </span>
         </label>
-        <button type="button" onClick={props.onResetSave}>
-          Reset save
-        </button>
+        <div className="debug-presets">
+          <button
+            type="button"
+            onClick={() => {
+              void props.onSaveNow().then(
+                () => setSaveNote('Saved'),
+                () => setSaveNote('Save failed'),
+              );
+            }}
+          >
+            Save now
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void props.onLoad().then(
+                () => setSaveNote('Loaded'),
+                () => setSaveNote('Load failed'),
+              );
+            }}
+          >
+            Load
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void props.onWipeSave().then(
+                () => setSaveNote('Wiped'),
+                () => setSaveNote('Wipe failed'),
+              );
+            }}
+          >
+            Wipe save
+          </button>
+        </div>
+        <p className="debug-note" aria-live="polite">
+          {saveNote}
+        </p>
       </div>
     </aside>
   );

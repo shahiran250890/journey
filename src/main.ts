@@ -1,6 +1,9 @@
 import { loadShippedContent } from './core/content/shipped.ts';
+import { progressionRulesFromContent, type CombatStatRules } from './core/progression.ts';
+import { CHARACTER_SLOT, loadCharacterOrFresh } from './core/save/character.ts';
 import { createGame } from './game/createGame.ts';
 import { createJourneySimulation } from './game/world.ts';
+import { createAutosave } from './platform/save/autosave.ts';
 import { createBrowserSaveStore } from './platform/save/browserSave.ts';
 import './style.css';
 import { patchDebug } from './ui/debugStore.ts';
@@ -16,12 +19,77 @@ async function main(): Promise<void> {
   }
   try {
     const content = loadShippedContent();
-    const save = await createBrowserSaveStore();
+    const progression = progressionRulesFromContent(
+      content.progression,
+      content.combat.feedbackTicks,
+    );
+    const save = await createBrowserSaveStore(progression);
     const simulation = createJourneySimulation(content, WORLD_SEED);
+    const loaded = await loadCharacterOrFresh(save, CHARACTER_SLOT);
+    if (loaded) {
+      try {
+        simulation.restore(loaded);
+      } catch (error) {
+        console.warn('Save is corrupt. Starting a fresh character.', error);
+      }
+    }
+    const autosave = createAutosave({
+      read: () => simulation.toSave(),
+      store: save,
+      slotId: CHARACTER_SLOT,
+      intervalMs: content.savePolicy.autosaveIntervalSeconds * 1000,
+    });
+    autosave.baseline();
+    autosave.start();
+    const combatRules: CombatStatRules = {
+      maxHpBase: content.combat.player.maxHpBase,
+      maxHpPerVit: content.combat.player.maxHpPerVit,
+      defencePerVit: content.combat.player.defencePerVit,
+      critChancePerLuk: content.combat.critChancePerLuk,
+      meleeBase: content.combat.attacks.melee.baseDamage,
+      meleeScale: content.combat.attacks.melee.statScale,
+      rangedBase: content.combat.attacks.ranged.baseDamage,
+      rangedScale: content.combat.attacks.ranged.statScale,
+      magicBase: content.combat.attacks.magic.baseDamage,
+      magicScale: content.combat.attacks.magic.statScale,
+    };
     mountUi(ui, {
       tickHz: content.progression.tickHz,
+      xpGrant: content.progression.xpForLevelTwo,
+      rules: combatRules,
       rarities: content.rarity.tiers.map((tier) => tier.id),
-      onGrantXp: () => console.log('[debug] grant xp'),
+      onGrantXp: (amount) => {
+        try {
+          simulation.enqueue({ type: 'grant-xp', amount });
+        } catch (error) {
+          console.error('[debug] grant xp failed', error);
+        }
+      },
+      onSetLevel: (level) => {
+        try {
+          simulation.enqueue({ type: 'set-level', level });
+        } catch (error) {
+          console.error('[debug] set level failed', error);
+        }
+      },
+      onAllocate: (points) => {
+        try {
+          simulation.enqueue({ type: 'allocate', points });
+        } catch (error) {
+          console.error('[debug] allocate failed', error);
+        }
+      },
+      onSaveNow: () => autosave.saveNow(),
+      onLoad: async () => {
+        const data = await loadCharacterOrFresh(save, CHARACTER_SLOT);
+        if (!data) {
+          console.warn('No save to load.');
+          throw new Error('No save to load.');
+        }
+        simulation.restore(data);
+        autosave.baseline();
+      },
+      onWipeSave: () => save.clear(CHARACTER_SLOT),
       onForceRarity: (rarity) => console.log('[debug] force rarity', rarity),
       onSpawnItem: (itemId) => console.log('[debug] spawn item', itemId),
       onTeleport: (target) => {
@@ -65,12 +133,6 @@ async function main(): Promise<void> {
       },
       onRespawn: () => simulation.enqueue({ type: 'respawn' }),
       onSetStyle: (style) => simulation.enqueue({ type: 'set-style', style }),
-      onResetSave: () => {
-        void save.clear('slot-1').then(
-          () => console.log('[debug] reset save', 'slot-1'),
-          (error: unknown) => console.error('[debug] reset save failed', error),
-        );
-      },
     });
     createGame({
       parent: gameRoot,
@@ -78,6 +140,7 @@ async function main(): Promise<void> {
       tickHz: content.progression.tickHz,
       monsterIds: content.monsters.types.map((monster) => monster.id),
       playerRadius: content.world.playerRadius,
+      afterTick: () => autosave.afterTick(),
     });
   } catch (error) {
     console.error(error);

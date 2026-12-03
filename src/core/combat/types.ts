@@ -8,7 +8,7 @@ export interface Vitals {
   maxHp: number;
   alive: boolean;
   godMode: boolean;
-  /** XP from defeats. Milestone 3 turns this into levels. Nothing spends it yet. */
+  /** Total XP earned. The simulation spends it against the XP curve. */
   xp: number;
   style: 'melee' | 'magic' | 'ranged';
   facingX: number;
@@ -75,7 +75,7 @@ export interface CombatFeedback {
   zoneId: string;
   x: number;
   y: number;
-  kind: 'damage' | 'heal';
+  kind: 'damage' | 'heal' | 'level-up';
   amount: number;
   crit: boolean;
 }

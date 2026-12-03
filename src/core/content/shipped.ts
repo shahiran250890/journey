@@ -15,12 +15,15 @@ import { loadContent, type ContentBundle } from './load.ts';
 
 export interface ContentDraft {
   progression: {
+    status: string;
     startingLevel: number;
-    levelCap: null;
+    levelCap: number;
+    xpForLevelTwo: number;
     xpGrowthRatio: number;
     levelUpAllStats: number;
     freePointsPerLevel: number;
     unspentPointsPersist: boolean;
+    refillHpOnLevelUp: boolean;
     tickHz: number;
   };
   stats: { stats: { id: string; startingValue: number; governs: string }[] };

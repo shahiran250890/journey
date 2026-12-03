@@ -1,8 +1,20 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { progressionRulesFromContent } from '../progression.ts';
+import { loadShippedContent } from '../content/shipped.ts';
+import {
+  CHARACTER_SAVE_VERSION,
+  characterMigrations,
+  freshCharacterSave,
+  loadCharacterOrFresh,
+  parseCharacterSave,
+} from './character.ts';
 import { createMemoryKeyValueStore } from './memory.ts';
 import { M0_SAVE_VERSION, m0Migrations, parseM0Save } from './m0.ts';
 import { applyMigrations } from './migrate.ts';
 import { createSaveStore } from './store.ts';
+
+const content = loadShippedContent();
+const rules = progressionRulesFromContent(content.progression, content.combat.feedbackTicks);
 
 const version = 1;
 
@@ -98,5 +110,69 @@ describe('save store', () => {
       },
     });
     expect(await store.load('slot-1')).toEqual({ revision: 1, placeholder: true });
+  });
+});
+
+describe('character save', () => {
+  function characterStore(backend = createMemoryKeyValueStore()) {
+    return createSaveStore({
+      backend,
+      version: CHARACTER_SAVE_VERSION,
+      migrations: characterMigrations,
+      parse: (data) => parseCharacterSave(data, rules),
+    });
+  }
+
+  it('round-trips the current character version', async () => {
+    const store = characterStore();
+    const save = {
+      ...freshCharacterSave(),
+      level: 2,
+      xp: 100,
+      allocated: { STR: 3, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+      unspent: 2,
+      zoneId: 'overworld',
+      x: 4.5,
+      y: 6,
+      style: 'ranged' as const,
+      placed: true,
+    };
+    await store.save('slot-1', save);
+    expect(await store.load('slot-1')).toEqual(save);
+  });
+
+  it('migrates a version 0 record and an M0 stub into a fresh character', async () => {
+    const fromLegacy = createMemoryKeyValueStore();
+    await fromLegacy.set('slot-1', { version: 0, data: { legacy: true } });
+    expect(await characterStore(fromLegacy).load('slot-1')).toEqual(freshCharacterSave());
+
+    const fromStub = createMemoryKeyValueStore();
+    await fromStub.set('slot-1', { version: 1, data: { revision: 1, placeholder: true } });
+    expect(await characterStore(fromStub).load('slot-1')).toEqual(freshCharacterSave());
+
+    const migrated = applyMigrations(
+      { version: 0, data: {} },
+      characterMigrations,
+      CHARACTER_SAVE_VERSION,
+    );
+    expect(migrated.version).toBe(2);
+    expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
+  });
+
+  it('falls back to a fresh character when the save is corrupt', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', {
+      version: 2,
+      data: { ...freshCharacterSave(), level: 4, xp: 0, unspent: 0 },
+    });
+    const store = characterStore(backend);
+    expect(await loadCharacterOrFresh(store, 'slot-1')).toBeNull();
+    expect(warn).toHaveBeenCalled();
+    expect(String(warn.mock.calls[0]?.[0])).toMatch(/corrupt/i);
+
+    await backend.set('slot-1', { version: 9, data: freshCharacterSave() });
+    expect(await loadCharacterOrFresh(store, 'slot-1')).toBeNull();
+    warn.mockRestore();
   });
 });

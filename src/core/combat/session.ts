@@ -31,7 +31,7 @@ const SPAWN_GAP = 0.04;
 export class CombatSession {
   private readonly options: CombatOptions;
   private readonly rng: SeededRng;
-  private readonly defence: number;
+  private stats: CombatOptions['stats'];
   private shotSerial = 0;
   private feedbackSerial = 0;
   private debugSerial = 0;
@@ -39,12 +39,25 @@ export class CombatSession {
   constructor(options: CombatOptions, rng: SeededRng) {
     this.options = options;
     this.rng = rng;
-    this.defence = defenceFor(options.rules.defencePerVit, options.stats.VIT);
+    this.stats = { ...options.stats };
+  }
+
+  /** Recalculates max HP from VIT. Level-up refills; spending a point does not. */
+  applyStats(world: CombatSlice, stats: CombatOptions['stats'], refill: boolean): void {
+    this.stats = { ...stats };
+    const rules = this.options.rules;
+    world.vitals.maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, stats.VIT);
+    if (!world.vitals.alive) return;
+    world.vitals.hp = refill ? world.vitals.maxHp : Math.min(world.vitals.hp, world.vitals.maxHp);
+  }
+
+  noteLevelUp(world: CombatSlice, level: number, tick: number): void {
+    this.pushFeedback(world, tick, world.player, 'level-up', level, false);
   }
 
   initialVitals(): Vitals {
     const rules = this.options.rules;
-    const maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, this.options.stats.VIT);
+    const maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, this.stats.VIT);
     const diagonal = Math.SQRT1_2;
     return {
       hp: maxHp,
@@ -167,9 +180,9 @@ export class CombatSession {
     vitals.cooldownUntil[style] = armCooldown(tick, attack.cooldownTicks);
     const strike = rollStrike({
       baseDamage: attack.baseDamage,
-      statValue: this.options.stats[attack.stat],
+      statValue: this.stats[attack.stat],
       statScale: attack.statScale,
-      critChance: critChanceFor(rules.critChancePerLuk, this.options.stats.LUK),
+      critChance: critChanceFor(rules.critChancePerLuk, this.stats.LUK),
       critMultiplier: rules.critMultiplier,
       roll: this.rng.next(),
     });
@@ -334,7 +347,7 @@ export class CombatSession {
       if (distanceToPlayer <= monster.attackRange) {
         this.hurtPlayer(
           world,
-          mitigate(monster.damage, this.defence, this.options.rules.minDamage),
+          mitigate(monster.damage, this.playerDefence(), this.options.rules.minDamage),
           tick,
         );
       }
@@ -347,7 +360,7 @@ export class CombatSession {
       if (distanceToPlayer <= monster.attackRange) {
         this.hurtPlayer(
           world,
-          mitigate(monster.damage, this.defence, this.options.rules.minDamage),
+          mitigate(monster.damage, this.playerDefence(), this.options.rules.minDamage),
           tick,
         );
       }
@@ -476,7 +489,7 @@ export class CombatSession {
     world: CombatSlice,
     tick: number,
     at: Vec,
-    kind: 'damage' | 'heal',
+    kind: 'damage' | 'heal' | 'level-up',
     amount: number,
     crit: boolean,
   ): void {
@@ -491,6 +504,10 @@ export class CombatSession {
       amount,
       crit,
     });
+  }
+
+  private playerDefence(): number {
+    return defenceFor(this.options.rules.defencePerVit, this.stats.VIT);
   }
 
   private face(monster: MonsterActor, dx: number, dy: number): void {

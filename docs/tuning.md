@@ -4,7 +4,7 @@ These values are not signed off. They live in `content/combat.json` and `content
 
 The player starts at 10 in every stat. Damage before defence is `base + stat × scale`. A critical hit (roll under `LUK × critChancePerLuk`) multiplies that total by `critMultiplier`. Final damage is `max(minDamage, round(scaled − defence))`. Max HP is `round(maxHpBase + VIT × maxHpPerVit)`. Defence is `VIT × defencePerVit`. At the starting stats that is **120 HP**, **4 defence**, and a **4%** crit chance.
 
-DEX is not applied yet. Accuracy is geometric (the swing or bolt has to touch the body). Cast speed is not applied. Both stay available for a later pass. XP from a kill is stored on the player and is not spent; leveling is Milestone 3. Class skill damage stays off `content/classes.json` (`skillNumbers` is still `unagreed`).
+DEX is still not a combat coefficient. The spec says it governs accuracy, crit damage, and cast speed, and it does not give amounts. Accuracy stays geometric: a swing or bolt hits when it touches a body. Crit damage stays the flat `critMultiplier` (1.5). Cast speed stays the attack's own cooldown. Inventing a DEX scale would change the balance numbers above, so it is left off. AGI does not change attack speed or dodge distance, and INT does not grant a mana pool. Those are named in the spec and are not in the combat formulas. Class skill damage stays off `content/classes.json` (`skillNumbers` is still `unagreed`).
 
 | Key                                          |                      Value | Why                                                                         |
 | -------------------------------------------- | -------------------------: | --------------------------------------------------------------------------- |
@@ -33,8 +33,43 @@ Monster defence is subtracted from the player's hit. Player defence (4) is subtr
 | Bandit  |  52 |     13 |       2 |         5 (12 each) |         9 |         1.0s |  0.11 | 5.2 / 9       |     2 |     13s |  16 |
 | Slime   |  22 |      6 |       0 |         2 (14 each) |         2 |         1.2s | 0.065 | 3.2 / 6       |     4 |      6s |   5 |
 
-Wolves are the pack. One is a short fight; three will kill a player who stands still. Boars are slow and thick. Bandits are the dangerous camp: two of them outpace heal-on-kill. Slimes are the introduction, and killing one heals more than it dealt. Respawn times are short so a cleared camp fills back in while you walk to the next one. XP is recorded only; it does not level the character yet.
+Wolves are the pack. One is a short fight; three will kill a player who stands still. Boars are slow and thick. Bandits are the dangerous camp: two of them outpace heal-on-kill. Slimes are the introduction, and killing one heals more than it dealt. Respawn times are short so a cleared camp fills back in while you walk to the next one. A kill adds that XP toward the next level. The curve is below.
 
 Body radii are 0.26 (wolf), 0.32 (boar), 0.28 (bandit), and 0.30 (slime). Attack range is center to center, a little past the two bodies touching. Camps place `count` monsters on open cells with `spawnGridStep` 0.5 and a separate RNG stream (`spawnSalt` 17) so crit rolls do not depend on how the camp was filled.
 
 Monster attacks wind up for `attackWindupTicks` (6 ticks, 0.3 seconds at 20 Hz) before the hit is checked. The monster flashes and a ring marks the ground during that windup. Dodging, or leaving attack range, during the windup avoids the hit. Walking back on the leash refills the monster to full HP. Damage, cooldowns, and the other numbers in the tables above are unchanged.
+
+## Proposed progression numbers
+
+These live in `content/progression.json` with `"status": "proposed"`. The +2 to every stat, the 5 free points, and the 20% growth ratio were already the working rules. What this adds is the absolute XP for level 2, the level cap, and a HP refill on level-up. The spec leaves the first number open and says there is no cap unless balancing needs one. Zod checks the shape. Change the JSON to retune; the simulation does not hard-code the amounts.
+
+Level 2 costs **100 XP**. One pass of every overworld camp is 104 XP: slimes 4×5, wolves 3×8, boars 2×14, bandits 2×16. Walking out of town and clearing those four camps is a few minutes, so the first level-up lands as that tour finishes. A single slime camp is only 20 XP, so camping one pack does not skip the tour. Each later level rounds to about 20% more than the previous whole number (`round(previous × 1.2)`), which keeps the bar in integers.
+
+The cap is **20**. Automatic growth is +2, so at level 20 every stat is 48 before free points (10 + 2×19). The working class thresholds are 60 in the primary stat, which time alone never reaches. Free points stay the way to specialise. The spec's "no cap" would eventually hand every threshold to every stat the way the old +10 rule did, only later. Past the cap, further XP is kept and does not add stats.
+
+Level-up refills HP to the new maximum. The spec does not say. The alternative was to keep the wounded value and only grow the maximum, which hides the VIT gain inside a bar that just got longer. Refill makes the level-up readable. Spending a free point, including VIT, does not refill: current HP stays, and the maximum moves. Confirm is final. There is no respec.
+
+XP to reach the next level. Level 20 is the cap, so it has no next level. Reaching level 20 takes 15,533 XP in total.
+
+| Level | XP to next |
+| ----: | ---------: |
+|     1 |        100 |
+|     2 |        120 |
+|     3 |        144 |
+|     4 |        173 |
+|     5 |        208 |
+|     6 |        250 |
+|     7 |        300 |
+|     8 |        360 |
+|     9 |        432 |
+|    10 |        518 |
+|    11 |        622 |
+|    12 |        746 |
+|    13 |        895 |
+|    14 |       1074 |
+|    15 |       1289 |
+|    16 |       1547 |
+|    17 |       1856 |
+|    18 |       2227 |
+|    19 |       2672 |
+|    20 |          — |

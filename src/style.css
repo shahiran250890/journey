@@ -204,9 +204,135 @@ body,
   background: linear-gradient(#e06a5c, #8d2b28);
 }
 
-.hp-value {
+.hp-value,
+.xp-value {
   min-width: 4.5rem;
   font-variant-numeric: tabular-nums;
+}
+
+.xp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.xp-track {
+  flex: 1;
+  height: 10px;
+  background: #1c2430;
+  border: 1px solid #3d5270;
+}
+
+.xp-fill {
+  height: 100%;
+  background: linear-gradient(#f0d78a, #2f6fbf);
+}
+
+.xp-value {
+  font-size: 13px;
+}
+
+.sheet {
+  pointer-events: auto;
+  position: absolute;
+  top: 128px;
+  left: 16px;
+  box-sizing: border-box;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 144px);
+  overflow: auto;
+  padding: 14px 14px 16px;
+  background: rgba(16, 20, 18, 0.94);
+  border: 1px solid #3d4a38;
+  color: #efe6d2;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.sheet:focus {
+  outline: 1px solid #d7b15a;
+}
+
+.sheet h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.sheet-xp {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+
+.sheet-stats {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.sheet-stats li {
+  display: grid;
+  grid-template-columns: 3rem 2.5rem 1fr auto auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.sheet-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  padding-top: 8px;
+  background: rgba(16, 20, 18, 0.98);
+}
+
+.sheet-stat-id {
+  color: #d7b15a;
+}
+
+.sheet-pending {
+  color: #b7c0ad;
+  font-size: 12px;
+}
+
+.sheet-derived {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.sheet-derived div {
+  padding: 8px;
+  background: #1c241e;
+  border: 1px solid #314033;
+}
+
+.sheet-derived dt {
+  color: #8f9c86;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sheet-derived dd {
+  margin: 4px 0 0;
+  font-size: 16px;
+}
+
+.sheet button {
+  font: inherit;
+  color: #efe6d2;
+  background: #243028;
+  border: 1px solid #4d5c48;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.sheet button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .style-row {

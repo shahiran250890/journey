@@ -11,10 +11,16 @@ export function Hud(props: {
   const [hud, setHud] = useState<HudState>(getHudState());
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
   const ratio = hud.maxHp > 0 ? Math.max(0, Math.min(1, hud.hp / hud.maxHp)) : 0;
+  const xpRatio = hud.atCap
+    ? 1
+    : hud.xpForNext > 0
+      ? Math.max(0, Math.min(1, hud.xpIntoLevel / hud.xpForNext))
+      : 0;
+  const xpLabel = hud.atCap ? 'MAX' : `${hud.xpIntoLevel}/${hud.xpForNext}`;
   return (
     <>
       <section className="hud" aria-label="Player">
-        <p className="hud-kicker">Classless</p>
+        <p className="hud-kicker">Level {hud.level} · Classless</p>
         <div className="hp-row">
           <div
             className="hp-track"
@@ -28,6 +34,19 @@ export function Hud(props: {
           <span className="hp-value">
             {Math.ceil(hud.hp)}/{hud.maxHp}
           </span>
+        </div>
+        <div className="xp-row">
+          <div
+            className="xp-track"
+            aria-label="Experience"
+            aria-valuemin={0}
+            aria-valuemax={hud.atCap ? hud.xpIntoLevel : hud.xpForNext}
+            aria-valuenow={hud.xpIntoLevel}
+            role="meter"
+          >
+            <div className="xp-fill" style={{ width: `${xpRatio * 100}%` }} />
+          </div>
+          <span className="xp-value">{xpLabel}</span>
         </div>
         <div className="style-row">
           {(['melee', 'magic', 'ranged'] as const).map((style, index) => (

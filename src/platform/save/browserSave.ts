@@ -1,14 +1,22 @@
+import type { ProgressionRules } from '../../core/progression.ts';
+import {
+  CHARACTER_SAVE_VERSION,
+  characterMigrations,
+  parseCharacterSave,
+  type CharacterSave,
+} from '../../core/save/character.ts';
 import { createMemoryKeyValueStore } from '../../core/save/memory.ts';
-import { M0_SAVE_VERSION, m0Migrations, parseM0Save, type SaveData } from '../../core/save/m0.ts';
 import { createSaveStore } from '../../core/save/store.ts';
 import type { SaveStore } from '../../core/save/types.ts';
 import { createIndexedDbKeyValueStore } from './indexeddb.ts';
 
-export async function createBrowserSaveStore(): Promise<SaveStore<SaveData>> {
+export async function createBrowserSaveStore(
+  rules: ProgressionRules,
+): Promise<SaveStore<CharacterSave>> {
   const options = {
-    version: M0_SAVE_VERSION,
-    migrations: m0Migrations,
-    parse: parseM0Save,
+    version: CHARACTER_SAVE_VERSION,
+    migrations: characterMigrations,
+    parse: (data: unknown) => parseCharacterSave(data, rules),
   };
   if (typeof indexedDB === 'undefined') {
     return createSaveStore({ ...options, backend: createMemoryKeyValueStore() });
@@ -17,7 +25,7 @@ export async function createBrowserSaveStore(): Promise<SaveStore<SaveData>> {
     const backend = await createIndexedDbKeyValueStore();
     return createSaveStore({ ...options, backend });
   } catch (error) {
-    console.warn('IndexedDB is unavailable. The save stub is in memory only.', error);
+    console.warn('IndexedDB is unavailable. Saves are in memory only.', error);
     return createSaveStore({ ...options, backend: createMemoryKeyValueStore() });
   }
 }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { isTextEntryTarget } from './typingTarget.ts';
+import { blocksGameplayInput, isTextEntryTarget } from './typingTarget.ts';
 
 describe('text entry focus', () => {
   it('counts text fields, textareas, and contenteditable only', () => {
@@ -19,10 +19,25 @@ describe('text entry focus', () => {
     expect(isTextEntryTarget({ tagName: 'BODY' })).toBe(false);
   });
 
+  it('treats the character sheet as a gameplay block along with text fields', () => {
+    expect(blocksGameplayInput(null)).toBe(false);
+    expect(blocksGameplayInput({ tagName: 'INPUT', type: 'text' })).toBe(true);
+    expect(blocksGameplayInput({ tagName: 'BUTTON', closest: () => null })).toBe(false);
+    expect(
+      blocksGameplayInput({
+        tagName: 'BUTTON',
+        closest: (selector: string) => (selector === '[data-blocks-gameplay]' ? {} : null),
+      }),
+    ).toBe(true);
+  });
+
   it('is what the scene and the debug panel use for keyboard focus', () => {
     const scene = readFileSync('src/game/WorldScene.ts', 'utf8');
     const panel = readFileSync('src/ui/DebugPanel.tsx', 'utf8');
-    expect(scene).toContain('isTextEntryTarget');
+    expect(scene).toContain('blocksGameplayInput');
+    expect(scene).toContain("addEventListener('focusin'");
+    expect(scene).toContain("addEventListener('focusout'");
+    expect(scene).toContain('syncKeyCapture');
     expect(scene).not.toContain('instanceof HTMLInputElement');
     expect(panel).toContain('isTextEntryTarget');
     expect(panel).toContain('blur()');

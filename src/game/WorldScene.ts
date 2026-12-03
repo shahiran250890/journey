@@ -9,7 +9,7 @@ import type { TilesetTile, ZoneMap } from '../core/world/types.ts';
 import { commandsForHotkeys } from './debugHotkeys.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
-import { isTextEntryTarget } from '../ui/typingTarget.ts';
+import { blocksGameplayInput } from '../ui/typingTarget.ts';
 import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
 import { tileUrl } from './tileImages.ts';
 import tilesetJson from '../../content/maps/journey-iso.tsj';
@@ -18,9 +18,9 @@ const tileset = parseTileset(tilesetJson);
 const artById = new Map<number, TilesetTile>(tileset.tiles.map((tile) => [tile.id, tile]));
 
 const ZONE_CAPTION: Record<string, string> = {
-  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · ` debug',
-  overworld: 'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge',
-  dungeon: 'Dungeon stub · the north door continues in Milestone 5 · ` debug',
+  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · C character · ` debug',
+  overworld: 'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · C character',
+  dungeon: 'Dungeon stub · the north door continues in Milestone 5 · C character · ` debug',
 };
 
 const ZONE_CLEAR: Record<string, string> = {
@@ -76,6 +76,12 @@ export class WorldScene extends Phaser.Scene {
   private playerRadius = 0.28;
   private attackPulse = false;
   private capturesArmed = false;
+  private readonly onFocusIn = (event: FocusEvent): void => {
+    this.syncKeyCapture(blocksGameplayInput(event.target));
+  };
+  private readonly onFocusOut = (event: FocusEvent): void => {
+    this.syncKeyCapture(blocksGameplayInput(event.relatedTarget));
+  };
 
   constructor() {
     super('world');
@@ -144,13 +150,19 @@ export class WorldScene extends Phaser.Scene {
     const zoneId = this.sim?.getState().zoneId ?? 'town';
     this.presentZone(zoneId);
     this.placePlayer(1, true);
+    document.addEventListener('focusin', this.onFocusIn);
+    document.addEventListener('focusout', this.onFocusOut);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      document.removeEventListener('focusin', this.onFocusIn);
+      document.removeEventListener('focusout', this.onFocusOut);
+    });
   }
 
   override update(_time: number, delta: number): void {
     const sim = this.sim;
     const clock = this.clock;
     if (!sim || !clock || !this.player) return;
-    const typing = isTextEntryTarget(document.activeElement);
+    const typing = blocksGameplayInput(document.activeElement);
     this.syncKeyCapture(typing);
     const before = sim.getState();
     if (!typing) this.readCombatKeys(sim, before.vitals.alive);
@@ -192,7 +204,15 @@ export class WorldScene extends Phaser.Scene {
       magicReady: vitals.cooldownUntil.magic,
       rangedReady: vitals.cooldownUntil.ranged,
       dodgeReady: vitals.cooldownUntil.dodge,
+      level: state.progress.level,
+      xpIntoLevel: state.progress.xpIntoLevel,
+      xpForNext: state.progress.xpForNext,
+      atCap: state.progress.atCap,
+      unspent: state.progress.unspent,
+      stats: state.progress.stats,
     });
+    const afterTick = this.game.registry.get('afterTick');
+    if (typeof afterTick === 'function') afterTick();
     if (getDebugState().visible) {
       patchDebug({
         fps: Math.round(this.game.loop.actualFps),
@@ -280,6 +300,7 @@ export class WorldScene extends Phaser.Scene {
     const player = this.player;
     if (!player) return;
     if (state.tick <= state.vitals.hurtUntil) player.setTint(0xff5a4a);
+    else if (state.tick <= state.progress.levelUpUntil) player.setTint(0xffd56a);
     else player.clearTint();
     player.setAlpha(state.tick < state.vitals.iframesUntil ? 0.55 : 1);
   }
@@ -374,6 +395,17 @@ export class WorldScene extends Phaser.Scene {
         swing.kind === 'magic' ? 0x7eb6ff : swing.kind === 'dodge' ? 0xd7e7ff : 0xffb089;
       strokeCircle(graphics, swing.x, swing.y, swing.radius, this.metrics, color, 0.85);
     }
+    if (state.tick <= state.progress.levelUpUntil) {
+      strokeCircle(
+        graphics,
+        state.player.x,
+        state.player.y,
+        this.playerRadius + 0.35,
+        this.metrics,
+        0xffd56a,
+        0.95,
+      );
+    }
     for (const monster of state.monsters) {
       if (!monster.alive || monster.zoneId !== state.zoneId || monster.windupUntil <= state.tick) {
         continue;
@@ -447,10 +479,19 @@ export class WorldScene extends Phaser.Scene {
 
   private floater(event: CombatFeedback): void {
     const screen = isoProject(event.x, event.y, this.metrics);
-    const text = this.add.text(screen.x, screen.y - 24, String(event.amount), {
+    const levelUp = event.kind === 'level-up';
+    const label = levelUp ? `Level ${event.amount}` : String(event.amount);
+    const text = this.add.text(screen.x, screen.y - (levelUp ? 64 : 24), label, {
       fontFamily: 'Georgia, serif',
-      fontSize: event.crit ? '22px' : '16px',
-      color: event.kind === 'heal' ? '#9be7a0' : event.crit ? '#ffd56a' : '#ffd0c8',
+      fontSize: levelUp ? '28px' : event.crit ? '22px' : '16px',
+      color:
+        event.kind === 'level-up'
+          ? '#ffe08a'
+          : event.kind === 'heal'
+            ? '#9be7a0'
+            : event.crit
+              ? '#ffd56a'
+              : '#ffd0c8',
       stroke: '#1a120c',
       strokeThickness: 3,
     });
@@ -458,9 +499,9 @@ export class WorldScene extends Phaser.Scene {
     text.setDepth(1_000_002);
     this.tweens.add({
       targets: text,
-      y: text.y - 28,
+      y: text.y - (levelUp ? 18 : 28),
       alpha: 0,
-      duration: 700,
+      duration: levelUp ? 1400 : 700,
       onComplete: () => text.destroy(),
     });
   }

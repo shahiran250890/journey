@@ -8,6 +8,18 @@ import type {
   SwingState,
   Vitals,
 } from './combat/types.ts';
+import {
+  applyLevelUp,
+  confirmAllocation,
+  progressAtLevel,
+  xpIntoLevel,
+  xpToNextLevel,
+  xpToReachLevel,
+  zeroStats,
+  type ProgressionRules,
+  type Stats,
+} from './progression.ts';
+import type { CharacterSave } from './save/character.ts';
 import { circleHitsShape, resolveCircleMove } from './world/collision.ts';
 import type { Aabb, SpawnPoint, Vec, ZoneMap } from './world/types.ts';
 import { SeededRng } from './rng.ts';
@@ -29,13 +41,29 @@ export type Command =
   | { type: 'set-god-mode'; enabled: boolean }
   | { type: 'kill-all' }
   | { type: 'spawn-monster'; monsterId: string }
-  | { type: 'set-hp'; hp: number };
+  | { type: 'set-hp'; hp: number }
+  | { type: 'grant-xp'; amount: number }
+  | { type: 'set-level'; level: number }
+  | { type: 'allocate'; points: Stats };
 
 export interface ZoneTransition {
   fromZone: string;
   toZone: string;
   spawnId: string;
   tick: number;
+}
+
+export interface CharacterProgress {
+  level: number;
+  stats: Stats;
+  baseStats: Stats;
+  allocated: Stats;
+  unspent: number;
+  /** Tick through which the level-up flash stays up. 0 means none. */
+  levelUpUntil: number;
+  xpIntoLevel: number;
+  xpForNext: number;
+  atCap: boolean;
 }
 
 export interface WorldState {
@@ -46,6 +74,7 @@ export interface WorldState {
   lastItemUse: { itemId: string; tick: number } | null;
   lastTransition: ZoneTransition | null;
   vitals: Vitals;
+  progress: CharacterProgress;
   monsters: MonsterActor[];
   projectiles: ProjectileActor[];
   feedback: CombatFeedback[];
@@ -63,6 +92,7 @@ export interface SimulationOptions {
   bodyRadius?: number;
   transitionLockTicks?: number;
   combat?: CombatOptions;
+  progression?: ProgressionRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -84,6 +114,7 @@ export class Simulation {
   private readonly homeSpawn: string;
   private readonly origin: Vec;
   private readonly session: CombatSession | null;
+  private readonly progression: ProgressionRules | undefined;
   private state: WorldState;
   private previous: WorldState;
   private pendingMove: { x: number; y: number } | null = null;
@@ -117,6 +148,15 @@ export class Simulation {
       player = { x: point.x, y: point.y };
     }
     this.session = options.combat ? new CombatSession(options.combat, this.rng) : null;
+    this.progression = options.progression;
+    const startingStats = options.combat?.stats ?? {
+      STR: 10,
+      AGI: 10,
+      INT: 10,
+      VIT: 10,
+      DEX: 10,
+      LUK: 10,
+    };
     this.state = {
       tick: 0,
       zoneId,
@@ -125,6 +165,7 @@ export class Simulation {
       lastItemUse: null,
       lastTransition: null,
       vitals: this.session ? this.session.initialVitals() : dormantVitals(),
+      progress: this.freshProgress(startingStats),
       monsters: options.combat
         ? spawnCampMonsters(
             options.combat.monsters,
@@ -184,6 +225,33 @@ export class Simulation {
       this.queue.push({ type: 'set-god-mode', enabled: command.enabled });
       return;
     }
+    if (command.type === 'grant-xp') {
+      if (!Number.isInteger(command.amount) || command.amount <= 0) {
+        throw new Error('xp must be a positive integer');
+      }
+      this.queue.push({ type: 'grant-xp', amount: command.amount });
+      return;
+    }
+    if (command.type === 'set-level') {
+      if (!this.progression) throw new Error('progression is not configured');
+      if (!Number.isInteger(command.level) || command.level < 1) {
+        throw new Error('level must be a positive integer');
+      }
+      this.queue.push({ type: 'set-level', level: command.level });
+      return;
+    }
+    if (command.type === 'allocate') {
+      if (!this.progression) throw new Error('progression is not configured');
+      const points = pointSpend(command.points);
+      confirmAllocation(
+        this.state.progress.stats,
+        this.state.progress.allocated,
+        this.state.progress.unspent,
+        points,
+      );
+      this.queue.push({ type: 'allocate', points });
+      return;
+    }
     this.queue.push(command.type === 'dodge' ? { type: 'dodge' } : command);
   }
 
@@ -201,6 +269,7 @@ export class Simulation {
     for (const command of this.queue) this.applyCommand(command, resolvedTick);
     this.queue = [];
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
+    this.resolveLevels(resolvedTick);
     this.state.tick = resolvedTick;
     if (this.zoneMaps.size > 0 && this.state.vitals.alive) this.refreshZone(resolvedTick);
     if (this.snapInterpolation) {
@@ -221,6 +290,49 @@ export class Simulation {
 
   getRngState(): number {
     return this.rng.getState();
+  }
+
+  toSave(): CharacterSave {
+    return {
+      revision: 2,
+      level: this.state.progress.level,
+      xp: this.state.vitals.xp,
+      baseStats: { ...this.state.progress.baseStats },
+      allocated: { ...this.state.progress.allocated },
+      unspent: this.state.progress.unspent,
+      zoneId: this.state.zoneId,
+      x: this.state.player.x,
+      y: this.state.player.y,
+      style: this.state.vitals.style,
+      placed: true,
+    };
+  }
+
+  /** Replaces the live character. Throws if the zone in a placed save is unknown. */
+  restore(save: CharacterSave): void {
+    const rules = this.progression;
+    if (!rules) throw new Error('progression is not configured');
+    if (save.placed && !this.zoneMaps.has(save.zoneId)) {
+      throw new Error(`unknown zone ${save.zoneId}`);
+    }
+    const built = progressAtLevel(save.level, save.baseStats, save.allocated, rules);
+    if (built.level !== save.level || built.droppedAllocation || built.unspent !== save.unspent) {
+      throw new Error('save does not match this progression');
+    }
+    this.state.progress.level = built.level;
+    this.state.progress.stats = built.stats;
+    this.state.progress.baseStats = { ...save.baseStats };
+    this.state.progress.allocated = { ...built.allocated };
+    this.state.progress.unspent = built.unspent;
+    this.state.progress.levelUpUntil = 0;
+    this.state.vitals.xp = save.xp;
+    this.state.vitals.style = save.style;
+    this.state.vitals.alive = true;
+    this.session?.applyStats(this.slice(), built.stats, true);
+    this.syncXpBar();
+    if (save.placed) {
+      this.applyTeleport({ type: 'teleport', zoneId: save.zoneId, x: save.x, y: save.y });
+    }
   }
 
   /** alpha 0 is the previous tick; alpha 1 is the current tick. */
@@ -292,6 +404,18 @@ export class Simulation {
         return;
       }
       this.enterZone(this.homeZone, this.homeSpawn, tick);
+      return;
+    }
+    if (command.type === 'grant-xp') {
+      this.state.vitals.xp += command.amount;
+      return;
+    }
+    if (command.type === 'set-level') {
+      this.applySetLevel(command.level, tick);
+      return;
+    }
+    if (command.type === 'allocate') {
+      this.applyAllocation(command.points);
       return;
     }
     if (!session) return;
@@ -407,6 +531,95 @@ export class Simulation {
     return this.state;
   }
 
+  private freshProgress(stats: Stats): CharacterProgress {
+    const curve = this.progression?.curve;
+    return {
+      level: 1,
+      stats: { ...stats },
+      baseStats: { ...stats },
+      allocated: zeroStats(),
+      unspent: 0,
+      levelUpUntil: 0,
+      xpIntoLevel: 0,
+      xpForNext: curve ? xpToNextLevel(1, curve) : 0,
+      atCap: false,
+    };
+  }
+
+  private resolveLevels(tick: number): void {
+    const rules = this.progression;
+    if (!rules) {
+      this.state.progress.xpIntoLevel = this.state.vitals.xp;
+      this.state.progress.xpForNext = 0;
+      this.state.progress.atCap = false;
+      return;
+    }
+    const levels: number[] = [];
+    while (this.state.progress.level < rules.curve.levelCap) {
+      const need = xpToNextLevel(this.state.progress.level, rules.curve);
+      if (need <= 0) break;
+      const into = this.state.vitals.xp - xpToReachLevel(this.state.progress.level, rules.curve);
+      if (into < need) break;
+      const gained = applyLevelUp(this.state.progress.stats, this.state.progress.unspent, rules);
+      this.state.progress.stats = gained.stats;
+      this.state.progress.unspent = gained.unspentPoints;
+      this.state.progress.level += 1;
+      levels.push(this.state.progress.level);
+    }
+    if (levels.length > 0) {
+      this.session?.applyStats(this.slice(), this.state.progress.stats, rules.refillHpOnLevelUp);
+      for (const level of levels) this.session?.noteLevelUp(this.slice(), level, tick);
+      this.state.progress.levelUpUntil = tick + rules.levelUpFlashTicks;
+    }
+    this.syncXpBar();
+  }
+
+  private syncXpBar(): void {
+    const rules = this.progression;
+    if (!rules) return;
+    const level = this.state.progress.level;
+    this.state.progress.xpIntoLevel = xpIntoLevel(level, this.state.vitals.xp, rules.curve);
+    this.state.progress.xpForNext = xpToNextLevel(level, rules.curve);
+    this.state.progress.atCap = level >= rules.curve.levelCap;
+  }
+
+  private applyAllocation(points: Stats): void {
+    const confirmed = confirmAllocation(
+      this.state.progress.stats,
+      this.state.progress.allocated,
+      this.state.progress.unspent,
+      points,
+    );
+    this.state.progress.stats = confirmed.stats;
+    this.state.progress.allocated = confirmed.allocated;
+    this.state.progress.unspent = confirmed.unspent;
+    this.session?.applyStats(this.slice(), confirmed.stats, false);
+  }
+
+  private applySetLevel(level: number, tick: number): void {
+    const rules = this.progression;
+    if (!rules) return;
+    const built = progressAtLevel(
+      level,
+      this.state.progress.baseStats,
+      this.state.progress.allocated,
+      rules,
+    );
+    const changed = built.level !== this.state.progress.level;
+    this.state.progress.level = built.level;
+    this.state.progress.stats = built.stats;
+    this.state.progress.baseStats = { ...this.state.progress.baseStats };
+    this.state.progress.allocated = built.allocated;
+    this.state.progress.unspent = built.unspent;
+    this.state.vitals.xp = xpToReachLevel(built.level, rules.curve);
+    this.session?.applyStats(this.slice(), built.stats, rules.refillHpOnLevelUp);
+    if (changed) {
+      this.session?.noteLevelUp(this.slice(), built.level, tick);
+      this.state.progress.levelUpUntil = tick + rules.levelUpFlashTicks;
+    }
+    this.syncXpBar();
+  }
+
   private snapshotActors(): void {
     this.previousActors.clear();
     for (const monster of this.state.monsters) {
@@ -439,4 +652,16 @@ function clampToMap(point: Vec, zone: ZoneMap, radius: number): Vec {
 
 function isAttackStyle(style: string): style is AttackStyle {
   return (ATTACK_STYLES as readonly string[]).includes(style);
+}
+
+function pointSpend(points: Stats): Stats {
+  const next = zeroStats();
+  for (const id of Object.keys(next) as (keyof Stats)[]) {
+    const value = points[id];
+    if (!Number.isInteger(value) || value < 0) {
+      throw new Error('pending points must be nonnegative integers');
+    }
+    next[id] = value;
+  }
+  return next;
 }

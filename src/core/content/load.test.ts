@@ -92,7 +92,11 @@ describe('content schema', () => {
       'example-crit-chance',
       'example-heal-on-kill',
     ]);
-    expect(content.savePolicy).toMatchObject({ slots: 3, autosaveIntervalSeconds: 30 });
+    expect(content.savePolicy).toMatchObject({
+      slots: 1,
+      furtherSlots: 'later',
+      autosaveIntervalSeconds: 30,
+    });
   });
 
   it('rejects a starting stat other than 10', () => {

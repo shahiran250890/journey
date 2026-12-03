@@ -20,7 +20,7 @@ import {
   type Stats,
 } from './progression.ts';
 import type { CharacterSave } from './save/character.ts';
-import { circleHitsShape, resolveCircleMove } from './world/collision.ts';
+import { circleHitsAny, circleHitsShape, resolveCircleMove } from './world/collision.ts';
 import type { Aabb, SpawnPoint, Vec, ZoneMap } from './world/types.ts';
 import { SeededRng } from './rng.ts';
 
@@ -294,7 +294,7 @@ export class Simulation {
 
   toSave(): CharacterSave {
     return {
-      revision: 2,
+      revision: 3,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -305,6 +305,8 @@ export class Simulation {
       y: this.state.player.y,
       style: this.state.vitals.style,
       placed: true,
+      hp: this.state.vitals.hp,
+      alive: this.state.vitals.alive,
     };
   }
 
@@ -328,10 +330,43 @@ export class Simulation {
     this.state.vitals.xp = save.xp;
     this.state.vitals.style = save.style;
     this.state.vitals.alive = true;
-    this.session?.applyStats(this.slice(), built.stats, true);
+    this.state.vitals.godMode = false;
+    this.session?.setGodMode(this.slice(), false);
+    this.session?.applyStats(this.slice(), built.stats, false);
+    const maxHp = this.state.vitals.maxHp;
+    if (!save.alive) {
+      this.state.vitals.hp = maxHp;
+      this.syncXpBar();
+      this.enterZone(this.homeZone, this.spawnId(this.homeZone), this.state.tick);
+      return;
+    }
+    this.state.vitals.hp = save.hp == null ? maxHp : Math.min(maxHp, Math.max(0, save.hp));
     this.syncXpBar();
-    if (save.placed) {
+    if (!save.placed) return;
+    const point = { x: save.x, y: save.y };
+    if (this.standable(save.zoneId, point)) {
       this.applyTeleport({ type: 'teleport', zoneId: save.zoneId, x: save.x, y: save.y });
+      return;
+    }
+    this.enterZone(save.zoneId, this.spawnId(save.zoneId), this.state.tick);
+  }
+
+  /** Wipe: a new level-1 character standing on the home spawn. */
+  resetToNewCharacter(): void {
+    if (!this.progression) throw new Error('progression is not configured');
+    const base = { ...this.state.progress.baseStats };
+    this.state.progress = this.freshProgress(base);
+    this.state.vitals.xp = 0;
+    this.state.vitals.style = 'melee';
+    this.state.vitals.alive = true;
+    this.state.vitals.godMode = false;
+    this.state.vitals.hurtUntil = 0;
+    this.state.vitals.iframesUntil = 0;
+    this.session?.setGodMode(this.slice(), false);
+    this.session?.applyStats(this.slice(), this.state.progress.stats, true);
+    this.syncXpBar();
+    if (this.zoneMaps.size > 0) {
+      this.enterZone(this.homeZone, this.spawnId(this.homeZone), this.state.tick);
     }
   }
 
@@ -495,6 +530,29 @@ export class Simulation {
     this.snapInterpolation = true;
     this.session?.clearTransient(this.slice());
     this.state.lastTransition = { fromZone, toZone: zoneId, spawnId, tick };
+  }
+
+  private standable(zoneId: string, point: Vec): boolean {
+    const zone = this.zoneMaps.get(zoneId);
+    if (!zone) return false;
+    const radius = this.bodyRadius;
+    if (
+      point.x < radius ||
+      point.y < radius ||
+      point.x > zone.width - radius ||
+      point.y > zone.height - radius
+    ) {
+      return false;
+    }
+    return !circleHitsAny(point, radius, zone.blockers);
+  }
+
+  private spawnId(zoneId: string): string {
+    const zone = this.zoneMaps.get(zoneId);
+    if (!zone) throw new Error(`unknown zone ${zoneId}`);
+    const spawn = zone.spawns.find((candidate) => candidate.id === 'default') ?? zone.spawns[0];
+    if (!spawn) throw new Error(`no spawn in ${zoneId}`);
+    return spawn.id;
   }
 
   private spawnPoint(zoneId: string, spawnId: string): SpawnPoint {

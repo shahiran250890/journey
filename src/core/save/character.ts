@@ -8,11 +8,14 @@ import {
   type ProgressionRules,
   type Stats,
 } from '../progression.ts';
+import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 2;
+export const CHARACTER_SAVE_VERSION = 3;
 export const CHARACTER_SLOT = 'slot-1';
+/** Raw copy of a newer-version record. The original slot is left untouched. */
+export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
 
 const statBlock = z
   .object({
@@ -25,19 +28,34 @@ const statBlock = z
   })
   .strict();
 
-const characterSaveSchema = z
+const characterFields = {
+  level: z.number().int().positive(),
+  xp: z.number().int().nonnegative(),
+  baseStats: statBlock,
+  allocated: statBlock,
+  unspent: z.number().int().nonnegative(),
+  zoneId: z.string().min(1),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  style: z.enum(['melee', 'magic', 'ranged']),
+  placed: z.boolean(),
+};
+
+/** Version 2 had no HP. Migration treats a missing HP as a full bar. */
+const characterSaveV2Schema = z
   .object({
     revision: z.literal(2),
-    level: z.number().int().positive(),
-    xp: z.number().int().nonnegative(),
-    baseStats: statBlock,
-    allocated: statBlock,
-    unspent: z.number().int().nonnegative(),
-    zoneId: z.string().min(1),
-    x: z.number().finite(),
-    y: z.number().finite(),
-    style: z.enum(['melee', 'magic', 'ranged']),
-    placed: z.boolean(),
+    ...characterFields,
+  })
+  .strict();
+
+const characterSaveSchema = z
+  .object({
+    revision: z.literal(3),
+    ...characterFields,
+    /** Null means the older save had no HP, so the load restores a full bar. */
+    hp: z.number().finite().nonnegative().nullable(),
+    alive: z.boolean(),
   })
   .strict();
 
@@ -48,7 +66,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 2,
+    revision: 3,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -59,6 +77,25 @@ export function freshCharacterSave(): CharacterSave {
     y: 0,
     style: 'melee',
     placed: false,
+    hp: null,
+    alive: true,
+  };
+}
+
+function version2Character(): z.infer<typeof characterSaveV2Schema> {
+  const save = freshCharacterSave();
+  return {
+    revision: 2,
+    level: save.level,
+    xp: save.xp,
+    baseStats: save.baseStats,
+    allocated: save.allocated,
+    unspent: save.unspent,
+    zoneId: save.zoneId,
+    x: save.x,
+    y: save.y,
+    style: save.style,
+    placed: save.placed,
   };
 }
 
@@ -89,20 +126,40 @@ export const characterMigrations: readonly Migration[] = [
     toVersion: 2,
     migrate(data) {
       parseM0Save(data);
-      return freshCharacterSave();
+      return version2Character();
+    },
+  },
+  {
+    fromVersion: 2,
+    toVersion: 3,
+    migrate(data) {
+      const save = characterSaveV2Schema.parse(data);
+      return { ...save, revision: 3 as const, hp: null, alive: true };
     },
   },
 ];
 
-/** A missing slot is null. A record that cannot be migrated or parsed warns and starts fresh. */
-export async function loadCharacterOrFresh(
+export type CharacterLoad =
+  | { kind: 'empty' }
+  | { kind: 'ready'; save: CharacterSave }
+  | { kind: 'newer'; version: number }
+  | { kind: 'corrupt' };
+
+/**
+ * A missing slot is empty. A corrupt record warns and starts fresh.
+ * A newer version is returned as-is: the slot is not rewritten.
+ */
+export async function readCharacterSlot(
   store: SaveStore<CharacterSave>,
   slotId: string,
-): Promise<CharacterSave | null> {
+): Promise<CharacterLoad> {
   try {
-    return await store.load(slotId);
+    const save = await store.load(slotId);
+    if (save == null) return { kind: 'empty' };
+    return { kind: 'ready', save };
   } catch (error) {
+    if (error instanceof NewerSaveError) return { kind: 'newer', version: error.version };
     console.warn('Save is corrupt. Starting a fresh character.', error);
-    return null;
+    return { kind: 'corrupt' };
   }
 }

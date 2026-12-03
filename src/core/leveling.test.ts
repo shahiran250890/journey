@@ -298,4 +298,77 @@ describe('leveling', () => {
     expect(next.getState().player.x).toBeCloseTo(3);
     expect(next.getState().player.y).toBeCloseTo(4);
   });
+
+  it('saves HP, revives a dead character in town, and migrates a save with no HP to full', () => {
+    const sim = simWith([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]);
+    sim.enqueue({ type: 'set-hp', hp: 40 });
+    sim.tick();
+    const wounded = sim.toSave();
+    expect(wounded.hp).toBe(40);
+    expect(wounded.alive).toBe(true);
+    const next = simWith([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]);
+    next.restore(wounded);
+    expect(next.getState().vitals.hp).toBe(40);
+    expect(next.getState().vitals.alive).toBe(true);
+
+    sim.enqueue({ type: 'set-hp', hp: 0 });
+    sim.tick();
+    const dead = sim.toSave();
+    expect(dead.alive).toBe(false);
+    const revived = simWith([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]);
+    revived.restore({ ...dead, zoneId: 'field', x: 9, y: 9, placed: true });
+    expect(revived.getState().vitals.alive).toBe(true);
+    expect(revived.getState().vitals.hp).toBe(revived.getState().vitals.maxHp);
+    expect(revived.getState().player).toEqual({ x: 5, y: 5 });
+
+    const legacy = { ...wounded, hp: null };
+    const healed = simWith([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]);
+    healed.restore(legacy);
+    expect(healed.getState().vitals.hp).toBe(healed.getState().vitals.maxHp);
+  });
+
+  it('drops a saved position that is blocked or outside the map', () => {
+    const blocked = new Simulation({
+      seed: 1,
+      moveSpeedPerTick: 1,
+      spawn: { x: 5, y: 5 },
+      zones: [
+        {
+          ...field(),
+          blockers: [{ kind: 'aabb', minX: 1, minY: 1, maxX: 2, maxY: 2 }],
+        },
+      ],
+      startingZone: 'field',
+      startingSpawn: 'default',
+      bodyRadius: 0.3,
+      combat: combat([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]),
+      progression,
+    });
+    const save = blocked.toSave();
+    blocked.restore({ ...save, placed: true, x: 1.5, y: 1.5 });
+    expect(blocked.getState().player).toEqual({ x: 5, y: 5 });
+    blocked.restore({ ...save, placed: true, x: -4, y: 5 });
+    expect(blocked.getState().player).toEqual({ x: 5, y: 5 });
+    blocked.restore({ ...save, placed: true, x: 8, y: 8 });
+    expect(blocked.getState().player.x).toBeCloseTo(8);
+    expect(blocked.getState().player.y).toBeCloseTo(8);
+  });
+
+  it('resets a wiped character to level 1 on the home spawn', () => {
+    const sim = simWith([monster({ damage: 0, aggroRadius: 0.1, xp: 0 })]);
+    sim.enqueue({ type: 'grant-xp', amount: 10 });
+    sim.enqueue({ type: 'teleport', zoneId: 'field', x: 8, y: 3 });
+    sim.tick();
+    expect(sim.getState().progress.level).toBe(2);
+    sim.resetToNewCharacter();
+    const state = sim.getState();
+    expect(state.progress.level).toBe(1);
+    expect(state.progress.unspent).toBe(0);
+    expect(state.progress.stats.STR).toBe(10);
+    expect(state.vitals.xp).toBe(0);
+    expect(state.vitals.hp).toBe(state.vitals.maxHp);
+    expect(state.vitals.alive).toBe(true);
+    expect(state.player).toEqual({ x: 5, y: 5 });
+    expect(state.zoneId).toBe('field');
+  });
 });

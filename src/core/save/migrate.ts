@@ -1,5 +1,16 @@
 import type { Migration, VersionedRecord } from './types.ts';
 
+/** The stored record is newer than this build. Callers must not overwrite it. */
+export class NewerSaveError extends Error {
+  readonly version: number;
+
+  constructor(version: number) {
+    super(`save version ${version} is newer than this client`);
+    this.name = 'NewerSaveError';
+    this.version = version;
+  }
+}
+
 export function applyMigrations(
   record: VersionedRecord,
   migrations: readonly Migration[],
@@ -7,7 +18,7 @@ export function applyMigrations(
 ): VersionedRecord {
   if (!Number.isInteger(record.version)) throw new Error('save version must be an integer');
   if (record.version > targetVersion) {
-    throw new Error(`save version ${record.version} is newer than this client`);
+    throw new NewerSaveError(record.version);
   }
   let current = record;
   let guard = 0;

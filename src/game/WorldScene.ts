@@ -213,6 +213,7 @@ export class WorldScene extends Phaser.Scene {
     });
     const afterTick = this.game.registry.get('afterTick');
     if (typeof afterTick === 'function') afterTick();
+    this.publishProbe(state);
     if (getDebugState().visible) {
       patchDebug({
         fps: Math.round(this.game.loop.actualFps),
@@ -596,6 +597,14 @@ export class WorldScene extends Phaser.Scene {
     for (const id of ids) {
       if (typeof id === 'string') sim.enqueue({ type: 'spawn-monster', monsterId: id });
     }
+  }
+
+  private publishProbe(state: WorldState): void {
+    if (!new URLSearchParams(window.location.search).has('debug')) return;
+    const target = globalThis as {
+      __journey?: { tick: number; x: number; y: number };
+    };
+    target.__journey = { tick: state.tick, x: state.player.x, y: state.player.y };
   }
 
   private armKeyCapture(): void {

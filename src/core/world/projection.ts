@@ -25,6 +25,17 @@ export function isoMapSize(metrics: IsoMetrics): { width: number; height: number
   };
 }
 
+/** Camera scroll limit. It matches the rendered map rectangle, with no padding. */
+export function cameraWorldBounds(metrics: IsoMetrics): {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const size = isoMapSize(metrics);
+  return { x: 0, y: 0, width: size.width, height: size.height };
+}
+
 /** Inverse of isoProject. Pixel coordinates are Tiled's isometric object space. */
 export function pixelToTile(x: number, y: number, metrics: IsoMetrics): { x: number; y: number } {
   const originX = (metrics.rows * metrics.tileWidth) / 2;

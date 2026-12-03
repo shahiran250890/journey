@@ -160,6 +160,14 @@ function drawGround(color, noise) {
   return { img, originX: 0.5, originY: 1 };
 }
 
+function drawCamp() {
+  const img = createImage(TILE_W, TILE_H);
+  fillDiamond(img, [92, 58, 36, 255], 4);
+  fillEllipse(img, 32, 16, 16, 8, [176, 52, 40, 255]);
+  fillEllipse(img, 32, 16, 7, 3.5, [244, 208, 92, 255]);
+  return { img, originX: 0.5, originY: 1 };
+}
+
 function drawTree(kind) {
   const img = createImage(108, 156);
   const footX = img.w / 2;
@@ -263,6 +271,68 @@ function drawWell() {
     paint.trunkDark,
   );
   return { img, originX: 0.5, originY: 1 };
+}
+
+function drawWolf() {
+  const img = createImage(56, 72);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 3, 14, 5, [0, 0, 0, 70]);
+  fillEllipse(img, footX, footY - 18, 16, 10, [120, 114, 108, 255]);
+  fillEllipse(img, footX - 8, footY - 16, 8, 5, [78, 74, 70, 255]);
+  fillEllipse(img, footX + 14, footY - 24, 8, 6, [142, 136, 128, 255]);
+  fillPolygon(
+    img,
+    [
+      { x: footX + 6, y: footY - 30 },
+      { x: footX + 14, y: footY - 42 },
+      { x: footX + 18, y: footY - 28 },
+    ],
+    [92, 86, 82, 255],
+  );
+  fillPolygon(
+    img,
+    [
+      { x: footX + 12, y: footY - 30 },
+      { x: footX + 20, y: footY - 40 },
+      { x: footX + 22, y: footY - 28 },
+    ],
+    [92, 86, 82, 255],
+  );
+  fillEllipse(img, footX + 16, footY - 24, 1.4, 1.4, paint.ink);
+  return img;
+}
+
+function drawBoar() {
+  const img = createImage(64, 70);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 3, 16, 5, [0, 0, 0, 70]);
+  fillEllipse(img, footX, footY - 16, 20, 12, [108, 68, 40, 255]);
+  fillEllipse(img, footX + 16, footY - 20, 8, 6, [78, 48, 30, 255]);
+  fillPolygon(
+    img,
+    [
+      { x: footX + 18, y: footY - 18 },
+      { x: footX + 28, y: footY - 22 },
+      { x: footX + 18, y: footY - 14 },
+    ],
+    [230, 220, 200, 255],
+  );
+  fillEllipse(img, footX + 18, footY - 22, 1.5, 1.5, paint.ink);
+  return img;
+}
+
+function drawSlime() {
+  const img = createImage(52, 48);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 2, 14, 4, [0, 0, 0, 60]);
+  fillEllipse(img, footX, footY - 16, 16, 14, [48, 168, 86, 255]);
+  fillEllipse(img, footX - 2, footY - 20, 10, 8, [150, 220, 140, 255]);
+  fillEllipse(img, footX - 4, footY - 16, 2, 2.4, paint.ink);
+  fillEllipse(img, footX + 4, footY - 16, 2, 2.4, paint.ink);
+  return img;
 }
 
 function drawPerson(robe, dark, quest) {
@@ -445,7 +515,7 @@ const id = {
   water: addTile('water', drawGround(paint.water, 10)),
   cobble: addTile('cobble', drawGround(paint.cobble, 12)),
   stone: addTile('stone', drawGround(paint.stone, 10)),
-  spawn: addTile('spawn-mark', drawGround(shade(paint.grass, -8), 8)),
+  spawn: addTile('spawn-mark', drawCamp()),
   tree: addTile('tree', drawTree('round')),
   pine: addTile('pine', drawTree('pine')),
   rock: addTile('rock', drawRock()),
@@ -464,6 +534,13 @@ writeFileSync(
   path.join(tileDir, 'hero.png'),
   encodePng(drawPerson(paint.hero, paint.heroDark, false).img),
 );
+writeFileSync(path.join(tileDir, 'wolf.png'), encodePng(drawWolf()));
+writeFileSync(path.join(tileDir, 'boar.png'), encodePng(drawBoar()));
+writeFileSync(
+  path.join(tileDir, 'bandit.png'),
+  encodePng(drawPerson([90, 36, 36, 255], [42, 16, 18, 255], false).img),
+);
+writeFileSync(path.join(tileDir, 'slime.png'), encodePng(drawSlime()));
 
 const tileset = {
   columns: 0,
@@ -791,6 +868,7 @@ function overworld() {
     }
   }
   const lake = { x: 27.5, y: 28.2, r: 3.7 };
+  const lakeTiles = [];
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const dx = x + 0.5 - lake.x;
@@ -799,14 +877,15 @@ function overworld() {
         ground[y][x] = 'water';
         props[y][x] = null;
         blocked[y][x] = false;
+        lakeTiles.push({ x, y });
       }
     }
   }
   const zones = [
-    { name: 'wolves', monster: 'wolf', x: 4, y: 22, w: 6, h: 5 },
-    { name: 'boars', monster: 'boar', x: 30, y: 18, w: 6, h: 5 },
-    { name: 'bandits', monster: 'bandit', x: 8, y: 4, w: 6, h: 5 },
-    { name: 'slimes', monster: 'slime', x: 16, y: 21, w: 5, h: 4 },
+    { name: 'wolves', monster: 'wolf', label: 'Wolves', x: 4, y: 22, w: 6, h: 5 },
+    { name: 'boars', monster: 'boar', label: 'Boars', x: 30, y: 18, w: 6, h: 5 },
+    { name: 'bandits', monster: 'bandit', label: 'Bandits', x: 8, y: 4, w: 6, h: 5 },
+    { name: 'slimes', monster: 'slime', label: 'Slimes', x: 16, y: 21, w: 5, h: 4 },
   ];
   for (const zone of zones) {
     for (let y = zone.y; y < zone.y + zone.h; y += 1) {
@@ -845,11 +924,11 @@ function overworld() {
       draworder: 'topdown',
       id: 4,
       name: 'collision',
-      objects: [
-        polygonObject('lake', 'water', circlePoints(lake.x, lake.y, lake.r), rows, [
+      objects: lakeTiles.map((cell) =>
+        polygonObject('lake', 'water', rectPoints(cell.x, cell.y, cell.x + 1, cell.y + 1), rows, [
           { name: 'blocks', type: 'bool', value: true },
         ]),
-      ],
+      ),
       opacity: 1,
       type: 'objectgroup',
       visible: true,
@@ -904,7 +983,10 @@ function overworld() {
             'monster-spawn',
             rectPoints(zone.x, zone.y, zone.x + zone.w, zone.y + zone.h),
             rows,
-            [{ name: 'monster', type: 'string', value: zone.monster }],
+            [
+              { name: 'monster', type: 'string', value: zone.monster },
+              { name: 'label', type: 'string', value: zone.label },
+            ],
           ),
         ),
       ],

@@ -198,64 +198,16 @@
               "y": 0
             },
             {
-              "x": -54.32238174269014,
-              "y": 18.14852752068157
-            },
-            {
-              "x": -118.40000000000009,
-              "y": 24.521442892487244
-            },
-            {
-              "x": -182.4776182573097,
-              "y": 18.14852752068157
-            },
-            {
-              "x": -236.79999999999995,
-              "y": 0
-            },
-            {
-              "x": -273.097055041363,
-              "y": -27.161190871345184
-            },
-            {
-              "x": -285.84288578497444,
-              "y": -59.19999999999993
-            },
-            {
-              "x": -273.097055041363,
-              "y": -91.2388091286549
-            },
-            {
-              "x": -236.79999999999995,
-              "y": -118.39999999999998
-            },
-            {
-              "x": -182.4776182573097,
-              "y": -136.54852752068143
-            },
-            {
-              "x": -118.40000000000009,
-              "y": -142.92144289248722
-            },
-            {
-              "x": -54.32238174269037,
-              "y": -136.54852752068155
+              "x": 32,
+              "y": 16
             },
             {
               "x": 0,
-              "y": -118.39999999999998
+              "y": 32
             },
             {
-              "x": 36.29705504136291,
-              "y": -91.2388091286549
-            },
-            {
-              "x": 49.04288578497449,
-              "y": -59.200000000000045
-            },
-            {
-              "x": 36.29705504136314,
-              "y": -27.161190871345184
+              "x": -32,
+              "y": 16
             }
           ],
           "properties": [
@@ -270,7 +222,1483 @@
           "visible": true,
           "width": 0,
           "x": 1184,
-          "y": 950.4
+          "y": 816
+        },
+        {
+          "height": 0,
+          "id": 2,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1088,
+          "y": 800
+        },
+        {
+          "height": 0,
+          "id": 3,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1120,
+          "y": 816
+        },
+        {
+          "height": 0,
+          "id": 4,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1152,
+          "y": 832
+        },
+        {
+          "height": 0,
+          "id": 5,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1184,
+          "y": 848
+        },
+        {
+          "height": 0,
+          "id": 6,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1216,
+          "y": 864
+        },
+        {
+          "height": 0,
+          "id": 7,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1024,
+          "y": 800
+        },
+        {
+          "height": 0,
+          "id": 8,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1056,
+          "y": 816
+        },
+        {
+          "height": 0,
+          "id": 9,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1088,
+          "y": 832
+        },
+        {
+          "height": 0,
+          "id": 10,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1120,
+          "y": 848
+        },
+        {
+          "height": 0,
+          "id": 11,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1152,
+          "y": 864
+        },
+        {
+          "height": 0,
+          "id": 12,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1184,
+          "y": 880
+        },
+        {
+          "height": 0,
+          "id": 13,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1216,
+          "y": 896
+        },
+        {
+          "height": 0,
+          "id": 14,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 992,
+          "y": 816
+        },
+        {
+          "height": 0,
+          "id": 15,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1024,
+          "y": 832
+        },
+        {
+          "height": 0,
+          "id": 16,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1056,
+          "y": 848
+        },
+        {
+          "height": 0,
+          "id": 17,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1088,
+          "y": 864
+        },
+        {
+          "height": 0,
+          "id": 18,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1120,
+          "y": 880
+        },
+        {
+          "height": 0,
+          "id": 19,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1152,
+          "y": 896
+        },
+        {
+          "height": 0,
+          "id": 20,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1184,
+          "y": 912
+        },
+        {
+          "height": 0,
+          "id": 21,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 960,
+          "y": 832
+        },
+        {
+          "height": 0,
+          "id": 22,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 992,
+          "y": 848
+        },
+        {
+          "height": 0,
+          "id": 23,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1024,
+          "y": 864
+        },
+        {
+          "height": 0,
+          "id": 24,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1056,
+          "y": 880
+        },
+        {
+          "height": 0,
+          "id": 25,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1088,
+          "y": 896
+        },
+        {
+          "height": 0,
+          "id": 26,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1120,
+          "y": 912
+        },
+        {
+          "height": 0,
+          "id": 27,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1152,
+          "y": 928
+        },
+        {
+          "height": 0,
+          "id": 28,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 928,
+          "y": 848
+        },
+        {
+          "height": 0,
+          "id": 29,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 960,
+          "y": 864
+        },
+        {
+          "height": 0,
+          "id": 30,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 992,
+          "y": 880
+        },
+        {
+          "height": 0,
+          "id": 31,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1024,
+          "y": 896
+        },
+        {
+          "height": 0,
+          "id": 32,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1056,
+          "y": 912
+        },
+        {
+          "height": 0,
+          "id": 33,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1088,
+          "y": 928
+        },
+        {
+          "height": 0,
+          "id": 34,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1120,
+          "y": 944
+        },
+        {
+          "height": 0,
+          "id": 35,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 928,
+          "y": 880
+        },
+        {
+          "height": 0,
+          "id": 36,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 960,
+          "y": 896
+        },
+        {
+          "height": 0,
+          "id": 37,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 992,
+          "y": 912
+        },
+        {
+          "height": 0,
+          "id": 38,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1024,
+          "y": 928
+        },
+        {
+          "height": 0,
+          "id": 39,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 1056,
+          "y": 944
+        },
+        {
+          "height": 0,
+          "id": 40,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 928,
+          "y": 912
+        },
+        {
+          "height": 0,
+          "id": 41,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 960,
+          "y": 928
+        },
+        {
+          "height": 0,
+          "id": 42,
+          "name": "lake",
+          "polygon": [
+            {
+              "x": 0,
+              "y": 0
+            },
+            {
+              "x": 32,
+              "y": 16
+            },
+            {
+              "x": 0,
+              "y": 32
+            },
+            {
+              "x": -32,
+              "y": 16
+            }
+          ],
+          "properties": [
+            {
+              "name": "blocks",
+              "type": "bool",
+              "value": true
+            }
+          ],
+          "rotation": 0,
+          "type": "water",
+          "visible": true,
+          "width": 0,
+          "x": 992,
+          "y": 944
         }
       ],
       "opacity": 1,
@@ -286,7 +1714,7 @@
       "objects": [
         {
           "height": 0,
-          "id": 2,
+          "id": 43,
           "name": "to-town",
           "polygon": [
             {
@@ -327,7 +1755,7 @@
         },
         {
           "height": 0,
-          "id": 3,
+          "id": 44,
           "name": "to-dungeon",
           "polygon": [
             {
@@ -380,7 +1808,7 @@
       "objects": [
         {
           "height": 0,
-          "id": 4,
+          "id": 45,
           "name": "default",
           "point": true,
           "properties": [],
@@ -393,7 +1821,7 @@
         },
         {
           "height": 0,
-          "id": 5,
+          "id": 46,
           "name": "from-town",
           "point": true,
           "properties": [],
@@ -406,7 +1834,7 @@
         },
         {
           "height": 0,
-          "id": 6,
+          "id": 47,
           "name": "from-dungeon",
           "point": true,
           "properties": [],
@@ -419,7 +1847,7 @@
         },
         {
           "height": 0,
-          "id": 7,
+          "id": 48,
           "name": "dungeon-entrance",
           "point": true,
           "properties": [],
@@ -444,7 +1872,7 @@
       "objects": [
         {
           "height": 0,
-          "id": 8,
+          "id": 49,
           "name": "dungeon-entrance",
           "point": true,
           "properties": [],
@@ -457,7 +1885,7 @@
         },
         {
           "height": 0,
-          "id": 9,
+          "id": 50,
           "name": "wolves",
           "polygon": [
             {
@@ -482,6 +1910,11 @@
               "name": "monster",
               "type": "string",
               "value": "wolf"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "value": "Wolves"
             }
           ],
           "rotation": 0,
@@ -493,7 +1926,7 @@
         },
         {
           "height": 0,
-          "id": 10,
+          "id": 51,
           "name": "boars",
           "polygon": [
             {
@@ -518,6 +1951,11 @@
               "name": "monster",
               "type": "string",
               "value": "boar"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "value": "Boars"
             }
           ],
           "rotation": 0,
@@ -529,7 +1967,7 @@
         },
         {
           "height": 0,
-          "id": 11,
+          "id": 52,
           "name": "bandits",
           "polygon": [
             {
@@ -554,6 +1992,11 @@
               "name": "monster",
               "type": "string",
               "value": "bandit"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "value": "Bandits"
             }
           ],
           "rotation": 0,
@@ -565,7 +2008,7 @@
         },
         {
           "height": 0,
-          "id": 12,
+          "id": 53,
           "name": "slimes",
           "polygon": [
             {
@@ -590,6 +2033,11 @@
               "name": "monster",
               "type": "string",
               "value": "slime"
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "value": "Slimes"
             }
           ],
           "rotation": 0,
@@ -608,7 +2056,7 @@
     }
   ],
   "nextlayerid": 8,
-  "nextobjectid": 13,
+  "nextobjectid": 54,
   "orientation": "isometric",
   "properties": [
     {

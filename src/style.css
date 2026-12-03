@@ -48,6 +48,8 @@ body,
   right: 16px;
   box-sizing: border-box;
   width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
   padding: 14px 14px 16px;
   background: rgba(16, 20, 18, 0.94);
   border: 1px solid #3d4a38;
@@ -165,6 +167,111 @@ body,
   min-width: 0;
   flex: 1;
   padding: 6px 8px;
+}
+
+.hud {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  width: min(320px, calc(100vw - 32px));
+  color: #efe6d2;
+  text-shadow: 0 1px 2px #000;
+}
+
+.hud-kicker {
+  margin: 0 0 6px;
+  color: #d7b15a;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hp-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hp-track {
+  flex: 1;
+  height: 14px;
+  background: #2a1818;
+  border: 1px solid #6a3030;
+}
+
+.hp-fill {
+  height: 100%;
+  background: linear-gradient(#e06a5c, #8d2b28);
+}
+
+.hp-value {
+  min-width: 4.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.style-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+
+.style-row button {
+  flex: 1;
+  font: inherit;
+  color: #efe6d2;
+  background: #243028;
+  border: 1px solid #4d5c48;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.style-row button.style-on {
+  background: #3d4a32;
+  border-color: #d7b15a;
+}
+
+.hud-cooldowns {
+  margin: 6px 0 0;
+  color: #d5decc;
+  font-size: 13px;
+}
+
+.death-screen {
+  pointer-events: auto;
+  z-index: 4;
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 8, 8, 0.72);
+}
+
+.death-card {
+  width: min(420px, calc(100vw - 48px));
+  padding: 22px 24px 20px;
+  background: #231816;
+  border: 1px solid #8a4b3a;
+}
+
+.death-card h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+}
+
+.death-card p {
+  margin: 0 0 16px;
+  line-height: 1.45;
+}
+
+.death-card button {
+  font: inherit;
+  color: #efe6d2;
+  background: #6a3030;
+  border: 1px solid #d7b15a;
+  padding: 8px 16px;
+  cursor: pointer;
 }
 
 .boot-error {

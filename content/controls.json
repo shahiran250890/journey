@@ -3,5 +3,6 @@
   "aim": "mouse",
   "basicAttack": "MouseLeft",
   "switchStyle": ["Digit1", "Digit2", "Digit3"],
+  "dodge": "Space",
   "skillHotkeys": "unspecified"
 }

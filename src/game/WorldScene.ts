@@ -1,11 +1,15 @@
 import Phaser from 'phaser';
 import { FixedTickClock } from '../core/clock.ts';
+import type { AttackStyle, WorldState } from '../core/simulation.ts';
 import { Simulation } from '../core/simulation.ts';
+import type { CombatFeedback, MonsterActor } from '../core/combat/types.ts';
 import { shapeOutline } from '../core/world/collision.ts';
 import { parseTileset } from '../core/world/tiled.ts';
 import type { TilesetTile, ZoneMap } from '../core/world/types.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
-import { footDepth, isoMapSize, isoProject, type IsoMetrics } from './iso.ts';
+import { patchHud } from '../ui/hudStore.ts';
+import { isTextEntryTarget } from '../ui/typingTarget.ts';
+import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
 import { tileUrl } from './tileImages.ts';
 import tilesetJson from '../../content/maps/journey-iso.tsj';
 
@@ -13,9 +17,22 @@ const tileset = parseTileset(tilesetJson);
 const artById = new Map<number, TilesetTile>(tileset.tiles.map((tile) => [tile.id, tile]));
 
 const ZONE_CAPTION: Record<string, string> = {
-  town: 'Starter town · WASD to walk · ` for debug',
-  overworld: 'Overworld · WASD to walk · ` for debug',
-  dungeon: 'Dungeon stub · the north door continues in Milestone 5 · ` for debug',
+  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · ` debug',
+  overworld: 'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge',
+  dungeon: 'Dungeon stub · the north door continues in Milestone 5 · ` debug',
+};
+
+const ZONE_CLEAR: Record<string, string> = {
+  town: '#8e887c',
+  overworld: '#3d8a48',
+  dungeon: '#6c6876',
+};
+
+const CAMP_LABEL: Record<string, string> = {
+  wolf: 'Wolves',
+  boar: 'Boars',
+  bandit: 'Bandits',
+  slime: 'Slimes',
 };
 
 interface MoveKeys {
@@ -23,6 +40,20 @@ interface MoveKeys {
   down: Phaser.Input.Keyboard.Key;
   left: Phaser.Input.Keyboard.Key;
   right: Phaser.Input.Keyboard.Key;
+  melee: Phaser.Input.Keyboard.Key;
+  magic: Phaser.Input.Keyboard.Key;
+  ranged: Phaser.Input.Keyboard.Key;
+  dodge: Phaser.Input.Keyboard.Key;
+  respawn: Phaser.Input.Keyboard.Key;
+  god: Phaser.Input.Keyboard.Key;
+  kill: Phaser.Input.Keyboard.Key;
+  spawn: Phaser.Input.Keyboard.Key;
+}
+
+interface ActorView {
+  sprite: Phaser.GameObjects.Sprite;
+  bar: Phaser.GameObjects.Graphics;
+  name: Phaser.GameObjects.Text;
 }
 
 export class WorldScene extends Phaser.Scene {
@@ -30,12 +61,19 @@ export class WorldScene extends Phaser.Scene {
   private clock: FixedTickClock | null = null;
   private player: Phaser.GameObjects.Sprite | null = null;
   private keys: MoveKeys | null = null;
-  private scenery: Phaser.GameObjects.Sprite[] = [];
+  private scenery: Phaser.GameObjects.GameObject[] = [];
+  private actors = new Map<string, ActorView>();
+  private shots = new Map<string, Phaser.GameObjects.Arc>();
   private collision: Phaser.GameObjects.Graphics | null = null;
+  private fx: Phaser.GameObjects.Graphics | null = null;
+  private hitboxes: Phaser.GameObjects.Graphics | null = null;
   private shownZone = '';
   private collisionShown = false;
   private metrics: IsoMetrics = { tileWidth: 64, tileHeight: 32, columns: 1, rows: 1 };
   private rendered = { x: Number.NaN, y: Number.NaN };
+  private shownFeedback = new Set<number>();
+  private playerRadius = 0.28;
+  private attackPulse = false;
 
   constructor() {
     super('world');
@@ -48,13 +86,18 @@ export class WorldScene extends Phaser.Scene {
       this.load.image(`tile-${tile.id}`, tileUrl(fileName));
     }
     this.load.image('hero', tileUrl('hero.png'));
+    for (const kind of ['wolf', 'boar', 'bandit', 'slime']) {
+      this.load.image(kind, tileUrl(`${kind}.png`));
+    }
   }
 
   init(): void {
     const simulation = this.game.registry.get('simulation');
     const tickHz = this.game.registry.get('tickHz');
+    const playerRadius = this.game.registry.get('playerRadius');
     if (!(simulation instanceof Simulation)) throw new Error('missing simulation');
     if (typeof tickHz !== 'number') throw new Error('missing tick rate');
+    if (typeof playerRadius === 'number') this.playerRadius = playerRadius;
     this.sim = simulation;
     this.clock = new FixedTickClock(tickHz);
   }
@@ -65,21 +108,37 @@ export class WorldScene extends Phaser.Scene {
     this.player.setScale(1.25);
     this.collision = this.add.graphics();
     this.collision.setDepth(1_000_000);
+    this.fx = this.add.graphics();
+    this.fx.setDepth(1_000_001);
+    this.hitboxes = this.add.graphics();
+    this.hitboxes.setDepth(999_998);
     const camera = this.cameras.main;
     camera.startFollow(this.player, true, 0.1, 0.1);
     camera.setZoom(1.8);
-    // Fixed angle: nothing in this scene calls setAngle or setRotation again.
     camera.setAngle(0);
     camera.roundPixels = true;
     const keyboard = this.input.keyboard;
     if (keyboard) {
+      const code = Phaser.Input.Keyboard.KeyCodes;
       this.keys = {
-        up: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.W),
-        down: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.S),
-        left: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A),
-        right: keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D),
+        up: keyboard.addKey(code.W),
+        down: keyboard.addKey(code.S),
+        left: keyboard.addKey(code.A),
+        right: keyboard.addKey(code.D),
+        melee: keyboard.addKey(code.ONE),
+        magic: keyboard.addKey(code.TWO),
+        ranged: keyboard.addKey(code.THREE),
+        dodge: keyboard.addKey(code.SPACE),
+        respawn: keyboard.addKey(code.R),
+        god: keyboard.addKey(code.F7),
+        kill: keyboard.addKey(code.F8),
+        spawn: keyboard.addKey(code.F9),
       };
+      keyboard.addCapture([code.SPACE, code.ONE, code.TWO, code.THREE]);
     }
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.leftButtonDown()) this.attackPulse = true;
+    });
     const zoneId = this.sim?.getState().zoneId ?? 'town';
     this.presentZone(zoneId);
     this.placePlayer(1, true);
@@ -89,8 +148,17 @@ export class WorldScene extends Phaser.Scene {
     const sim = this.sim;
     const clock = this.clock;
     if (!sim || !clock || !this.player) return;
-    const direction = this.readMove();
+    const typing = isTextEntryTarget(document.activeElement);
+    const before = sim.getState();
+    if (!typing) this.readCombatKeys(sim, before.vitals.alive);
+    const direction = !typing && before.vitals.alive ? this.readMove() : { x: 0, y: 0 };
     sim.enqueue({ type: 'move', x: direction.x, y: direction.y });
+    const clicked = this.attackPulse || this.input.activePointer.leftButtonDown();
+    this.attackPulse = false;
+    if (!typing && before.vitals.alive) {
+      this.readAim(sim);
+      if (clicked) sim.enqueue({ type: 'attack', style: before.vitals.style });
+    }
     const { alpha } = clock.advance(delta, () => sim.tick());
     const state = sim.getState();
     const zoneChanged = state.zoneId !== this.shownZone;
@@ -98,11 +166,30 @@ export class WorldScene extends Phaser.Scene {
     const position = sim.interpolatePlayer(alpha);
     const jumped = Math.hypot(position.x - this.rendered.x, position.y - this.rendered.y) > 1.5;
     this.placePlayer(alpha, zoneChanged || jumped);
+    this.paintPlayer(state);
+    this.syncMonsters(state, alpha);
+    this.syncShots(state, alpha);
+    this.paintFx(state);
     const showCollision = getDebugState().showCollision;
     if (zoneChanged || showCollision !== this.collisionShown) {
       this.collisionShown = showCollision;
       this.drawCollision(sim.getMap(state.zoneId), showCollision);
     }
+    this.paintHitboxes(state, getDebugState().showHitboxes);
+    this.spawnFloaters(state);
+    const vitals = state.vitals;
+    patchHud({
+      hp: vitals.hp,
+      maxHp: vitals.maxHp,
+      alive: vitals.alive,
+      style: vitals.style,
+      tick: state.tick,
+      godMode: vitals.godMode,
+      meleeReady: vitals.cooldownUntil.melee,
+      magicReady: vitals.cooldownUntil.magic,
+      rangedReady: vitals.cooldownUntil.ranged,
+      dodgeReady: vitals.cooldownUntil.dodge,
+    });
     if (getDebugState().visible) {
       patchDebug({
         fps: Math.round(this.game.loop.actualFps),
@@ -110,6 +197,7 @@ export class WorldScene extends Phaser.Scene {
         zoneId: state.zoneId,
         x: state.player.x,
         y: state.player.y,
+        godMode: vitals.godMode,
       });
     }
   }
@@ -131,9 +219,26 @@ export class WorldScene extends Phaser.Scene {
       const depth = footDepth(tile.x + 1, tile.y + 1, map.tileHeight);
       this.scenery.push(this.addTile(tile.x, tile.y, tile.tileId, depth));
     }
-    const size = isoMapSize(this.metrics);
-    // A small margin keeps tall sprites from clipping. The scroll stays on the map.
-    this.cameras.main.setBounds(-24, -96, size.width + 48, size.height + 140);
+    for (const marker of map.markers) {
+      if (marker.kind !== 'monster-spawn') continue;
+      const label = campLabel(marker.properties);
+      if (!label) continue;
+      const screen = isoProject(marker.x, marker.y, this.metrics);
+      const text = this.add.text(screen.x, screen.y - 18, label, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '15px',
+        color: '#ffe7a3',
+        stroke: '#1a1208',
+        strokeThickness: 4,
+      });
+      text.setOrigin(0.5, 1);
+      text.setDepth(footDepth(marker.x, marker.y, map.tileHeight) + 2);
+      this.scenery.push(text);
+    }
+    const bounds = cameraWorldBounds(this.metrics);
+    const camera = this.cameras.main;
+    camera.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
+    camera.setBackgroundColor(ZONE_CLEAR[zoneId] ?? '#3d8a48');
     this.shownZone = zoneId;
     this.collisionShown = false;
     const caption = document.querySelector('#caption');
@@ -168,6 +273,178 @@ export class WorldScene extends Phaser.Scene {
     if (snapCamera) this.cameras.main.centerOn(screen.x, screen.y);
   }
 
+  private paintPlayer(state: WorldState): void {
+    const player = this.player;
+    if (!player) return;
+    if (state.tick <= state.vitals.hurtUntil) player.setTint(0xff5a4a);
+    else player.clearTint();
+    player.setAlpha(state.tick < state.vitals.iframesUntil ? 0.55 : 1);
+  }
+
+  private syncMonsters(state: WorldState, alpha: number): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const present = new Set<string>();
+    for (const monster of state.monsters) {
+      if (monster.zoneId !== state.zoneId) continue;
+      present.add(monster.id);
+      const view = this.actorView(monster);
+      const world = sim.interpolateActor(monster.id, alpha) ?? monster;
+      const screen = isoProject(world.x, world.y, this.metrics);
+      const visible = monster.alive;
+      view.sprite.setVisible(visible);
+      view.bar.setVisible(visible);
+      view.name.setVisible(visible);
+      if (!visible) continue;
+      view.sprite.setPosition(screen.x, screen.y);
+      const depth = footDepth(world.x, world.y, this.metrics.tileHeight) + 0.4;
+      view.sprite.setDepth(depth);
+      if (state.tick <= monster.hurtUntil) view.sprite.setTint(0xff5a4a);
+      else view.sprite.clearTint();
+      view.name.setPosition(screen.x, screen.y - 62);
+      view.name.setDepth(depth + 1);
+      view.bar.setPosition(screen.x, screen.y - 50);
+      view.bar.setDepth(depth + 1);
+      drawHpBar(view.bar, monster.hp, monster.maxHp);
+    }
+    for (const [id, view] of this.actors) {
+      if (present.has(id)) continue;
+      view.sprite.destroy();
+      view.bar.destroy();
+      view.name.destroy();
+      this.actors.delete(id);
+    }
+  }
+
+  private actorView(monster: MonsterActor): ActorView {
+    const existing = this.actors.get(monster.id);
+    if (existing) return existing;
+    const sprite = this.add.sprite(0, 0, monster.kind);
+    sprite.setOrigin(0.5, 1);
+    const bar = this.add.graphics();
+    const name = this.add
+      .text(0, 0, monster.name, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '13px',
+        color: '#fff6e4',
+        stroke: '#1a1208',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1);
+    const view = { sprite, bar, name };
+    this.actors.set(monster.id, view);
+    return view;
+  }
+
+  private syncShots(state: WorldState, alpha: number): void {
+    const sim = this.sim;
+    if (!sim) return;
+    const present = new Set<string>();
+    for (const shot of state.projectiles) {
+      if (shot.zoneId !== state.zoneId) continue;
+      present.add(shot.id);
+      let view = this.shots.get(shot.id);
+      if (!view) {
+        view = this.add.circle(0, 0, 7, shot.style === 'magic' ? 0x7eb6ff : 0xf0c14a);
+        this.shots.set(shot.id, view);
+      }
+      const world = sim.interpolateActor(shot.id, alpha) ?? shot;
+      const screen = isoProject(world.x, world.y, this.metrics);
+      view.setPosition(screen.x, screen.y);
+      view.setDepth(footDepth(world.x, world.y, this.metrics.tileHeight) + 0.6);
+    }
+    for (const [id, view] of this.shots) {
+      if (present.has(id)) continue;
+      view.destroy();
+      this.shots.delete(id);
+    }
+  }
+
+  private paintFx(state: WorldState): void {
+    const graphics = this.fx;
+    if (!graphics) return;
+    graphics.clear();
+    const swing = state.swing;
+    if (!swing || swing.untilTick < state.tick) return;
+    const color = swing.kind === 'magic' ? 0x7eb6ff : swing.kind === 'dodge' ? 0xd7e7ff : 0xffb089;
+    strokeCircle(graphics, swing.x, swing.y, swing.radius, this.metrics, color, 0.85);
+  }
+
+  private paintHitboxes(state: WorldState, show: boolean): void {
+    const graphics = this.hitboxes;
+    if (!graphics) return;
+    graphics.clear();
+    graphics.setVisible(show);
+    if (!show) return;
+    strokeCircle(
+      graphics,
+      state.player.x,
+      state.player.y,
+      this.playerRadius,
+      this.metrics,
+      0x9be7a0,
+      0.9,
+    );
+    for (const monster of state.monsters) {
+      if (!monster.alive || monster.zoneId !== state.zoneId) continue;
+      strokeCircle(graphics, monster.x, monster.y, monster.bodyRadius, this.metrics, 0xff5a3c, 0.9);
+      strokeCircle(
+        graphics,
+        monster.x,
+        monster.y,
+        monster.aggroRadius,
+        this.metrics,
+        0xf0c14a,
+        0.35,
+      );
+      strokeCircle(
+        graphics,
+        monster.x,
+        monster.y,
+        monster.attackRange,
+        this.metrics,
+        0xff8a6a,
+        0.55,
+      );
+    }
+    for (const shot of state.projectiles) {
+      if (shot.zoneId !== state.zoneId) continue;
+      strokeCircle(graphics, shot.x, shot.y, shot.radius, this.metrics, 0xffffff, 0.8);
+    }
+  }
+
+  private spawnFloaters(state: WorldState): void {
+    const live = new Set(state.feedback.map((event) => event.id));
+    for (const id of this.shownFeedback) {
+      if (!live.has(id)) this.shownFeedback.delete(id);
+    }
+    for (const event of state.feedback) {
+      if (this.shownFeedback.has(event.id) || event.zoneId !== state.zoneId) continue;
+      this.shownFeedback.add(event.id);
+      this.floater(event);
+    }
+  }
+
+  private floater(event: CombatFeedback): void {
+    const screen = isoProject(event.x, event.y, this.metrics);
+    const text = this.add.text(screen.x, screen.y - 24, String(event.amount), {
+      fontFamily: 'Georgia, serif',
+      fontSize: event.crit ? '22px' : '16px',
+      color: event.kind === 'heal' ? '#9be7a0' : event.crit ? '#ffd56a' : '#ffd0c8',
+      stroke: '#1a120c',
+      strokeThickness: 3,
+    });
+    text.setOrigin(0.5, 1);
+    text.setDepth(1_000_002);
+    this.tweens.add({
+      targets: text,
+      y: text.y - 28,
+      alpha: 0,
+      duration: 700,
+      onComplete: () => text.destroy(),
+    });
+  }
+
   private drawCollision(map: ZoneMap, show: boolean): void {
     const graphics = this.collision;
     if (!graphics) return;
@@ -192,7 +469,6 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private readMove(): { x: number; y: number } {
-    if (typingInDebugField()) return { x: 0, y: 0 };
     const keys = this.keys;
     if (!keys) return { x: 0, y: 0 };
     let x = 0;
@@ -215,13 +491,84 @@ export class WorldScene extends Phaser.Scene {
     }
     return { x, y };
   }
+
+  private readAim(sim: Simulation): void {
+    const pointer = this.input.activePointer;
+    const world = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    const tile = pixelToTile(world.x, world.y, this.metrics);
+    if (!Number.isFinite(tile.x) || !Number.isFinite(tile.y)) return;
+    sim.enqueue({ type: 'aim', x: tile.x, y: tile.y });
+  }
+
+  private readCombatKeys(sim: Simulation, alive: boolean): void {
+    const keys = this.keys;
+    if (!keys) return;
+    const just = Phaser.Input.Keyboard.JustDown;
+    if (alive) {
+      const style = justDownStyle(keys);
+      if (style) sim.enqueue({ type: 'set-style', style });
+      if (keys.dodge.isDown) sim.enqueue({ type: 'dodge' });
+    } else if (just(keys.respawn)) {
+      sim.enqueue({ type: 'respawn' });
+    }
+    if (just(keys.god)) {
+      sim.enqueue({ type: 'set-god-mode', enabled: !sim.getState().vitals.godMode });
+    }
+    if (just(keys.kill)) sim.enqueue({ type: 'kill-all' });
+    if (just(keys.spawn)) {
+      const ids = this.game.registry.get('monsterIds');
+      if (!Array.isArray(ids)) return;
+      for (const id of ids) {
+        if (typeof id === 'string') sim.enqueue({ type: 'spawn-monster', monsterId: id });
+      }
+    }
+  }
 }
 
-function typingInDebugField(): boolean {
-  const target = document.activeElement;
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
-  );
+function justDownStyle(keys: MoveKeys): AttackStyle | null {
+  const just = Phaser.Input.Keyboard.JustDown;
+  if (just(keys.melee)) return 'melee';
+  if (just(keys.magic)) return 'magic';
+  if (just(keys.ranged)) return 'ranged';
+  return null;
+}
+
+function campLabel(properties: Readonly<Record<string, string | number | boolean>>): string | null {
+  const label = properties.label;
+  if (typeof label === 'string' && label !== '') return label;
+  const monster = properties.monster;
+  if (typeof monster === 'string') return CAMP_LABEL[monster] ?? null;
+  return null;
+}
+
+function drawHpBar(graphics: Phaser.GameObjects.Graphics, hp: number, maxHp: number): void {
+  const width = 36;
+  const height = 5;
+  const ratio = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
+  graphics.clear();
+  graphics.fillStyle(0x1a120c, 0.85);
+  graphics.fillRect(-width / 2, 0, width, height);
+  graphics.fillStyle(ratio > 0.35 ? 0x6fce73 : 0xd4544a, 1);
+  graphics.fillRect(-width / 2, 0, width * ratio, height);
+}
+
+function strokeCircle(
+  graphics: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  radius: number,
+  metrics: IsoMetrics,
+  color: number,
+  alpha: number,
+): void {
+  const steps = 14;
+  graphics.lineStyle(2, color, alpha);
+  graphics.beginPath();
+  for (let index = 0; index <= steps; index += 1) {
+    const angle = (index / steps) * Math.PI * 2;
+    const point = isoProject(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, metrics);
+    if (index === 0) graphics.moveTo(point.x, point.y);
+    else graphics.lineTo(point.x, point.y);
+  }
+  graphics.strokePath();
 }

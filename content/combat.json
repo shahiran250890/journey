@@ -1,0 +1,56 @@
+{
+  "status": "proposed",
+  "minDamage": 1,
+  "hurtFlashTicks": 6,
+  "feedbackTicks": 24,
+  "homeArrive": 0.4,
+  "critChancePerLuk": 0.004,
+  "critMultiplier": 1.5,
+  "player": {
+    "maxHpBase": 40,
+    "maxHpPerVit": 8,
+    "defencePerVit": 0.4,
+    "healOnKill": 14
+  },
+  "attacks": {
+    "melee": {
+      "id": "basic-melee-attack",
+      "baseDamage": 6,
+      "stat": "STR",
+      "statScale": 0.8,
+      "cooldownTicks": 10,
+      "reach": 0.8,
+      "radius": 0.48
+    },
+    "magic": {
+      "id": "basic-magic-attack",
+      "baseDamage": 8,
+      "stat": "INT",
+      "statScale": 0.7,
+      "cooldownTicks": 16,
+      "speedPerTick": 0.38,
+      "radius": 0.34,
+      "splashRadius": 0.9,
+      "range": 8,
+      "lifetimeTicks": 24
+    },
+    "ranged": {
+      "id": "basic-ranged-attack",
+      "baseDamage": 4,
+      "stat": "AGI",
+      "statScale": 0.6,
+      "cooldownTicks": 12,
+      "speedPerTick": 0.5,
+      "radius": 0.2,
+      "splashRadius": 0,
+      "range": 9,
+      "lifetimeTicks": 20
+    },
+    "dodge": {
+      "id": "dodge",
+      "cooldownTicks": 24,
+      "distance": 1.7,
+      "iframeTicks": 10
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Browser MMORPG POC
 
-Milestone 1 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a short dungeon stub. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Combat, loot, quests, and classes are later milestones.
+Milestone 2 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a short dungeon stub, and fight the monsters camped in the overworld. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Loot, quests, classes, and leveling are later milestones.
 
 Requirements v0.2 are the source of the content. Where Muhammad approved different numbers for this milestone, the JSON uses those numbers.
 
@@ -31,7 +31,7 @@ scripts/generate-maps.mjs  Redraws the placeholder tiles and the three maps.
 
 ## How the loop is split
 
-Input becomes a command: `move`, `attack`, `use-item`, or `teleport`. Nothing else writes world state. A fixed clock (`content/progression.json` → `tickHz`, 20) steps the simulation. The scene interpolates the player between the previous tick and the current one, and the camera follows that sprite with its own lerp. Attack and item commands are accepted and recorded; they do not fight anything yet.
+Input becomes a command: `move`, `aim`, `attack`, `set-style`, `dodge`, `use-item`, `teleport`, `respawn`, or a debug command (`set-god-mode`, `kill-all`, `spawn-monster`, `set-hp`). Nothing else writes world state. A fixed clock (`content/progression.json` → `tickHz`, 20) steps the simulation. The scene interpolates sprites between the previous tick and the current one, and the camera follows the player with its own lerp. Item commands are still only recorded. Attacks, dodges, monster AI, and death resolve in the core.
 
 WASD is eight-direction. The scene maps the keys into tile space (W is north, up the screen) and the simulation normalizes the vector, so a diagonal step is the same length as a cardinal one. Movement then slides a circle of radius `playerRadius` against the current zone's blockers and keeps it inside the map.
 
@@ -58,7 +58,9 @@ Also recorded, because v0.2 states them: what each stat governs, two skills per 
 
 Signed-off skill names live in `content/classes.json`. Classless: Basic melee attack, Basic ranged attack, Basic magic attack, and Dodge. Warrior: Cleave (AoE) and Shield Bash (stun), plus Whirlwind from Legendary up. Archer: Multi-Shot and Roll Back (dodge + shot), plus Arrow Rain from Legendary up. Mage: Fireball and Frost Nova (slow), plus Meteor from Legendary up. Damage and cooldowns are not on those objects. `skillNumbers` is `unagreed` until those numbers are signed off.
 
-Not in the JSON, because the requirements do not give a number: the absolute XP amount for level 1, stat multipliers, the heal-on-kill amount, monster combat stats, skill damage, skill cooldowns, and which keys skills use. `xpMultiplierForLevel` returns the relative cost. Level 1 is `1`, level 2 is `1.2`, level 3 is `1.44`.
+Proposed, and marked `"status": "proposed"` until they are signed off: basic-attack damage and cooldowns, dodge distance and i-frames, heal-on-kill, crits, and every monster's combat stats. They live in `content/combat.json` and `content/monsters.json`. The reasoning is in `docs/tuning.md`. Class skill numbers stay off `content/classes.json` (`skillNumbers` is still `unagreed`).
+
+Still not in the JSON, because the requirements do not give a number: the absolute XP amount for level 1 and the stat multipliers beyond the proposed combat formulas. `xpMultiplierForLevel` returns the relative cost. Level 1 is `1`, level 2 is `1.2`, level 3 is `1.44`. Killing a monster adds its XP onto the player. Nothing spends that XP yet.
 
 ## Save stub
 
@@ -71,12 +73,12 @@ Three Tiled isometric maps, tile size 64×32:
 | Zone      | File                         | What is there                                                                                                                                                         |
 | --------- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Town      | `content/maps/town.tmj`      | Plaza, three houses, a quest NPC (the blue figure with a gold mark), trees you can walk behind, and an east gate.                                                     |
-| Overworld | `content/maps/overworld.tmj` | Open ground, forest, rocks, a lake, a path from the town gate to a cave, and four marked camps: wolf, boar, bandit, slime. Monsters are not spawned yet.              |
+| Overworld | `content/maps/overworld.tmj` | Open ground, forest, rocks, a lake, a path from the town gate to a cave, and four camps: Wolves, Boars, Bandits, Slimes. Each camp spawns its monsters.               |
 | Dungeon   | `content/maps/dungeon.tmj`   | A stub room: stone floor, walls, pillars, and a sealed north door. The door is the rest of the dungeon. The boss is Milestone 5. The map property `status` is `stub`. |
 
 `content/world.json` records the same three zones and points at these files. It also holds `moveSpeedPerTick` (0.15), `playerRadius` (0.28), and `transitionLockTicks` (15).
 
-A tile layer named `collision` (or any tile layer with `blocks` true) blocks one rectangle per occupied cell. The overworld lake is a polygon on the `collision` object layer, so shape collision is in use as well as tiles. `triggers` are zone exits (`targetZone`, `targetSpawn`). `spawns` are named points. `markers` label the quest NPC, the monster camps, the cave mouth, and the sealed door. Object positions are Tiled's isometric pixels; the core converts them to tile space.
+A tile layer named `collision` (or any tile layer with `blocks` true) blocks one rectangle per occupied cell. The overworld lake is one polygon per water tile, so the whole tile is blocked, including the north edge a coarse circle used to leave open. `triggers` are zone exits (`targetZone`, `targetSpawn`). `spawns` are named points. `markers` label the quest NPC, the monster camps (with a `label` such as Wolves), the cave mouth, and the sealed door. Object positions are Tiled's isometric pixels; the core converts them to tile space.
 
 Walking into a trigger moves you to that spawn. The lock (15 ticks) stops the arrival spawn from immediately firing a return trigger. Spawns themselves sit outside their own triggers.
 
@@ -84,13 +86,19 @@ Walking into a trigger moves you to that spawn. The lock (15 ticks) stops the ar
 
 ## Camera and depth
 
-The camera is fixed-angle. It does not rotate or tilt. It lerps after the character and its scroll is limited to the map, with a margin so tall sprites at the edge are not cut off. A teleport or a zone change snaps the camera instead of sliding across the void.
+The camera is fixed-angle. It does not rotate or tilt. It lerps after the character and its scroll is clamped to the map's rendered rectangle, with no extra padding. The clear color matches that zone's ground (cobble, grass, or stone), so a diamond corner reads as ground. A teleport or a zone change snaps the camera instead of sliding across the map.
 
 Depth is the screen Y of a sprite's foot. Taller things (trees, houses, the character) use that foot, so walking north of a tree draws you behind the canopy and walking south draws you in front. Ground tiles stay at depth 0. The character's foot is their sim position. A prop's foot is the south corner of its tile, which is also where the image origin sits.
 
 ## Debug panel
 
-The panel is not in the DOM during normal play. Press `` ` `` (backtick) to toggle it. `?debug=1` opens it on load. It shows FPS, the simulation tick, the configured tick rate, the current zone, and the character position. Teleport buttons go to town, the overworld, and the dungeon entrance (a spot in the overworld, in front of the cave). Coordinate teleport stays in the current zone. Show collision draws the blockers. Grant XP, force rarity, and spawn item still only log. Reset save clears slot `slot-1` through the save interface.
+The panel is not in the DOM during normal play. Press `` ` `` (backtick) to toggle it. `?debug=1` opens it on load. It shows FPS, the simulation tick, the configured tick rate, the current zone, and the character position. Teleport buttons go to town, the overworld, and the dungeon entrance (a spot in the overworld, in front of the cave). Coordinate teleport stays in the current zone. Show collision draws the blockers. Show hitboxes draws body, aggro, and attack radii. God mode ignores damage. Kill all defeats every living monster in the current zone. Spawn each places one of each monster beside the player. Set player HP writes the current health, and 0 kills. Grant XP, force rarity, and spawn item still only log. Reset save clears slot `slot-1` through the save interface.
+
+Checkboxes blur after a click, and only text fields, text areas, and contenteditable elements swallow WASD. F7 toggles god mode, F8 kills every monster in the zone, F9 spawns one of each, and R respawns after death.
+
+## Playing
+
+WASD moves. The mouse aims. Left click uses the current basic attack. 1 is melee, 2 is magic, 3 is ranged. Space dodges, with a short window where hits do not land. The overlay shows health, the current style, and the dodge cooldown. Each monster has its own health bar. At 0 HP a death screen appears. Respawn returns you to town at full health and keeps XP, style, and god mode. Monsters idle, chase inside their aggro radius, attack in range, and walk home if they are pulled past the leash. A defeated monster comes back on its respawn timer. A kill heals the player by the proposed heal-on-kill amount.
 
 ## Scripts
 
@@ -113,18 +121,25 @@ npm run check      # lint, typecheck, test, and build
 
 `npm run check` is the gate: lint, both TypeScript projects (app and DOM-free core) plus the Vite config, unit tests, and the production build.
 
-`.github/workflows/ci.yml` is the only GitHub Actions workflow, so the gate is not run twice. Pull requests run `npm ci` and `npm run check`. A push to `main` runs that same check with `BASE_PATH=/journey/`, then deploys `dist/`.
+`.github/workflows/ci.yml` is the only GitHub Actions workflow, so the gate is not run twice. Pull requests and pushes run `npm ci` and `npm run check`. The Pages configure, upload, and deploy steps run only when the repository variable `PAGES_ENABLED` is `true`. The deploy step also has `continue-on-error`, so a Pages 404 cannot turn the run red. The check job decides whether the run is green.
 
 ## GitHub Pages
 
-The game is published at <https://shahiran250890.github.io/journey/>.
+Pages is off until someone turns it on. While it is off, the workflow skips the Pages jobs. The production site for this project is the Vercel deploy.
 
-A push to `main` deploys the production build with the official Pages actions: `actions/configure-pages`, `actions/upload-pages-artifact`, and `actions/deploy-pages`. `configure-pages` is called with `enablement: true`. Turning Pages on needs repository administration, which the workflow token may not have. If the deploy does not enable the site, set **Settings → Pages → Build and deployment → Source** to **GitHub Actions**, then re-run the workflow.
+To publish GitHub Pages as well:
 
-`BASE_PATH=/journey/` is set for that production build so asset URLs match the project-site path. A local `npm run build` leaves `BASE_PATH` unset and keeps `base` at `./`. For any other subpath, build with `BASE_PATH=/that/subpath/ npm run build`.
+1. Open **Settings → Secrets and variables → Actions → Variables**.
+2. Add a repository variable named `PAGES_ENABLED` with the value `true`.
+3. Open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+4. Re-run the workflow on `main` (or push a commit). The Pages jobs configure the site, upload `dist/`, and deploy it.
+
+`configure-pages` is called with `enablement: true`. Turning Pages on needs repository administration, which the workflow token may not have, so step 3 is still required if the configure step cannot enable the site itself.
+
+When `PAGES_ENABLED` is `true`, a push to `main` builds with `BASE_PATH=/journey/` so asset URLs match a project site such as `https://<user>.github.io/journey/`. Otherwise the check build leaves `BASE_PATH` unset and keeps `base` at `./`, which is what Vercel and a local build use. For any other subpath, build with `BASE_PATH=/that/subpath/ npm run build`.
 
 `vercel.json` is still there for an optional Vercel deploy: Vite framework, `npm run build`, output `dist/`, and a rewrite to `index.html`.
 
 ## Tests
 
-Unit tests cover the seeded RNG, the fixed-tick clock, command-driven simulation and interpolation, collision and sliding, Tiled map parsing, the shipped maps (including a scripted walk from town to the dungeon and back), the shipped content schema (including rejection of the old +10-all rule, the old class thresholds, and skill names that were not signed off), rarity tickets, the migration hook, and an IndexedDB round-trip through `fake-indexeddb`. Projection math, depth order, and the `?debug=1` rule are tested too.
+Unit tests cover the seeded RNG, the fixed-tick clock, command-driven simulation and interpolation, collision and sliding, the lake tile that used to be a gap, camp-mark color, Tiled map parsing, the shipped maps (including a scripted walk from town to the dungeon and back), the shipped content schema (including rejection of the old +10-all rule, the old class thresholds, and skill names that were not signed off), rarity tickets, damage, cooldowns, monster AI, death and respawn, heal-on-kill, the migration hook, and an IndexedDB round-trip through `fake-indexeddb`. Projection math, camera bounds, depth order, text-entry focus, and the `?debug=1` rule are tested too.

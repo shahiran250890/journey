@@ -81,6 +81,10 @@ describe('content schema', () => {
     expect(content.quests.quests.find((quest) => quest.id === 'example-slay-wolves')).toMatchObject(
       { kind: 'kill', count: 10, target: 'wolf' },
     );
+    expect(content.combat.status).toBe('proposed');
+    expect(content.combat.player.healOnKill).toBe(14);
+    expect(content.monsters.status).toBe('proposed');
+    expect(content.monsters.types).toHaveLength(4);
     expect(content.artifacts.examples.map((artifact) => artifact.id)).toEqual([
       'example-crit-chance',
       'example-heal-on-kill',
@@ -138,6 +142,12 @@ describe('content schema', () => {
     const raw = shippedContentInput();
     const whirlwind = raw.classes.classes[0]!.skills[2]!;
     whirlwind.minRarity = 'epic';
+    expect(() => loadContent(raw)).toThrow();
+  });
+
+  it('rejects a negative heal-on-kill amount', () => {
+    const raw = shippedContentInput();
+    raw.combat.player.healOnKill = -1;
     expect(() => loadContent(raw)).toThrow();
   });
 

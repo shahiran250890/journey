@@ -1,7 +1,9 @@
 import artifacts from '../../../content/artifacts.json' with { type: 'json' };
 import classes from '../../../content/classes.json' with { type: 'json' };
+import combat from '../../../content/combat.json' with { type: 'json' };
 import controls from '../../../content/controls.json' with { type: 'json' };
 import gear from '../../../content/gear.json' with { type: 'json' };
+import monsters from '../../../content/monsters.json' with { type: 'json' };
 import progression from '../../../content/progression.json' with { type: 'json' };
 import quests from '../../../content/quests.json' with { type: 'json' };
 import rarity from '../../../content/rarity.json' with { type: 'json' };
@@ -68,6 +70,38 @@ export interface ContentDraft {
   controls: unknown;
   savePolicy: unknown;
   world: unknown;
+  combat: {
+    status: string;
+    minDamage: number;
+    critChancePerLuk: number;
+    critMultiplier: number;
+    player: {
+      maxHpBase: number;
+      maxHpPerVit: number;
+      defencePerVit: number;
+      healOnKill: number;
+    };
+    attacks: {
+      melee: { baseDamage: number; statScale: number; cooldownTicks: number; reach: number };
+      magic: { baseDamage: number; statScale: number; cooldownTicks: number };
+      ranged: { baseDamage: number; statScale: number; cooldownTicks: number };
+      dodge: { cooldownTicks: number; distance: number; iframeTicks: number };
+    };
+  };
+  monsters: {
+    status: string;
+    spawnSalt: number;
+    types: {
+      id: string;
+      name: string;
+      hp: number;
+      damage: number;
+      defence: number;
+      xp: number;
+      count: number;
+      respawnTicks: number;
+    }[];
+  };
 }
 
 export function shippedContentInput(): ContentDraft {
@@ -83,6 +117,8 @@ export function shippedContentInput(): ContentDraft {
     controls,
     savePolicy,
     world,
+    combat,
+    monsters,
   }) as unknown as ContentDraft;
 }
 

@@ -8,6 +8,8 @@ export interface DebugState {
   x: number;
   y: number;
   showCollision: boolean;
+  showHitboxes: boolean;
+  godMode: boolean;
 }
 
 const listeners = new Set<() => void>();
@@ -20,6 +22,8 @@ let state: DebugState = {
   x: 0,
   y: 0,
   showCollision: false,
+  showHitboxes: false,
+  godMode: false,
 };
 
 export function getDebugState(): DebugState {

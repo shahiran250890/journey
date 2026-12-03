@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { footDepth, isoMapSize, isoProject, pixelToTile } from './iso.ts';
+import { cameraWorldBounds, footDepth, isoMapSize, isoProject, pixelToTile } from './iso.ts';
 
 const metrics = { tileWidth: 80, tileHeight: 40, columns: 4, rows: 4 };
 
@@ -14,6 +14,10 @@ describe('iso projection', () => {
   it('reports a map size that contains the grid', () => {
     expect(isoMapSize(metrics)).toEqual({ width: 320, height: 160 });
     expect(isoMapSize({ ...metrics, columns: 6, rows: 2 })).toEqual({ width: 320, height: 160 });
+  });
+
+  it('clamps the camera to the rendered map with no empty padding', () => {
+    expect(cameraWorldBounds(metrics)).toEqual({ x: 0, y: 0, width: 320, height: 160 });
   });
 
   it('round-trips a tile point through Tiled pixel space', () => {

@@ -313,7 +313,111 @@ const controlsSchema = z
     aim: z.literal('mouse'),
     basicAttack: z.literal('MouseLeft'),
     switchStyle: z.tuple([z.literal('Digit1'), z.literal('Digit2'), z.literal('Digit3')]),
+    dodge: z.literal('Space'),
     skillHotkeys: z.literal('unspecified'),
+  })
+  .strict();
+
+const positiveNumber = z.number().positive();
+const positiveInt = z.number().int().positive();
+const nonnegativeNumber = z.number().nonnegative();
+
+const meleeAttackSchema = z
+  .object({
+    id: z.literal('basic-melee-attack'),
+    baseDamage: positiveNumber,
+    stat: z.literal('STR'),
+    statScale: positiveNumber,
+    cooldownTicks: positiveInt,
+    reach: positiveNumber,
+    radius: positiveNumber,
+  })
+  .strict();
+
+function boltAttackSchema(id: 'basic-magic-attack' | 'basic-ranged-attack', stat: 'INT' | 'AGI') {
+  return z
+    .object({
+      id: z.literal(id),
+      baseDamage: positiveNumber,
+      stat: z.literal(stat),
+      statScale: positiveNumber,
+      cooldownTicks: positiveInt,
+      speedPerTick: positiveNumber,
+      radius: positiveNumber,
+      splashRadius: nonnegativeNumber,
+      range: positiveNumber,
+      lifetimeTicks: positiveInt,
+    })
+    .strict();
+}
+
+const combatSchema = z
+  .object({
+    status: z.literal('proposed'),
+    minDamage: positiveInt,
+    hurtFlashTicks: positiveInt,
+    feedbackTicks: positiveInt,
+    homeArrive: positiveNumber,
+    critChancePerLuk: nonnegativeNumber,
+    critMultiplier: positiveNumber,
+    player: z
+      .object({
+        maxHpBase: positiveNumber,
+        maxHpPerVit: positiveNumber,
+        defencePerVit: nonnegativeNumber,
+        healOnKill: nonnegativeNumber,
+      })
+      .strict(),
+    attacks: z
+      .object({
+        melee: meleeAttackSchema,
+        magic: boltAttackSchema('basic-magic-attack', 'INT'),
+        ranged: boltAttackSchema('basic-ranged-attack', 'AGI'),
+        dodge: z
+          .object({
+            id: z.literal('dodge'),
+            cooldownTicks: positiveInt,
+            distance: positiveNumber,
+            iframeTicks: positiveInt,
+          })
+          .strict(),
+      })
+      .strict(),
+  })
+  .strict();
+
+function monsterSchema(id: 'wolf' | 'boar' | 'bandit' | 'slime', name: string) {
+  return z
+    .object({
+      id: z.literal(id),
+      name: z.literal(name),
+      hp: positiveInt,
+      damage: positiveNumber,
+      defence: nonnegativeNumber,
+      attackRange: positiveNumber,
+      attackCooldownTicks: positiveInt,
+      aggroRadius: positiveNumber,
+      leashRadius: positiveNumber,
+      moveSpeedPerTick: positiveNumber,
+      bodyRadius: positiveNumber,
+      respawnTicks: positiveInt,
+      count: positiveInt,
+      xp: z.number().int().nonnegative(),
+    })
+    .strict();
+}
+
+const monstersSchema = z
+  .object({
+    status: z.literal('proposed'),
+    spawnSalt: z.number().int().nonnegative(),
+    spawnGridStep: positiveNumber,
+    types: z.tuple([
+      monsterSchema('wolf', 'Wolf'),
+      monsterSchema('boar', 'Boar'),
+      monsterSchema('bandit', 'Bandit'),
+      monsterSchema('slime', 'Slime'),
+    ]),
   })
   .strict();
 
@@ -406,6 +510,8 @@ export const contentSchema = z
     controls: controlsSchema,
     savePolicy: savePolicySchema,
     world: worldSchema,
+    combat: combatSchema,
+    monsters: monstersSchema,
   })
   .strict();
 

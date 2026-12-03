@@ -1,0 +1,71 @@
+{
+  "status": "proposed",
+  "spawnSalt": 17,
+  "spawnGridStep": 0.5,
+  "types": [
+    {
+      "id": "wolf",
+      "name": "Wolf",
+      "hp": 36,
+      "damage": 9,
+      "defence": 0,
+      "attackRange": 0.95,
+      "attackCooldownTicks": 18,
+      "aggroRadius": 4.5,
+      "leashRadius": 8,
+      "moveSpeedPerTick": 0.125,
+      "bodyRadius": 0.26,
+      "respawnTicks": 160,
+      "count": 3,
+      "xp": 8
+    },
+    {
+      "id": "boar",
+      "name": "Boar",
+      "hp": 72,
+      "damage": 16,
+      "defence": 3,
+      "attackRange": 1.05,
+      "attackCooldownTicks": 28,
+      "aggroRadius": 3.6,
+      "leashRadius": 7.5,
+      "moveSpeedPerTick": 0.09,
+      "bodyRadius": 0.32,
+      "respawnTicks": 220,
+      "count": 2,
+      "xp": 14
+    },
+    {
+      "id": "bandit",
+      "name": "Bandit",
+      "hp": 52,
+      "damage": 13,
+      "defence": 2,
+      "attackRange": 1.15,
+      "attackCooldownTicks": 20,
+      "aggroRadius": 5.2,
+      "leashRadius": 9,
+      "moveSpeedPerTick": 0.11,
+      "bodyRadius": 0.28,
+      "respawnTicks": 260,
+      "count": 2,
+      "xp": 16
+    },
+    {
+      "id": "slime",
+      "name": "Slime",
+      "hp": 22,
+      "damage": 6,
+      "defence": 0,
+      "attackRange": 0.85,
+      "attackCooldownTicks": 24,
+      "aggroRadius": 3.2,
+      "leashRadius": 6,
+      "moveSpeedPerTick": 0.065,
+      "bodyRadius": 0.3,
+      "respawnTicks": 120,
+      "count": 4,
+      "xp": 5
+    }
+  ]
+}

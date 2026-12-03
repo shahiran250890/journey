@@ -6,11 +6,13 @@ export function createGame(options: {
   parent: HTMLElement;
   simulation: Simulation;
   tickHz: number;
+  monsterIds: readonly string[];
+  playerRadius: number;
 }): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent: options.parent,
-    backgroundColor: '#1a2420',
+    backgroundColor: '#3d8a48',
     banner: false,
     scale: {
       mode: Phaser.Scale.RESIZE,
@@ -23,6 +25,8 @@ export function createGame(options: {
       preBoot: (game) => {
         game.registry.set('simulation', options.simulation);
         game.registry.set('tickHz', options.tickHz);
+        game.registry.set('monsterIds', options.monsterIds);
+        game.registry.set('playerRadius', options.playerRadius);
       },
     },
   });

@@ -45,6 +45,26 @@ async function main(): Promise<void> {
         }
       },
       onToggleCollision: (show) => patchDebug({ showCollision: show }),
+      onToggleHitboxes: (show) => patchDebug({ showHitboxes: show }),
+      onGodMode: (enabled) => {
+        patchDebug({ godMode: enabled });
+        simulation.enqueue({ type: 'set-god-mode', enabled });
+      },
+      onKillAll: () => simulation.enqueue({ type: 'kill-all' }),
+      onSpawnEach: () => {
+        for (const monster of content.monsters.types) {
+          simulation.enqueue({ type: 'spawn-monster', monsterId: monster.id });
+        }
+      },
+      onSetHp: (hp) => {
+        try {
+          simulation.enqueue({ type: 'set-hp', hp });
+        } catch (error) {
+          console.error('[debug] set hp failed', error);
+        }
+      },
+      onRespawn: () => simulation.enqueue({ type: 'respawn' }),
+      onSetStyle: (style) => simulation.enqueue({ type: 'set-style', style }),
       onResetSave: () => {
         void save.clear('slot-1').then(
           () => console.log('[debug] reset save', 'slot-1'),
@@ -56,6 +76,8 @@ async function main(): Promise<void> {
       parent: gameRoot,
       simulation,
       tickHz: content.progression.tickHz,
+      monsterIds: content.monsters.types.map((monster) => monster.id),
+      playerRadius: content.world.playerRadius,
     });
   } catch (error) {
     console.error(error);

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { Simulation } from '../simulation.ts';
 import { circleHitsAny, circleHitsShape } from './collision.ts';
@@ -40,6 +41,48 @@ function simulation(maps: readonly ZoneMap[], zoneId: string, spawnId: string): 
     bodyRadius: RADIUS,
     transitionLockTicks: 15,
   });
+}
+
+function readPng(file: string): { width: number; height: number; pixels: Buffer } {
+  const buffer = readFileSync(file);
+  let offset = 8;
+  let width = 0;
+  let height = 0;
+  const chunks: Buffer[] = [];
+  while (offset + 8 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset);
+    const type = buffer.toString('ascii', offset + 4, offset + 8);
+    const data = buffer.subarray(offset + 8, offset + 8 + length);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+    } else if (type === 'IDAT') chunks.push(data);
+    else if (type === 'IEND') break;
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  const pixels = Buffer.alloc(width * height * 4);
+  const stride = width * 4 + 1;
+  for (let y = 0; y < height; y += 1) {
+    const row = y * stride;
+    if (raw[row] !== 0) throw new Error(`${file} uses a PNG filter`);
+    raw.copy(pixels, y * width * 4, row + 1, row + 1 + width * 4);
+  }
+  return { width, height, pixels };
+}
+
+function pixel(
+  image: { width: number; pixels: Buffer },
+  x: number,
+  y: number,
+): [number, number, number, number] {
+  const index = (y * image.width + x) * 4;
+  return [
+    image.pixels[index] ?? 0,
+    image.pixels[index + 1] ?? 0,
+    image.pixels[index + 2] ?? 0,
+    image.pixels[index + 3] ?? 0,
+  ];
 }
 
 function hits(point: Vec, shapes: readonly Shape[]): boolean {
@@ -179,12 +222,52 @@ describe('shipped isometric maps', () => {
       'wolf',
     ]);
     expect(
+      camps
+        .map((camp) => [camp.properties.monster, camp.properties.label])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual([
+      ['bandit', 'Bandits'],
+      ['boar', 'Boars'],
+      ['slime', 'Slimes'],
+      ['wolf', 'Wolves'],
+    ]);
+    expect(
       dungeon?.markers.find((marker) => marker.kind === 'sealed-door')?.properties.continuesIn,
     ).toBe('M5');
     const raw = JSON.parse(readFileSync('content/maps/dungeon.tmj', 'utf8')) as {
       properties: { name: string; value: string }[];
     };
     expect(raw.properties.find((property) => property.name === 'status')?.value).toBe('stub');
+  });
+
+  it('blocks the north edge of the lake tile the coarse circle used to miss', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    for (const point of [
+      { x: 27.2, y: 24.2 },
+      { x: 27.8, y: 24.2 },
+      { x: 27.5, y: 28.2 },
+    ]) {
+      expect(circleHitsAny(point, 0, overworld.blockers), `${point.x},${point.y}`).toBe(true);
+    }
+  });
+
+  it('paints camp ground in a color that is not a shade of grass', () => {
+    const camp = readPng('content/maps/tiles/spawn-mark.png');
+    const grass = readPng('content/maps/tiles/grass-alt.png');
+    const campPixel = pixel(camp, 32, 16);
+    const grassPixel = pixel(grass, 32, 16);
+    expect(grassPixel[1]).toBeGreaterThan(grassPixel[0]);
+    expect(campPixel[0]).toBeGreaterThan(campPixel[1]);
+    const distance = Math.hypot(
+      campPixel[0] - grassPixel[0],
+      campPixel[1] - grassPixel[1],
+      campPixel[2] - grassPixel[2],
+    );
+    expect(distance).toBeGreaterThan(80);
+    for (const fileName of ['wolf.png', 'boar.png', 'bandit.png', 'slime.png']) {
+      expect(existsSync(path.join('content/maps/tiles', fileName)), fileName).toBe(true);
+    }
   });
 
   it('keeps every spawn on open ground and outside same-map triggers', () => {

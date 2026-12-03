@@ -107,6 +107,7 @@ describe('damage', () => {
     expect(melee).toBe(14);
     expect(ranged).toBe(10);
     expect(magic).toBe(15);
+    expect(content.monsters.attackWindupTicks).toBe(6);
     expect(content.monsters.types.map((monster) => monster.id)).toEqual([
       'wolf',
       'boar',

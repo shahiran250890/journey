@@ -412,6 +412,7 @@ const monstersSchema = z
     status: z.literal('proposed'),
     spawnSalt: z.number().int().nonnegative(),
     spawnGridStep: positiveNumber,
+    attackWindupTicks: positiveInt,
     types: z.tuple([
       monsterSchema('wolf', 'Wolf'),
       monsterSchema('boar', 'Boar'),

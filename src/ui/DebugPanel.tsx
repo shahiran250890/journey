@@ -78,8 +78,8 @@ function DebugPanel(
         <p className="debug-kicker">Developer</p>
         <h1>Debug</h1>
         <p className="debug-note">
-          ` toggles this panel. F7 god mode, F8 kill all, F9 spawn one of each monster. R respawns
-          after death.
+          ` toggles this panel. While it is open, F7 is god mode, F8 kills every monster here, and
+          F9 spawns one of each. R on the death screen respawns either way.
         </p>
       </header>
       <dl className="debug-stats">

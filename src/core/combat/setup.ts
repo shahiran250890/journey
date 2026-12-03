@@ -43,7 +43,10 @@ export function combatOptionsFromContent(
       healOnKill: content.combat.player.healOnKill,
       attacks: content.combat.attacks,
     },
-    monsters: content.monsters.types.map((monster) => ({ ...monster })),
+    monsters: content.monsters.types.map((monster) => ({
+      ...monster,
+      attackWindupTicks: content.monsters.attackWindupTicks,
+    })),
     camps,
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,

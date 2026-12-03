@@ -2,6 +2,7 @@
   "status": "proposed",
   "spawnSalt": 17,
   "spawnGridStep": 0.5,
+  "attackWindupTicks": 6,
   "types": [
     {
       "id": "wolf",

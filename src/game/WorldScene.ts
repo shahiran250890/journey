@@ -599,8 +599,8 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** Sim tick and position for tests. Phaser clears JustDown on keyup, so a tap between frames is lost. */
   private publishProbe(state: WorldState): void {
-    if (!new URLSearchParams(window.location.search).has('debug')) return;
     const target = globalThis as {
       __journey?: { tick: number; x: number; y: number };
     };

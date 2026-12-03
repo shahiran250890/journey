@@ -47,19 +47,26 @@ test('keeps the first keys typed into Teleport X on the same turn as focus', asy
 test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death screen', async ({
   page,
 }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await expect.poll(() => simTick(page)).toBeGreaterThanOrEqual(0);
   await page.locator('canvas').click();
-  await page.keyboard.press('F7');
-  await page.keyboard.press('F8');
-  await page.keyboard.press('F9');
-  await expect(page.locator('.hud-cooldowns')).not.toContainText('God mode');
+
+  // Phaser clears JustDown on keyup, so a tap that starts and ends between frames never lands.
+  for (const key of ['F7', 'F8', 'F9'] as const) {
+    await page.keyboard.down(key);
+    await waitForTicks(page, 3);
+    await expect(page.locator('.hud-cooldowns')).not.toContainText('God mode');
+    await page.keyboard.up(key);
+  }
 
   await page.keyboard.press('Backquote');
   await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible();
   await page.locator('canvas').click();
-  await page.keyboard.press('F7');
+  await page.keyboard.down('F7');
   await expect(page.locator('.hud-cooldowns')).toContainText('God mode');
+  await page.keyboard.up('F7');
 
   const field = page.getByRole('textbox', { name: 'Player HP' });
   await field.click();
@@ -70,11 +77,25 @@ test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death scre
   await expect(page.getByRole('dialog', { name: 'You died' })).toBeVisible();
   await page.keyboard.press('Backquote');
   await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeHidden();
-  await page.keyboard.press('KeyR');
+  await page.keyboard.down('KeyR');
   await expect(page.getByRole('dialog', { name: 'You died' })).toHaveCount(0);
+  await page.keyboard.up('KeyR');
   await expect(page.locator('.hp-value')).toHaveText('120/120');
   await expect(page.locator('#caption')).toContainText('Starter town');
 });
+
+async function simTick(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const probe = (window as unknown as { __journey?: { tick: number } }).__journey;
+    if (!probe) throw new Error('sim probe is not published');
+    return probe.tick;
+  });
+}
+
+async function waitForTicks(page: Page, count: number): Promise<void> {
+  const start = await simTick(page);
+  await expect.poll(() => simTick(page)).toBeGreaterThanOrEqual(start + count);
+}
 
 function positionText(page: Page): Locator {
   return page.locator('.debug-stats div').filter({ hasText: 'Position' }).locator('dd');

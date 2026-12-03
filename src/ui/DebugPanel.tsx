@@ -15,8 +15,11 @@ export interface DebugActions {
   onSaveNow: () => Promise<void>;
   onLoad: () => Promise<void>;
   onWipeSave: () => Promise<void>;
-  onForceRarity: (rarity: string) => void;
-  onSpawnItem: (itemId: string) => void;
+  onForceRarity: (rarity: string | null) => void;
+  onSpawnGear: (rarity: string, slot: string) => void;
+  onGrantLoot: () => void;
+  onClearInventory: () => void;
+  onSetDropRate: (multiplier: number) => void;
   onTeleport: (target: TeleportTarget) => void;
   onToggleCollision: (show: boolean) => void;
   onToggleHitboxes: (show: boolean) => void;
@@ -71,7 +74,8 @@ function DebugPanel(
   },
 ) {
   const [rarity, setRarity] = useState(props.rarities[0] ?? 'common');
-  const [itemId, setItemId] = useState('');
+  const [slot, setSlot] = useState('weapon');
+  const [dropRate, setDropRate] = useState('1');
   const [x, setX] = useState('0');
   const [y, setY] = useState('0');
   const [hp, setHp] = useState('120');
@@ -257,9 +261,13 @@ function DebugPanel(
           </span>
         </label>
         <label>
-          Force rarity
+          Item rarity
           <span className="debug-row">
-            <select value={rarity} onChange={(event) => setRarity(event.currentTarget.value)}>
+            <select
+              aria-label="Item rarity"
+              value={rarity}
+              onChange={(event) => setRarity(event.currentTarget.value)}
+            >
               {props.rarities.map((tier) => (
                 <option key={tier} value={tier}>
                   {tier}
@@ -267,30 +275,61 @@ function DebugPanel(
               ))}
             </select>
             <button type="button" onClick={() => props.onForceRarity(rarity)}>
-              Force
+              Force drops
+            </button>
+            <button type="button" onClick={() => props.onForceRarity(null)}>
+              Roll rarity
             </button>
           </span>
         </label>
         <label>
-          Spawn item
+          Spawn at player
+          <span className="debug-row">
+            <select
+              aria-label="Spawn slot"
+              value={slot}
+              onChange={(event) => setSlot(event.currentTarget.value)}
+            >
+              {['weapon', 'armour', 'helmet', 'boots', 'accessory', 'artifact'].map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => props.onSpawnGear(rarity, slot)}>
+              Spawn at player
+            </button>
+          </span>
+        </label>
+        <div className="debug-presets">
+          <button type="button" onClick={props.onGrantLoot}>
+            Random loot roll
+          </button>
+          <button type="button" onClick={props.onClearInventory}>
+            Clear inventory
+          </button>
+        </div>
+        <label>
+          Drop rate multiplier
           <span className="debug-row">
             <input
-              value={itemId}
-              placeholder="item id"
-              onInput={(event) => setItemId(event.currentTarget.value)}
+              inputMode="decimal"
+              aria-label="Drop rate multiplier"
+              value={dropRate}
+              onInput={(event) => setDropRate(event.currentTarget.value)}
             />
             <button
               type="button"
               onClick={() => {
-                const id = itemId.trim();
-                if (id === '') {
-                  console.log('[debug] spawn item ignored, id is empty');
+                const multiplier = Number(dropRate);
+                if (!Number.isFinite(multiplier) || multiplier < 0) {
+                  console.log('[debug] drop rate ignored, multiplier must be a number');
                   return;
                 }
-                props.onSpawnItem(id);
+                props.onSetDropRate(multiplier);
               }}
             >
-              Spawn
+              Set drop rate
             </button>
           </span>
         </label>
@@ -331,7 +370,12 @@ function DebugPanel(
             onClick={() => {
               void props.onSaveNow().then(
                 () => setSaveNote('Saved'),
-                () => setSaveNote('Save failed'),
+                (error: unknown) =>
+                  setSaveNote(
+                    error instanceof Error && error.message.startsWith('Not saved:')
+                      ? error.message
+                      : 'Save failed',
+                  ),
               );
             }}
           >

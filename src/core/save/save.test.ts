@@ -3,6 +3,7 @@ import { progressionRulesFromContent } from '../progression.ts';
 import { loadShippedContent } from '../content/shipped.ts';
 import {
   CHARACTER_SAVE_VERSION,
+  NEWER_SAVE_BACKUP_SLOT,
   characterMigrations,
   freshCharacterSave,
   parseCharacterSave,
@@ -120,6 +121,7 @@ describe('character save', () => {
       version: CHARACTER_SAVE_VERSION,
       migrations: characterMigrations,
       parse: (data) => parseCharacterSave(data, rules),
+      backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
     });
   }
 
@@ -155,8 +157,62 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(3);
+    expect(migrated.version).toBe(4);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
+  });
+
+  it('migrates a version 3 character to an empty inventory and round-trips gear', async () => {
+    const v3 = {
+      revision: 3 as const,
+      level: 2,
+      xp: 100,
+      baseStats: { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK: 10 },
+      allocated: { STR: 5, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+      unspent: 0,
+      zoneId: 'town',
+      x: 1,
+      y: 2,
+      style: 'melee' as const,
+      placed: true,
+      hp: 40,
+      alive: true,
+    };
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', { version: 3, data: v3 });
+    const loaded = await characterStore(backend).load('slot-1');
+    expect(loaded?.revision).toBe(4);
+    expect(loaded?.items).toEqual([]);
+    expect(loaded?.equipment).toEqual({
+      weapon: null,
+      armour: null,
+      helmet: null,
+      boots: null,
+      accessory: null,
+      artifact: null,
+    });
+    expect(loaded?.level).toBe(2);
+    expect(loaded?.hp).toBe(40);
+
+    const sword = {
+      instanceId: 'item-1',
+      baseId: 'iron-sword',
+      name: 'Iron Sword',
+      slot: 'weapon' as const,
+      rarity: 'rare' as const,
+      color: '#4c9dff',
+      lines: [{ stat: 'STR' as const, amount: 5, source: 'base' as const }],
+      passive: null,
+    };
+    const geared = {
+      ...loaded!,
+      items: [sword],
+      equipment: { ...loaded!.equipment, weapon: 'item-1' },
+      nextItemSerial: 2,
+    };
+    const round = createMemoryKeyValueStore();
+    const store = characterStore(round);
+    await store.save('slot-1', geared);
+    expect(await store.load('slot-1')).toEqual(geared);
   });
 
   it('falls back to a fresh character when the save is corrupt', async () => {
@@ -183,6 +239,7 @@ describe('character save', () => {
     const store = characterStore(backend);
     expect(await readCharacterSlot(store, 'slot-1')).toEqual({ kind: 'newer', version: 9 });
     expect(await backend.get('slot-1')).toEqual(original);
+    expect(await backend.get(NEWER_SAVE_BACKUP_SLOT)).toEqual(original);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

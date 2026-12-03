@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { EQUIP_SLOTS, emptyEquipment, type ItemInstance } from '../loot/types.ts';
 import {
   STAT_IDS,
   progressAtLevel,
@@ -12,7 +13,7 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 3;
+export const CHARACTER_SAVE_VERSION = 4;
 export const CHARACTER_SLOT = 'slot-1';
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
@@ -49,13 +50,70 @@ const characterSaveV2Schema = z
   })
   .strict();
 
-const characterSaveSchema = z
+const characterSaveV3Schema = z
   .object({
     revision: z.literal(3),
     ...characterFields,
     /** Null means the older save had no HP, so the load restores a full bar. */
     hp: z.number().finite().nonnegative().nullable(),
     alive: z.boolean(),
+  })
+  .strict();
+
+const itemLineSchema = z
+  .object({
+    stat: z.enum(STAT_IDS),
+    amount: z.number().int().positive(),
+    source: z.enum(['base', 'affix']),
+  })
+  .strict();
+
+const itemPassiveSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('crit-chance'), critChanceBonus: z.number().nonnegative() }).strict(),
+  z
+    .object({ kind: z.literal('heal-on-kill'), healOnKill: z.number().int().nonnegative() })
+    .strict(),
+  z.object({ kind: z.literal('lifesteal'), lifesteal: z.number().nonnegative() }).strict(),
+  z.object({ kind: z.literal('move-speed'), moveSpeedMultiplier: z.number().positive() }).strict(),
+  z
+    .object({ kind: z.literal('crit-damage'), critMultiplierBonus: z.number().nonnegative() })
+    .strict(),
+]);
+
+const itemSchema = z
+  .object({
+    instanceId: z.string().min(1),
+    baseId: z.string().min(1),
+    name: z.string().min(1),
+    slot: z.enum(EQUIP_SLOTS),
+    rarity: z.enum(['common', 'rare', 'epic', 'legendary', 'mythical', 'unique']),
+    color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+    lines: z.array(itemLineSchema),
+    passive: itemPassiveSchema.nullable(),
+  })
+  .strict();
+
+const equipmentSchema = z
+  .object({
+    weapon: z.string().min(1).nullable(),
+    armour: z.string().min(1).nullable(),
+    helmet: z.string().min(1).nullable(),
+    boots: z.string().min(1).nullable(),
+    accessory: z.string().min(1).nullable(),
+    artifact: z.string().min(1).nullable(),
+  })
+  .strict();
+
+const characterSaveSchema = z
+  .object({
+    revision: z.literal(4),
+    ...characterFields,
+    /** Null means the older save had no HP, so the load restores a full bar. */
+    hp: z.number().finite().nonnegative().nullable(),
+    alive: z.boolean(),
+    items: z.array(itemSchema),
+    equipment: equipmentSchema,
+    nextItemSerial: z.number().int().positive(),
   })
   .strict();
 
@@ -66,7 +124,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 3,
+    revision: 4,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -79,6 +137,9 @@ export function freshCharacterSave(): CharacterSave {
     placed: false,
     hp: null,
     alive: true,
+    items: [],
+    equipment: emptyEquipment(),
+    nextItemSerial: 1,
   };
 }
 
@@ -116,7 +177,39 @@ export function parseCharacterSave(data: unknown, rules: ProgressionRules): Char
   if (save.xp < reached) throw new Error('save xp is below the level');
   const next = xpToNextLevel(save.level, rules.curve);
   if (next > 0 && save.xp >= reached + next) throw new Error('save xp belongs to a higher level');
+  assertItems(save);
   return save;
+}
+
+function assertItems(save: CharacterSave): void {
+  const ids = new Set<string>();
+  for (const item of save.items) {
+    if (ids.has(item.instanceId)) throw new Error('save has a duplicate item');
+    ids.add(item.instanceId);
+    if (item.slot === 'artifact' && item.passive === null) {
+      throw new Error('save artifact is missing its passive');
+    }
+    if (item.slot !== 'artifact' && item.passive !== null) {
+      throw new Error('save gear cannot carry a passive');
+    }
+    const serial = itemSerial(item.instanceId);
+    if (serial !== null && serial >= save.nextItemSerial) {
+      throw new Error('save item serial collides with the next id');
+    }
+  }
+  for (const slot of EQUIP_SLOTS) {
+    const id = save.equipment[slot];
+    if (id === null) continue;
+    const item = save.items.find((candidate) => candidate.instanceId === id);
+    if (!item) throw new Error('save equips a missing item');
+    if (item.slot !== slot) throw new Error('save equips an item in the wrong slot');
+  }
+}
+
+function itemSerial(instanceId: string): number | null {
+  const match = /^item-(\d+)$/.exec(instanceId);
+  if (!match) return null;
+  return Number(match[1]);
 }
 
 export const characterMigrations: readonly Migration[] = [
@@ -135,6 +228,20 @@ export const characterMigrations: readonly Migration[] = [
     migrate(data) {
       const save = characterSaveV2Schema.parse(data);
       return { ...save, revision: 3 as const, hp: null, alive: true };
+    },
+  },
+  {
+    fromVersion: 3,
+    toVersion: 4,
+    migrate(data) {
+      const save = characterSaveV3Schema.parse(data);
+      return {
+        ...save,
+        revision: 4 as const,
+        items: [] as ItemInstance[],
+        equipment: emptyEquipment(),
+        nextItemSerial: 1,
+      };
     },
   },
 ];

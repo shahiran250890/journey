@@ -2,6 +2,7 @@ import type { ProgressionRules } from '../../core/progression.ts';
 import {
   CHARACTER_SAVE_VERSION,
   characterMigrations,
+  NEWER_SAVE_BACKUP_SLOT,
   parseCharacterSave,
   type CharacterSave,
 } from '../../core/save/character.ts';
@@ -17,6 +18,7 @@ export async function createBrowserSaveStore(
     version: CHARACTER_SAVE_VERSION,
     migrations: characterMigrations,
     parse: (data: unknown) => parseCharacterSave(data, rules),
+    backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
   };
   if (typeof indexedDB === 'undefined') {
     return createSaveStore({ ...options, backend: createMemoryKeyValueStore() });

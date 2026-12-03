@@ -1,0 +1,74 @@
+{
+  "status": "proposed",
+  "inventoryCapacity": 20,
+  "pickupRadius": 0.5,
+  "pickupMode": "walk-over",
+  "dropOffset": 1.3,
+  "groundLabelMinRarity": "legendary",
+  "confirmDiscardMinRarity": "epic",
+  "dropLifetimeTicks": 2400,
+  "lukBaseline": 10,
+  "lukDropChancePerPoint": 0.005,
+  "lukRarityShiftPerPoint": 0.0015,
+  "affixAmount": 1,
+  "artifactDropChance": 0.08,
+  "affixStats": ["STR", "AGI", "INT", "VIT", "DEX", "LUK"],
+  "rarityMultipliers": {
+    "common": 1,
+    "rare": 1.25,
+    "epic": 1.55,
+    "legendary": 1.9,
+    "mythical": 2.3,
+    "unique": 2.75
+  },
+  "affixLines": {
+    "common": 0,
+    "rare": 1,
+    "epic": 2,
+    "legendary": 3,
+    "mythical": 4,
+    "unique": 5
+  },
+  "colors": {
+    "common": "#c8c2b4",
+    "rare": "#4c9dff",
+    "epic": "#b56bff",
+    "legendary": "#f0a020",
+    "mythical": "#ff4b6e",
+    "unique": "#3ee0c5"
+  },
+  "bases": [
+    { "id": "iron-sword", "name": "Iron Sword", "slot": "weapon", "stats": { "STR": 4 } },
+    { "id": "oak-bow", "name": "Oak Bow", "slot": "weapon", "stats": { "AGI": 4 } },
+    { "id": "ash-staff", "name": "Ash Staff", "slot": "weapon", "stats": { "INT": 4 } },
+    { "id": "leather-coat", "name": "Leather Coat", "slot": "armour", "stats": { "VIT": 3 } },
+    { "id": "iron-helm", "name": "Iron Helm", "slot": "helmet", "stats": { "VIT": 2, "INT": 1 } },
+    {
+      "id": "trail-boots",
+      "name": "Trail Boots",
+      "slot": "boots",
+      "stats": { "AGI": 2, "DEX": 1 }
+    },
+    {
+      "id": "lucky-charm",
+      "name": "Lucky Charm",
+      "slot": "accessory",
+      "stats": { "LUK": 2, "DEX": 1 }
+    }
+  ],
+  "drops": {
+    "wolf": { "chance": 0.35, "bases": ["iron-sword", "trail-boots", "lucky-charm"] },
+    "boar": { "chance": 0.45, "bases": ["leather-coat", "iron-helm", "oak-bow"] },
+    "bandit": {
+      "chance": 0.55,
+      "bases": ["ash-staff", "iron-sword", "leather-coat", "lucky-charm"]
+    },
+    "slime": { "chance": 0.22, "bases": ["iron-helm", "trail-boots", "lucky-charm"] }
+  },
+  "classChange": {
+    "id": "class-change",
+    "enabled": false,
+    "minRarity": "epic",
+    "note": "M6. Not rolled into monster drops. The boss chance stays in content/rules.json."
+  }
+}

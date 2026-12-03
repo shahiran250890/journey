@@ -9,5 +9,41 @@
       "id": "example-heal-on-kill",
       "passive": "heal-on-kill"
     }
-  ]
+  ],
+  "catalog": {
+    "status": "proposed",
+    "magnitude": "common",
+    "items": [
+      {
+        "id": "hunter-eye",
+        "name": "Hunter's Eye",
+        "passive": "crit-chance",
+        "critChanceBonus": 0.2
+      },
+      {
+        "id": "grave-sip",
+        "name": "Grave Sip",
+        "passive": "heal-on-kill",
+        "healOnKill": 8
+      },
+      {
+        "id": "glass-fang",
+        "name": "Glass Fang",
+        "passive": "lifesteal",
+        "lifesteal": 0.12
+      },
+      {
+        "id": "wind-charm",
+        "name": "Wind Charm",
+        "passive": "move-speed",
+        "moveSpeedMultiplier": 1.12
+      },
+      {
+        "id": "keen-edge",
+        "name": "Keen Edge",
+        "passive": "crit-damage",
+        "critMultiplierBonus": 0.25
+      }
+    ]
+  }
 }

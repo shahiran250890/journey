@@ -1,4 +1,5 @@
 import artifacts from '../../../content/artifacts.json' with { type: 'json' };
+import loot from '../../../content/loot.json' with { type: 'json' };
 import classes from '../../../content/classes.json' with { type: 'json' };
 import combat from '../../../content/combat.json' with { type: 'json' };
 import controls from '../../../content/controls.json' with { type: 'json' };
@@ -116,6 +117,7 @@ export function shippedContentInput(): ContentDraft {
     rules,
     gear,
     artifacts,
+    loot,
     quests,
     controls,
     savePolicy,

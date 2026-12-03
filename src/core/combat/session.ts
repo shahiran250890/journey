@@ -1,3 +1,5 @@
+import { emptyGearMods } from '../loot/roll.ts';
+import type { GearMods } from '../loot/types.ts';
 import { SeededRng } from '../rng.ts';
 import { circleHitsAny, resolveCircleMove } from '../world/collision.ts';
 import type { Aabb, Shape, Vec, ZoneMap } from '../world/types.ts';
@@ -14,6 +16,7 @@ import {
   type SwingState,
   type Vitals,
 } from './types.ts';
+import { STAT_IDS, type Stats } from '../progression.ts';
 
 export interface CombatSlice {
   zoneId: string;
@@ -32,6 +35,7 @@ export class CombatSession {
   private readonly options: CombatOptions;
   private readonly rng: SeededRng;
   private stats: CombatOptions['stats'];
+  private gear: GearMods = emptyGearMods();
   private shotSerial = 0;
   private feedbackSerial = 0;
   private debugSerial = 0;
@@ -42,13 +46,37 @@ export class CombatSession {
     this.stats = { ...options.stats };
   }
 
-  /** Recalculates max HP from VIT. Level-up refills; spending a point does not. */
+  /** Recalculates max HP from VIT, including gear. Level-up refills; spending a point does not. */
   applyStats(world: CombatSlice, stats: CombatOptions['stats'], refill: boolean): void {
     this.stats = { ...stats };
+    this.recomputeHp(world, refill);
+  }
+
+  /** Worn gear and the equipped artifact. Does not refill HP. */
+  setGear(world: CombatSlice, gear: GearMods): void {
+    this.gear = {
+      stats: { ...gear.stats },
+      critChanceBonus: gear.critChanceBonus,
+      critMultiplierBonus: gear.critMultiplierBonus,
+      lifesteal: gear.lifesteal,
+      healOnKillBonus: gear.healOnKillBonus,
+      moveSpeedMultiplier: gear.moveSpeedMultiplier,
+    };
+    this.recomputeHp(world, false);
+  }
+
+  private recomputeHp(world: CombatSlice, refill: boolean): void {
     const rules = this.options.rules;
+    const stats = this.combatStats();
     world.vitals.maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, stats.VIT);
     if (!world.vitals.alive) return;
     world.vitals.hp = refill ? world.vitals.maxHp : Math.min(world.vitals.hp, world.vitals.maxHp);
+  }
+
+  private combatStats(): Stats {
+    const stats = { ...this.stats };
+    for (const id of STAT_IDS) stats[id] += this.gear.stats[id];
+    return stats;
   }
 
   noteLevelUp(world: CombatSlice, level: number, tick: number): void {
@@ -176,14 +204,19 @@ export class CombatSession {
     if (!vitals.alive || !cooldownReady(vitals.cooldownUntil[style], tick)) return;
     const rules = this.options.rules;
     const attack = rules.attacks[style];
+    const stats = this.combatStats();
     vitals.style = style;
     vitals.cooldownUntil[style] = armCooldown(tick, attack.cooldownTicks);
+    const critChance = Math.min(
+      1,
+      critChanceFor(rules.critChancePerLuk, stats.LUK) + this.gear.critChanceBonus,
+    );
     const strike = rollStrike({
       baseDamage: attack.baseDamage,
-      statValue: this.stats[attack.stat],
+      statValue: stats[attack.stat],
       statScale: attack.statScale,
-      critChance: critChanceFor(rules.critChancePerLuk, this.stats.LUK),
-      critMultiplier: rules.critMultiplier,
+      critChance,
+      critMultiplier: rules.critMultiplier + this.gear.critMultiplierBonus,
       roll: this.rng.next(),
     });
     if (style === 'melee') {
@@ -458,18 +491,32 @@ export class CombatSession {
     crit: boolean,
   ): void {
     if (!monster.alive) return;
+    const beforeHp = monster.hp;
     monster.hp = Math.max(0, monster.hp - amount);
+    const dealt = beforeHp - monster.hp;
     monster.hurtUntil = tick + this.options.rules.hurtFlashTicks;
     this.pushFeedback(world, tick, monster, 'damage', amount, crit);
-    if (monster.hp > 0) return;
-    monster.alive = false;
-    monster.hp = 0;
-    monster.ai = 'idle';
-    monster.respawnAt = tick + monster.respawnTicks;
+    const killed = monster.hp <= 0;
+    if (killed) {
+      monster.alive = false;
+      monster.hp = 0;
+      monster.ai = 'idle';
+      monster.respawnAt = tick + monster.respawnTicks;
+    }
     if (!world.vitals.alive) return;
-    world.vitals.xp += monster.xp;
+    if (killed) {
+      world.vitals.xp += monster.xp;
+      this.healPlayer(world, tick, this.options.rules.healOnKill + this.gear.healOnKillBonus);
+    }
+    if (dealt > 0 && this.gear.lifesteal > 0) {
+      this.healPlayer(world, tick, Math.floor(dealt * this.gear.lifesteal));
+    }
+  }
+
+  private healPlayer(world: CombatSlice, tick: number, amount: number): void {
+    if (amount <= 0) return;
     const before = world.vitals.hp;
-    world.vitals.hp = healOnKill(before, world.vitals.maxHp, this.options.rules.healOnKill);
+    world.vitals.hp = healOnKill(before, world.vitals.maxHp, amount);
     const gained = world.vitals.hp - before;
     if (gained > 0) this.pushFeedback(world, tick, world.player, 'heal', gained, false);
   }
@@ -507,7 +554,7 @@ export class CombatSession {
   }
 
   private playerDefence(): number {
-    return defenceFor(this.options.rules.defencePerVit, this.stats.VIT);
+    return defenceFor(this.options.rules.defencePerVit, this.combatStats().VIT);
   }
 
   private face(monster: MonsterActor, dx: number, dy: number): void {

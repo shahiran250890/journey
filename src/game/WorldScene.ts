@@ -7,6 +7,8 @@ import { shapeOutline } from '../core/world/collision.ts';
 import { parseTileset } from '../core/world/tiled.ts';
 import type { TilesetTile, ZoneMap } from '../core/world/types.ts';
 import { commandsForHotkeys } from './debugHotkeys.ts';
+import { passiveText } from '../core/loot/roll.ts';
+import { simProbeEnabled } from '../ui/debugQuery.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
 import { blocksGameplayInput } from '../ui/typingTarget.ts';
@@ -18,9 +20,11 @@ const tileset = parseTileset(tilesetJson);
 const artById = new Map<number, TilesetTile>(tileset.tiles.map((tile) => [tile.id, tile]));
 
 const ZONE_CAPTION: Record<string, string> = {
-  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · C character · ` debug',
-  overworld: 'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · C character',
-  dungeon: 'Dungeon stub · the north door continues in Milestone 5 · C character · ` debug',
+  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · C character · I inventory · ` debug',
+  overworld:
+    'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · C character · I inventory',
+  dungeon:
+    'Dungeon stub · the north door continues in Milestone 5 · C character · I inventory · ` debug',
 };
 
 const ZONE_CLEAR: Record<string, string> = {
@@ -65,6 +69,14 @@ export class WorldScene extends Phaser.Scene {
   private scenery: Phaser.GameObjects.GameObject[] = [];
   private actors = new Map<string, ActorView>();
   private shots = new Map<string, Phaser.GameObjects.Arc>();
+  private drops = new Map<
+    string,
+    {
+      gem: Phaser.GameObjects.Arc;
+      beam: Phaser.GameObjects.Graphics;
+      label: Phaser.GameObjects.Text;
+    }
+  >();
   private collision: Phaser.GameObjects.Graphics | null = null;
   private fx: Phaser.GameObjects.Graphics | null = null;
   private hitboxes: Phaser.GameObjects.Graphics | null = null;
@@ -184,6 +196,7 @@ export class WorldScene extends Phaser.Scene {
     this.paintPlayer(state);
     this.syncMonsters(state, alpha);
     this.syncShots(state, alpha);
+    this.syncDrops(state);
     this.paintFx(state);
     const showCollision = getDebugState().showCollision;
     if (zoneChanged || showCollision !== this.collisionShown) {
@@ -210,6 +223,30 @@ export class WorldScene extends Phaser.Scene {
       atCap: state.progress.atCap,
       unspent: state.progress.unspent,
       stats: state.progress.stats,
+      gearStats: state.gear.stats,
+      critChanceBonus: state.gear.critChanceBonus,
+      moveSpeedMultiplier: state.gear.moveSpeedMultiplier,
+      capacity: state.lootCapacity,
+      items: state.items.map((item) => ({
+        instanceId: item.instanceId,
+        name: item.name,
+        slot: item.slot,
+        rarity: item.rarity,
+        color: item.color,
+        lines: item.lines.map((line) => ({
+          stat: line.stat,
+          amount: line.amount,
+          source: line.source,
+        })),
+        passive: item.passive ? passiveText(item.passive) : null,
+        equipped: Object.values(state.equipment).includes(item.instanceId),
+      })),
+      notices: state.notices.map((notice) => ({
+        id: notice.id,
+        text: notice.text,
+        rarity: notice.rarity,
+      })),
+      lootSig: lootSignature(state),
     });
     const afterTick = this.game.registry.get('afterTick');
     if (typeof afterTick === 'function') afterTick();
@@ -599,12 +636,96 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  /** Sim tick and position for tests. Phaser clears JustDown on keyup, so a tap between frames is lost. */
+  /** Sim tick and position for tests. Published only for ?debug=1 or a test flag. */
   private publishProbe(state: WorldState): void {
     const target = globalThis as {
-      __journey?: { tick: number; x: number; y: number };
+      __journey?: Record<string, unknown>;
+      __journeyProbe?: boolean;
+      location?: { search: string };
     };
-    target.__journey = { tick: state.tick, x: state.player.x, y: state.player.y };
+    const enabled = simProbeEnabled(target.location?.search ?? '', target.__journeyProbe);
+    if (!enabled) {
+      delete target.__journey;
+      return;
+    }
+    const worn = new Set(Object.values(state.equipment).filter((id) => id !== null));
+    target.__journey = {
+      tick: state.tick,
+      x: state.player.x,
+      y: state.player.y,
+      hp: state.vitals.hp,
+      maxHp: state.vitals.maxHp,
+      bag: state.items
+        .filter((item) => !worn.has(item.instanceId))
+        .map((item) => ({
+          instanceId: item.instanceId,
+          name: item.name,
+          rarity: item.rarity,
+          slot: item.slot,
+        })),
+      equipment: { ...state.equipment },
+      ground: state.ground
+        .filter((drop) => drop.zoneId === state.zoneId)
+        .map((drop) => ({
+          name: drop.item.name,
+          rarity: drop.item.rarity,
+          x: drop.x,
+          y: drop.y,
+          label: drop.showLabel,
+        })),
+      notices: state.notices.map((notice) => notice.text),
+    };
+  }
+
+  private syncDrops(state: WorldState): void {
+    const present = new Set<string>();
+    for (const drop of state.ground) {
+      if (drop.zoneId !== state.zoneId) continue;
+      present.add(drop.id);
+      let view = this.drops.get(drop.id);
+      if (!view) {
+        const gem = this.add.circle(0, 0, 7, drop.color, 1);
+        gem.setStrokeStyle(2, 0x1a1208, 0.9);
+        const beam = this.add.graphics();
+        const label = this.add.text(0, 0, '', {
+          fontFamily: 'Georgia, serif',
+          fontSize: '14px',
+          color: drop.item.color,
+          stroke: '#1a1208',
+          strokeThickness: 4,
+        });
+        label.setOrigin(0.5, 1);
+        view = { gem, beam, label };
+        this.drops.set(drop.id, view);
+      }
+      const screen = isoProject(drop.x, drop.y, this.metrics);
+      const depth = footDepth(drop.x, drop.y, this.metrics.tileHeight) + 0.2;
+      view.gem.setPosition(screen.x, screen.y);
+      view.gem.setDepth(depth);
+      view.gem.setFillStyle(drop.color, 1);
+      view.beam.clear();
+      view.beam.setVisible(drop.showLabel);
+      view.label.setVisible(drop.showLabel);
+      if (drop.showLabel) {
+        const pulse = 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(state.tick / 4));
+        view.beam.fillStyle(drop.color, pulse);
+        view.beam.fillRect(screen.x - 3, screen.y - 78, 6, 70);
+        view.beam.setDepth(depth - 0.1);
+        const titled = drop.item.rarity.charAt(0).toUpperCase() + drop.item.rarity.slice(1);
+        const stack = (drop.id.charCodeAt(drop.id.length - 1) % 4) * 16;
+        view.label.setText(`${titled} ${drop.item.name}`);
+        view.label.setColor(drop.item.color);
+        view.label.setPosition(screen.x, screen.y - 82 - stack);
+        view.label.setDepth(depth + 1);
+      }
+    }
+    for (const [id, view] of this.drops) {
+      if (present.has(id)) continue;
+      view.gem.destroy();
+      view.beam.destroy();
+      view.label.destroy();
+      this.drops.delete(id);
+    }
   }
 
   private armKeyCapture(): void {
@@ -641,6 +762,14 @@ export class WorldScene extends Phaser.Scene {
     }
     if (!this.capturesArmed) this.armKeyCapture();
   }
+}
+
+function lootSignature(state: WorldState): string {
+  const worn = Object.values(state.equipment).join(',');
+  const ids = state.items.map((item) => item.instanceId).join(',');
+  const notes = state.notices.map((notice) => notice.id).join(',');
+  const gear = Object.values(state.gear.stats).join(',');
+  return `${ids}|${worn}|${notes}|${gear}|${state.gear.critChanceBonus}|${state.gear.moveSpeedMultiplier}`;
 }
 
 function justDownStyle(keys: MoveKeys): AttackStyle | null {

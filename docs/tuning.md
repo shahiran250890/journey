@@ -73,3 +73,55 @@ XP to reach the next level. Level 20 is the cap, so it has no next level. Reachi
 |    18 |       2227 |
 |    19 |       2672 |
 |    20 |          — |
+
+## Proposed loot numbers
+
+These live in `content/loot.json` and the artifact catalog in `content/artifacts.json`, both with `"status": "proposed"`. The rarity weights in `content/rarity.json` are the approved odds and are not changed. Combat, monster, and progression numbers are not changed either. Zod checks the shape. A higher tier's stat multiplier is strictly larger than the tier below it, and every shipped base item's rounded base-stat total rises with that multiplier.
+
+The bag holds **20** items. Equipped gear does not use a bag slot. One clear of the overworld is about four drops (see the chances below), so the bag fills after several camps and the player has to equip or drop something. There is no vendor in this milestone.
+
+Rarity multiplies an item's base stats, then the result is rounded, and a line of at least 1 is kept. Affixes are extra +1 lines rolled from the six stats. They are gravy: the base line is what makes the next tier stronger even when an affix roll is unlucky. A common Iron Sword is +4 STR (melee 14 becomes about 17, so a wolf still takes three hits, two if one crits). A unique one is +11 STR before affixes. That is a two-hit wolf at level 1, not a one-shot, which is the chase without deleting the camps.
+
+| Tier      | Stat multiplier | Affix lines |
+| --------- | --------------: | ----------: |
+| Common    |               1 |           0 |
+| Rare      |            1.25 |           1 |
+| Epic      |            1.55 |           2 |
+| Legendary |             1.9 |           3 |
+| Mythical  |             2.3 |           4 |
+| Unique    |            2.75 |           5 |
+
+Drop chance in the table is the chance at LUK 10, the level-1 stat. Each point of LUK above 10 adds 0.5 percentage points, then the debug drop-rate multiplier is applied, and the result is capped at 100%. LUK does not change the approved rarity weights at 10. Above that, each point moves 0.15% of the weight scale off Common and onto the higher tiers in proportion to their approved weights. The approved table itself stays in `content/rarity.json`.
+
+| Monster | Drop chance at LUK 10 | What it can drop                                 |
+| ------- | --------------------: | ------------------------------------------------ |
+| Slime   |                   22% | Iron Helm, Trail Boots, Lucky Charm              |
+| Wolf    |                   35% | Iron Sword, Trail Boots, Lucky Charm             |
+| Boar    |                   45% | Leather Coat, Iron Helm, Oak Bow                 |
+| Bandit  |                   55% | Ash Staff, Iron Sword, Leather Coat, Lucky Charm |
+
+Eight percent of successful drops are an artifact instead of a piece from that table. Artifacts are not in the gear tables.
+
+| Base         | Slot      | Stats at Common |
+| ------------ | --------- | --------------- |
+| Iron Sword   | weapon    | STR 4           |
+| Oak Bow      | weapon    | AGI 4           |
+| Ash Staff    | weapon    | INT 4           |
+| Leather Coat | armour    | VIT 3           |
+| Iron Helm    | helmet    | VIT 2, INT 1    |
+| Trail Boots  | boots     | AGI 2, DEX 1    |
+| Lucky Charm  | accessory | LUK 2, DEX 1    |
+
+Pickup is walk-over, inside 0.5 tiles. A discarded item is placed 1.3 tiles along the facing so it does not fall straight back into the bag. Ground loot lasts 2400 ticks (two minutes) and is not written into the save. Legendary, Mythical, and Unique drops draw a coloured beam and a name. Epic and above ask before a drop from the bag.
+
+Artifacts use their own slot, separate from the accessory. The catalog stores the Common magnitude. Gear multipliers scale a flat passive. Move speed scales only the bonus above 1, so a Unique Wind Charm is +33% rather than nearly three times as fast. Only the equipped artifact is active. A killing blow can heal from both the existing heal-on-kill (14, unchanged) and Grave Sip, and Glass Fang then leeches the damage actually dealt.
+
+| Artifact     | Passive at Common             | Why                                                                                                            |
+| ------------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Hunter's Eye | +20% crit chance              | The spec's example. The 0.2 was already on the example record.                                                 |
+| Grave Sip    | Heal 8 on kill                | The spec's other example, which had no amount. 8 is a small top-up on the existing 14, not a second full heal. |
+| Glass Fang   | Lifesteal 12% of damage dealt | A 14-damage hit returns 1. It matters when you are trading, and it does not replace positioning.               |
+| Wind Charm   | Move speed +12%               | Enough to feel in a kite, not enough to walk out of a wolf's range in one tick.                                |
+| Keen Edge    | Crit damage +0.25             | The 1.5 crit multiplier becomes 1.75 at Common. It is the other half of chasing crit.                          |
+
+Class Change is recorded on the loot file with `"enabled": false`. Monster drops do not roll it. The 5% boss chance stays in `content/rules.json` for Milestone 6.

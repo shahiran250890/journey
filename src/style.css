@@ -433,3 +433,179 @@ body,
   margin: 0;
   line-height: 1.45;
 }
+
+.loot-toasts {
+  position: absolute;
+  top: 168px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.loot-toasts p {
+  margin: 0;
+  padding: 8px 10px;
+  background: rgba(16, 20, 18, 0.94);
+  border: 1px solid #d7b15a;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+.loot-toasts p[data-rarity='common'] {
+  border-color: #c8c2b4;
+}
+.loot-toasts p[data-rarity='rare'] {
+  border-color: #4c9dff;
+}
+.loot-toasts p[data-rarity='epic'] {
+  border-color: #b56bff;
+}
+.loot-toasts p[data-rarity='legendary'] {
+  border-color: #f0a020;
+}
+.loot-toasts p[data-rarity='mythical'] {
+  border-color: #ff4b6e;
+}
+.loot-toasts p[data-rarity='unique'] {
+  border-color: #3ee0c5;
+}
+
+.inventory {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(640px, calc(100vw - 32px));
+  max-height: min(460px, calc(100vh - 32px));
+  overflow: auto;
+  padding: 14px;
+  background: rgba(16, 20, 18, 0.96);
+  border: 1px solid #3d4a38;
+  color: #efe6d2;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  z-index: 3;
+}
+
+.inventory:focus {
+  outline: 1px solid #d7b15a;
+}
+
+.inventory h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.inventory-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(180px, 0.8fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slot {
+  min-height: 52px;
+  padding: 4px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.2;
+  color: #8f9c86;
+  background: #1c241e;
+  border: 1px solid #314033;
+  cursor: pointer;
+}
+
+.slot:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.slot-on {
+  outline: 1px solid #efe6d2;
+}
+
+.equip-slots {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+
+.equip-slots li {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.equip-slot-name {
+  color: #d7b15a;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.equip-slots button,
+.item-detail button,
+.inventory > button,
+.confirm button {
+  font: inherit;
+  color: #efe6d2;
+  background: #243028;
+  border: 1px solid #4d5c48;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.item-detail,
+.item-tooltip {
+  margin-top: 8px;
+  padding: 8px;
+  background: #1c241e;
+  border: 1px solid #314033;
+}
+
+.item-detail p,
+.item-tooltip p {
+  margin: 0 0 6px;
+}
+
+.item-lines {
+  margin: 0;
+  padding-left: 16px;
+}
+
+.item-tooltip {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: min(240px, 40%);
+  pointer-events: none;
+}
+
+.confirm {
+  margin-top: 10px;
+  padding: 10px;
+  background: #231816;
+  border: 1px solid #d7b15a;
+}
+
+.confirm p {
+  margin: 0 0 8px;
+}
+
+@media (max-width: 720px) {
+  .inventory-body {
+    grid-template-columns: 1fr;
+  }
+}

@@ -236,17 +236,32 @@ body,
 .sheet {
   pointer-events: auto;
   position: absolute;
-  top: 128px;
+  top: 196px;
   left: 16px;
   box-sizing: border-box;
   width: min(360px, calc(100vw - 32px));
-  max-height: calc(100vh - 144px);
+  max-height: calc(100vh - 212px);
   overflow: auto;
   padding: 14px 14px 16px;
   background: rgba(16, 20, 18, 0.94);
   border: 1px solid #3d4a38;
   color: #efe6d2;
   font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.save-banner {
+  pointer-events: none;
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 32px));
+  margin: 0;
+  padding: 10px 14px;
+  background: rgba(58, 28, 18, 0.94);
+  border: 1px solid #d7b15a;
+  color: #ffe08a;
+  text-align: center;
 }
 
 .sheet:focus {

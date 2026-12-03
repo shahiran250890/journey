@@ -1,6 +1,6 @@
 import { loadShippedContent } from './core/content/shipped.ts';
 import { progressionRulesFromContent, type CombatStatRules } from './core/progression.ts';
-import { CHARACTER_SLOT, loadCharacterOrFresh } from './core/save/character.ts';
+import { CHARACTER_SLOT, readCharacterSlot } from './core/save/character.ts';
 import { createGame } from './game/createGame.ts';
 import { createJourneySimulation } from './game/world.ts';
 import { createAutosave } from './platform/save/autosave.ts';
@@ -8,6 +8,7 @@ import { createBrowserSaveStore } from './platform/save/browserSave.ts';
 import './style.css';
 import { patchDebug } from './ui/debugStore.ts';
 import { mountUi } from './ui/mountUi.tsx';
+import { NEWER_SAVE_MESSAGE, setSaveNotice } from './ui/saveNotice.ts';
 
 const WORLD_SEED = 1;
 
@@ -25,20 +26,23 @@ async function main(): Promise<void> {
     );
     const save = await createBrowserSaveStore(progression);
     const simulation = createJourneySimulation(content, WORLD_SEED);
-    const loaded = await loadCharacterOrFresh(save, CHARACTER_SLOT);
-    if (loaded) {
-      try {
-        simulation.restore(loaded);
-      } catch (error) {
-        console.warn('Save is corrupt. Starting a fresh character.', error);
-      }
-    }
     const autosave = createAutosave({
       read: () => simulation.toSave(),
       store: save,
       slotId: CHARACTER_SLOT,
       intervalMs: content.savePolicy.autosaveIntervalSeconds * 1000,
     });
+    const loaded = await readCharacterSlot(save, CHARACTER_SLOT);
+    if (loaded.kind === 'ready') {
+      try {
+        simulation.restore(loaded.save);
+      } catch (error) {
+        console.warn('Save is corrupt. Starting a fresh character.', error);
+      }
+    } else if (loaded.kind === 'newer') {
+      setSaveNotice(NEWER_SAVE_MESSAGE);
+      autosave.pause();
+    }
     autosave.baseline();
     autosave.start();
     const combatRules: CombatStatRules = {
@@ -81,15 +85,27 @@ async function main(): Promise<void> {
       },
       onSaveNow: () => autosave.saveNow(),
       onLoad: async () => {
-        const data = await loadCharacterOrFresh(save, CHARACTER_SLOT);
-        if (!data) {
+        const data = await readCharacterSlot(save, CHARACTER_SLOT);
+        if (data.kind === 'newer') {
+          setSaveNotice(NEWER_SAVE_MESSAGE);
+          autosave.pause();
+          throw new Error(NEWER_SAVE_MESSAGE);
+        }
+        if (data.kind !== 'ready') {
           console.warn('No save to load.');
           throw new Error('No save to load.');
         }
-        simulation.restore(data);
+        setSaveNotice(null);
+        simulation.restore(data.save);
         autosave.baseline();
       },
-      onWipeSave: () => save.clear(CHARACTER_SLOT),
+      onWipeSave: async () => {
+        await save.clear(CHARACTER_SLOT);
+        simulation.resetToNewCharacter();
+        setSaveNotice(null);
+        autosave.resume();
+        autosave.baseline();
+      },
       onForceRarity: (rarity) => console.log('[debug] force rarity', rarity),
       onSpawnItem: (itemId) => console.log('[debug] spawn item', itemId),
       onTeleport: (target) => {

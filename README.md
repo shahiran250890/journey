@@ -64,9 +64,9 @@ Proposed, and marked `"status": "proposed"` in `content/progression.json`: level
 
 ## Save
 
-One IndexedDB slot, `slot-1`, in the database `mmorpg-poc`. The record is version 2: level, total XP, base stats, allocated points, unspent points, zone, position, and attack style. Version 0 and the Milestone 0 placeholder (version 1) migrate to a fresh level-1 character. A corrupt record logs a warning and starts a fresh character. The game loads the slot on boot.
+One IndexedDB slot, `slot-1`, in the database `mmorpg-poc`. `content/save-policy.json` records that single slot; more slots come later, with the title screen and export/import. The record is version 3: level, total XP, base stats, allocated points, unspent points, zone, position, attack style, current HP, and whether the character is alive. Version 0, the Milestone 0 placeholder, and a version 2 save with no HP migrate forward. A missing HP loads as a full bar. A dead character loads in town at full HP, the same as a respawn. A position inside a blocker or off the map loads on that zone's spawn. A corrupt record logs a warning and starts a fresh character. A save from a newer version is left untouched, a banner explains it, and autosave stays paused for that session. The game loads the slot on boot.
 
-Autosave runs on level-up, on confirming an allocation, on a zone change, every 30 seconds, and on `beforeunload` or when the tab is hidden. HP is not stored. Loading restores full HP. Three slots, a title screen, and export/import stay later, with the rest of the proposed save policy.
+Autosave runs on level-up, on confirming an allocation, on a zone change, every 30 seconds, and on `beforeunload`, `pagehide`, or when the tab is hidden. Wipe save deletes the slot and resets the running character to level 1 in town.
 
 ## Maps
 

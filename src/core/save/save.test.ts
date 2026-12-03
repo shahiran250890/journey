@@ -5,8 +5,8 @@ import {
   CHARACTER_SAVE_VERSION,
   characterMigrations,
   freshCharacterSave,
-  loadCharacterOrFresh,
   parseCharacterSave,
+  readCharacterSlot,
 } from './character.ts';
 import { createMemoryKeyValueStore } from './memory.ts';
 import { M0_SAVE_VERSION, m0Migrations, parseM0Save } from './m0.ts';
@@ -155,24 +155,35 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(2);
+    expect(migrated.version).toBe(3);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
   });
 
   it('falls back to a fresh character when the save is corrupt', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const backend = createMemoryKeyValueStore();
-    await backend.set('slot-1', {
-      version: 2,
+    const broken = {
+      version: 3,
       data: { ...freshCharacterSave(), level: 4, xp: 0, unspent: 0 },
-    });
+    };
+    await backend.set('slot-1', broken);
     const store = characterStore(backend);
-    expect(await loadCharacterOrFresh(store, 'slot-1')).toBeNull();
+    expect(await readCharacterSlot(store, 'slot-1')).toEqual({ kind: 'corrupt' });
+    expect(await backend.get('slot-1')).toEqual(broken);
     expect(warn).toHaveBeenCalled();
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/corrupt/i);
+    warn.mockRestore();
+  });
 
-    await backend.set('slot-1', { version: 9, data: freshCharacterSave() });
-    expect(await loadCharacterOrFresh(store, 'slot-1')).toBeNull();
+  it('leaves a newer save untouched instead of treating it as corrupt', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const backend = createMemoryKeyValueStore();
+    const original = { version: 9, data: { future: true, hp: 12 } };
+    await backend.set('slot-1', original);
+    const store = characterStore(backend);
+    expect(await readCharacterSlot(store, 'slot-1')).toEqual({ kind: 'newer', version: 9 });
+    expect(await backend.get('slot-1')).toEqual(original);
+    expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });

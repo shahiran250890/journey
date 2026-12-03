@@ -1,7 +1,8 @@
 {
   "status": "proposed",
   "backend": "indexeddb",
-  "slots": 3,
+  "slots": 1,
+  "furtherSlots": "later",
   "autosaveIntervalSeconds": 30,
   "autosaveOn": ["key-event", "interval", "tab-hidden", "tab-close"],
   "titleScreen": ["continue", "new-game"],

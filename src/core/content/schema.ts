@@ -429,7 +429,8 @@ const savePolicySchema = z
   .object({
     status: z.literal('proposed'),
     backend: z.literal('indexeddb'),
-    slots: z.literal(3),
+    slots: z.literal(1),
+    furtherSlots: z.literal('later'),
     autosaveIntervalSeconds: z.literal(30),
     autosaveOn: z.tuple([
       z.literal('key-event'),

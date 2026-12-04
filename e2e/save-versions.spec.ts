@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
+  SAVE_VERSION,
   asVersion6,
+  asVersion7,
   debugButton,
   leaveGame,
   readSlot,
@@ -12,7 +14,7 @@ import {
 async function savedRecord(page: Page): Promise<Stored> {
   await start(page);
   await debugButton(page, 'Save now');
-  await expect.poll(async () => (await readSlot(page))?.version).toBe(7);
+  await expect.poll(async () => (await readSlot(page))?.version).toBe(SAVE_VERSION);
   const stored = await readSlot(page);
   if (!stored) throw new Error('no save written');
   await leaveGame(page);
@@ -22,7 +24,7 @@ async function savedRecord(page: Page): Promise<Stored> {
 test('writes a clamped save back to IndexedDB as soon as it loads', async ({ page }) => {
   const stored = await savedRecord(page);
   await writeSlot(page, {
-    version: 7,
+    version: SAVE_VERSION,
     data: {
       ...stored.data,
       gold: -50,
@@ -39,7 +41,7 @@ test('writes a clamped save back to IndexedDB as soon as it loads', async ({ pag
   });
 });
 
-test('migrates a version 4 save to version 7 and writes it back', async ({ page }) => {
+test('migrates a version 4 save to the current version and writes it back', async ({ page }) => {
   const stored = await savedRecord(page);
   const old: Record<string, unknown> = { ...asVersion6(stored.data), revision: 4 };
   delete old.gold;
@@ -47,7 +49,7 @@ test('migrates a version 4 save to version 7 and writes it back', async ({ page 
   delete old.world;
   await writeSlot(page, { version: 4, data: old });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.gold).toBe(0);
   expect(migrated?.data.class).toBeNull();
@@ -58,7 +60,7 @@ test('migrates a version 4 save to version 7 and writes it back', async ({ page 
   expect(migrated?.data.world).toEqual({ bossDefeated: false, bossKills: 0, bossRespawnTicks: 0 });
 });
 
-test('migrates a version 5 save to version 7 with the boss alive', async ({ page }) => {
+test('migrates a version 5 save to the current version with the boss alive', async ({ page }) => {
   const stored = await savedRecord(page);
   const world = { bossDefeated: true, bossKills: 2 };
   await writeSlot(page, {
@@ -66,16 +68,16 @@ test('migrates a version 5 save to version 7 with the boss alive', async ({ page
     data: { ...asVersion6(stored.data), revision: 5, world },
   });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.world).toEqual({ ...world, bossRespawnTicks: 0 });
 });
 
-test('migrates a version 6 save to version 7 as a classless character', async ({ page }) => {
+test('migrates a version 6 save to the current version as a classless character', async ({ page }) => {
   const stored = await savedRecord(page);
   await writeSlot(page, { version: 6, data: { ...asVersion6(stored.data), gold: 42 } });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.gold).toBe(42);
   expect(migrated?.data.class).toBeNull();
@@ -87,7 +89,7 @@ test('clamps a 1e308 timer instead of rejecting the save', async ({ page }) => {
   const stored = await savedRecord(page);
   const world = stored.data.world as Record<string, unknown>;
   await writeSlot(page, {
-    version: 7,
+    version: SAVE_VERSION,
     data: { ...stored.data, gold: 7, world: { ...world, bossRespawnTicks: 1e308 } },
   });
   await page.goto('/?debug=1');
@@ -98,4 +100,18 @@ test('clamps a 1e308 timer instead of rejecting the save', async ({ page }) => {
   expect(await ticks()).toBeGreaterThanOrEqual(0);
   expect((await readSlot(page))?.data.gold).toBe(7);
   await expect(page.getByRole('status').filter({ hasText: 'could not be read' })).toHaveCount(0);
+});
+
+test('migrates a version 7 save to the current version with a full mana bar', async ({ page }) => {
+  const stored = await savedRecord(page);
+  await writeSlot(page, { version: 7, data: { ...asVersion7(stored.data), gold: 9 } });
+  await page.goto('/?debug=1');
+  await expect
+    .poll(async () => (await readSlot(page))?.version, { timeout: 15_000 })
+    .toBe(SAVE_VERSION);
+  const migrated = await readSlot(page);
+  expect(migrated?.data.gold).toBe(9);
+  expect(migrated?.data.skillCooldowns).toEqual({});
+  // Written back clamped to the real bar: 20 + 2 per INT at level 1 (INT 10).
+  expect(migrated?.data.mana).toBe(40);
 });

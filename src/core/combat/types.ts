@@ -165,6 +165,12 @@ export interface BossDef {
   leashRadius: number;
   respawnTicks: number;
   openingDelayTicks: number;
+  /**
+   * Scales the fight to the player's level (1 = no change): max HP is
+   * `hp × (1 + hpPerLevel × (level − 1))` and every boss hit is multiplied by
+   * `1 + damagePerLevel × (level − 1)`. Optional so older test fixtures still build.
+   */
+  levelScaling?: { hpPerLevel: number; damagePerLevel: number };
   phaseTwo: {
     atHpFraction: number;
     roarTicks: number;
@@ -175,7 +181,12 @@ export interface BossDef {
   patterns: { one: readonly BossAttackId[]; two: readonly BossAttackId[] };
   attacks: {
     cleave: BossAttackDef;
-    slam: BossAttackDef;
+    /**
+     * The aftershock, when set, is a second ring centred on the boss that
+     * lands `delayTicks` after the slam: one dodge cannot cover both, so a
+     * player hugging the boss has to walk out of it.
+     */
+    slam: BossAttackDef & { aftershock?: { damage: number; delayTicks: number; radius: number } };
     spikes: BossAttackDef & { count: number; spread: number };
   };
   /**
@@ -428,4 +439,16 @@ export function actorFromDef(
     respawnTicks: def.respawnTicks,
     xp: def.xp,
   };
+}
+
+/** The boss's max HP for a fight against a player of this level. */
+export function bossHpForLevel(def: BossDef, level: number): number {
+  const per = def.levelScaling?.hpPerLevel ?? 0;
+  return Math.max(1, Math.round(def.hp * (1 + per * Math.max(0, level - 1))));
+}
+
+/** Multiplier on the boss's damage against a player of this level. */
+export function bossDamageForLevel(def: BossDef, level: number): number {
+  const per = def.levelScaling?.damagePerLevel ?? 0;
+  return 1 + per * Math.max(0, level - 1);
 }

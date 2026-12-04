@@ -595,6 +595,7 @@ export class Simulation {
     const resolvedTick = this.state.tick + 1;
     for (const command of this.queue) this.applyCommand(command, resolvedTick);
     this.queue = [];
+    this.session?.setPlayerLevel(this.state.progress.level);
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
     const kills = this.collectKills();
     this.resolveLoot(resolvedTick, kills);

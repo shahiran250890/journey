@@ -20,6 +20,8 @@ import {
   type SwingState,
   type Telegraph,
   type Vitals,
+  bossDamageForLevel,
+  bossHpForLevel,
   manaRegenPerTick,
   maxManaFor,
 } from './types.ts';
@@ -53,6 +55,7 @@ export class CombatSession {
   private stats: CombatOptions['stats'];
   private gear: GearMods = emptyGearMods();
   private classStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
+  private playerLevel = 1;
   private skillSerial = 0;
   private shotSerial = 0;
   private feedbackSerial = 0;
@@ -129,6 +132,11 @@ export class CombatSession {
     const stats = { ...this.stats };
     for (const id of STAT_IDS) stats[id] += this.gear.stats[id] + this.classStats[id];
     return stats;
+  }
+
+  /** The player's level: the boss scales its HP and damage to it between fights. */
+  setPlayerLevel(level: number): void {
+    this.playerLevel = Math.max(1, Math.floor(level));
   }
 
   noteLevelUp(world: CombatSlice, level: number, tick: number): void {
@@ -841,6 +849,14 @@ export class CombatSession {
     }
     const zone = zones.get(boss.zoneId);
     if (!zone) return;
+    // Between fights (asleep, untouched, full HP) the boss matches the player's level.
+    const state = boss.boss;
+    if (state && !state.engaged && !state.provoked && boss.hp === boss.maxHp) {
+      const scaled = bossHpForLevel(def, this.playerLevel);
+      boss.maxHp = scaled;
+      boss.hp = scaled;
+    }
+    const damageScale = bossDamageForLevel(def, this.playerLevel);
     world.telegraphs = stepBoss(boss, def, {
       tick,
       zoneId: world.zoneId,
@@ -853,7 +869,11 @@ export class CombatSession {
       hurtPlayer: (damage) =>
         this.hurtPlayer(
           world,
-          mitigate(damage, this.playerDefence(), this.options.rules.minDamage),
+          mitigate(
+            Math.round(damage * damageScale),
+            this.playerDefence(),
+            this.options.rules.minDamage,
+          ),
           tick,
         ),
       nextTelegraphId: () => {

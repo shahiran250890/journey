@@ -580,6 +580,14 @@ const bossSchema = z
     leashRadius: z.number().positive(),
     respawnTicks: z.number().int().positive(),
     openingDelayTicks: z.number().int().nonnegative(),
+    /** HP and damage grow with the player's level when a fight starts. Proposed. */
+    levelScaling: z
+      .object({
+        status: z.literal('proposed'),
+        hpPerLevel: z.number().nonnegative(),
+        damagePerLevel: z.number().nonnegative(),
+      })
+      .strict(),
     phaseTwo: z
       .object({
         atHpFraction: z.number().gt(0).lt(1),
@@ -598,7 +606,20 @@ const bossSchema = z
     attacks: z
       .object({
         cleave: bossAttackSchema,
-        slam: bossAttackSchema,
+        slam: bossAttackSchema
+          .extend({
+            /** A second ring around the boss after the slam lands. Proposed. */
+            aftershock: z
+              .object({
+                status: z.literal('proposed'),
+                damage: z.number().positive(),
+                delayTicks: z.number().int().positive(),
+                radius: z.number().positive(),
+              })
+              .strict()
+              .optional(),
+          })
+          .strict(),
         spikes: bossAttackSchema
           .omit({ reach: true })
           .extend({

@@ -582,6 +582,7 @@ export class CombatSession {
     monster.hurtUntil = tick + this.options.rules.hurtFlashTicks;
     this.pushFeedback(world, tick, monster, 'damage', amount, crit);
     const killed = monster.hp <= 0;
+    if (monster.boss && !killed) monster.boss.provoked = true;
     if (killed) {
       monster.alive = false;
       monster.hp = 0;

@@ -1,5 +1,11 @@
 import { CombatSession, type CombatSlice } from './combat/session.ts';
-import { LootSession, freshLootSlice, type KillSite, type LootSlice } from './loot/session.ts';
+import {
+  LootSession,
+  bagIsFull,
+  freshLootSlice,
+  type KillSite,
+  type LootSlice,
+} from './loot/session.ts';
 import {
   emptyEquipment,
   isEquipSlot,
@@ -65,6 +71,9 @@ import { SeededRng } from './rng.ts';
 const ATTACK_STYLES = ['melee', 'magic', 'ranged'] as const;
 
 export type AttackStyle = (typeof ATTACK_STYLES)[number];
+
+/** Shown when a quest reward would not fit in the bag. */
+export const BAG_FULL_TURN_IN = 'Your bag is full. Make room for the reward, then turn the quest in.';
 
 export type Command =
   | { type: 'move'; x: number; y: number }
@@ -274,6 +283,12 @@ export class Simulation {
   /** Quest definitions and giver, or undefined when quests are not configured. */
   getQuestRules(): QuestRules | undefined {
     return this.questRules;
+  }
+
+  /** True when the bag can take one more item (a quest reward needs a free slot). */
+  bagHasRoom(): boolean {
+    if (!this.loot) return true;
+    return !bagIsFull(this.lootSlice(), this.state.lootCapacity);
   }
 
   enqueue(command: Command): void {
@@ -947,6 +962,14 @@ export class Simulation {
     }
     if (command.type === 'turn-in-quest') {
       if (!this.canTalk()) return true;
+      const ready = this.state.quests.find((quest) => quest.id === command.questId);
+      if (ready?.status !== 'ready') return true;
+      // Ground drops are not saved, so a reward never goes to the floor:
+      // the turn-in waits until the bag has a free slot.
+      if (!this.bagHasRoom()) {
+        this.notify(tick, BAG_FULL_TURN_IN);
+        return true;
+      }
       const done = turnInQuest(this.state.quests, rules.quests, command.questId);
       if (!done) return true;
       this.state.quests = done.log;

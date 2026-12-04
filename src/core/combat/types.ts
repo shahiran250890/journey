@@ -66,6 +66,8 @@ export interface BossState {
   nextActionAt: number;
   /** The phase-two roar: the boss stands still until this tick. */
   roarUntil: number;
+  /** Set by any damage: the boss engages on its next step wherever the player is. */
+  provoked: boolean;
 }
 
 /** A marked area on the ground that deals damage when its windup ends. */

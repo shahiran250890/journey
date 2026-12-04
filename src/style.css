@@ -759,3 +759,20 @@ body,
   color: #ffe08a;
   font-size: 13px;
 }
+
+.quest-note {
+  color: #c9c1ad;
+  font-style: italic;
+}
+
+.quest-list .quest-warning {
+  padding: 6px 8px;
+  border: 1px solid #d4544a;
+  background: rgba(70, 20, 16, 0.8);
+  color: #ffd0c0;
+}
+
+.quest-panel button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

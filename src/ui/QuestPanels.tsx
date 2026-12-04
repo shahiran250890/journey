@@ -72,10 +72,16 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
               <p className="quest-summary">{quest.summary}</p>
               <p className="quest-progress">{questObjective(quest)}</p>
               <p className="quest-reward">Reward: {rewardText(quest)}</p>
-              {quest.status === 'active' || quest.status === 'ready' ? (
+              {quest.status === 'active' ? (
                 <button type="button" onClick={() => props.onAbandon(quest.id)}>
                   Abandon
                 </button>
+              ) : null}
+              {quest.status === 'ready' ? (
+                <p className="quest-note">
+                  Objective met. Turn it in to {quests.giverName || 'the quest giver'}; it can no
+                  longer be abandoned.
+                </p>
               ) : null}
             </li>
           ))}
@@ -140,8 +146,17 @@ export function QuestGiverRoot(props: {
                 Accept
               </button>
             ) : null}
+            {quest.status === 'ready' && quests.bagFull ? (
+              <p className="quest-warning" role="alert">
+                Your bag is full. Make room for the reward (I opens the bag), then turn this in.
+              </p>
+            ) : null}
             {quest.status === 'ready' ? (
-              <button type="button" onClick={() => props.onTurnIn(quest.id)}>
+              <button
+                type="button"
+                disabled={quests.bagFull}
+                onClick={() => props.onTurnIn(quest.id)}
+              >
                 Turn in
               </button>
             ) : null}

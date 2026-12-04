@@ -8,8 +8,8 @@
   "xp": 150,
   "bodyRadius": 0.6,
   "moveSpeedPerTick": 0.07,
-  "aggroRadius": 5.5,
-  "leashRadius": 8,
+  "aggroRadius": 10,
+  "leashRadius": 11.5,
   "respawnTicks": 1200,
   "openingDelayTicks": 20,
   "phaseTwo": {

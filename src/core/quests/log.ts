@@ -60,12 +60,13 @@ export function acceptQuest(log: readonly QuestEntry[], id: string): QuestEntry[
   );
 }
 
-/** active or ready → available, progress lost. */
+/**
+ * active → available, progress lost. A ready quest cannot be abandoned:
+ * its objective is met and only the turn-in is left.
+ */
 export function abandonQuest(log: readonly QuestEntry[], id: string): QuestEntry[] | null {
   return update(log, id, (entry) =>
-    entry.status === 'active' || entry.status === 'ready'
-      ? { ...entry, status: 'available', progress: 0 }
-      : null,
+    entry.status === 'active' ? { ...entry, status: 'available', progress: 0 } : null,
   );
 }
 

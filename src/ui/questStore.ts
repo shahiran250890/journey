@@ -23,6 +23,8 @@ export interface QuestState {
   giverName: string;
   nearGiver: boolean;
   gold: number;
+  /** No free bag slot: a quest reward cannot be taken. */
+  bagFull: boolean;
   bossDefeated: boolean;
   /** Shown while the player is in the boss's zone and the fight is on. */
   boss: BossView | null;
@@ -35,6 +37,7 @@ let state: QuestState = {
   giverName: '',
   nearGiver: false,
   gold: 0,
+  bagFull: false,
   bossDefeated: false,
   boss: null,
 };

@@ -1017,6 +1017,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     giverName: rules?.giver.name ?? '',
     nearGiver: state.nearQuestGiver,
     gold: state.gold,
+    bagFull: !sim.bagHasRoom(),
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive

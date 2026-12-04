@@ -843,6 +843,30 @@ function carvePath(ground, props, blocked, points) {
   }
 }
 
+function clearArea(ground, props, blocked, minX, minY, maxX, maxY) {
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      if (!inMap(ground, x, y) || ground[y][x] === 'water') continue;
+      props[y][x] = null;
+      blocked[y][x] = false;
+    }
+  }
+}
+
+/** Clears a three-tile-wide walkable trail along the points, without repainting ground. */
+function clearTrail(ground, props, blocked, points) {
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const [x0, y0] = points[index];
+    const [x1, y1] = points[index + 1];
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+    for (let step = 0; step <= steps; step += 1) {
+      const x = Math.round(x0 + ((x1 - x0) * step) / steps);
+      const y = Math.round(y0 + ((y1 - y0) * step) / steps);
+      clearArea(ground, props, blocked, x - 1, y - 1, x + 1, y + 1);
+    }
+  }
+}
+
 function overworld() {
   const width = 40;
   const height = 34;
@@ -906,6 +930,31 @@ function overworld() {
     [32, 10],
     [34, 8],
   ]);
+  // Every camp gets a one-tile apron of open ground and a three-tile trail to
+  // the road, so no camp is boxed in by trees with only a one-tile gap.
+  const campTrails = {
+    wolves: [
+      [6, 21],
+      [6, 17],
+    ],
+    boars: [
+      [32, 17],
+      [32, 13],
+      [30, 11],
+    ],
+    bandits: [
+      [11, 9],
+      [11, 15],
+    ],
+    slimes: [
+      [18, 20],
+      [18, 14],
+    ],
+  };
+  for (const zone of zones) {
+    clearArea(ground, props, blocked, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    clearTrail(ground, props, blocked, campTrails[zone.name]);
+  }
   for (let y = 3; y <= 6; y += 1) {
     for (let x = 32; x <= 37; x += 1) {
       if (!inMap(ground, x, y)) continue;

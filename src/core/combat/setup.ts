@@ -41,6 +41,10 @@ export function combatOptionsFromContent(
       maxHpPerVit: content.combat.player.maxHpPerVit,
       defencePerVit: content.combat.player.defencePerVit,
       healOnKill: content.combat.player.healOnKill,
+      gearHealCap: {
+        periodTicks: content.combat.player.gearHealCap.periodTicks,
+        maxHpFraction: content.combat.player.gearHealCap.maxHpFraction,
+      },
       attacks: content.combat.attacks,
     },
     monsters: content.monsters.types.map((monster) => ({

@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { EQUIP_SLOTS, emptyEquipment, type ItemInstance } from '../loot/types.ts';
+import {
+  EQUIP_SLOTS,
+  GEAR_LIMITS,
+  clampTo,
+  emptyEquipment,
+  type ItemInstance,
+} from '../loot/types.ts';
 import {
   STAT_IDS,
   progressAtLevel,
@@ -63,20 +69,51 @@ const characterSaveV3Schema = z
 const itemLineSchema = z
   .object({
     stat: z.enum(STAT_IDS),
-    amount: z.number().int().positive(),
+    amount: z
+      .number()
+      .int()
+      .positive()
+      .transform((value) => clampTo(value, GEAR_LIMITS.lineAmount)),
     source: z.enum(['base', 'affix']),
   })
   .strict();
 
+/** A finite number clamped into the gear limits rather than rejected. */
+function bounded(limits: { min: number; max: number }) {
+  return z
+    .number()
+    .finite()
+    .transform((value) => clampTo(value, limits));
+}
+
 const itemPassiveSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('crit-chance'), critChanceBonus: z.number().nonnegative() }).strict(),
   z
-    .object({ kind: z.literal('heal-on-kill'), healOnKill: z.number().int().nonnegative() })
+    .object({
+      kind: z.literal('crit-chance'),
+      critChanceBonus: bounded(GEAR_LIMITS.critChanceBonus),
+    })
     .strict(),
-  z.object({ kind: z.literal('lifesteal'), lifesteal: z.number().nonnegative() }).strict(),
-  z.object({ kind: z.literal('move-speed'), moveSpeedMultiplier: z.number().positive() }).strict(),
   z
-    .object({ kind: z.literal('crit-damage'), critMultiplierBonus: z.number().nonnegative() })
+    .object({
+      kind: z.literal('heal-on-kill'),
+      healOnKill: z
+        .number()
+        .int()
+        .transform((value) => clampTo(value, GEAR_LIMITS.healOnKill)),
+    })
+    .strict(),
+  z.object({ kind: z.literal('lifesteal'), lifesteal: bounded(GEAR_LIMITS.lifesteal) }).strict(),
+  z
+    .object({
+      kind: z.literal('move-speed'),
+      moveSpeedMultiplier: bounded(GEAR_LIMITS.moveSpeedMultiplier),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('crit-damage'),
+      critMultiplierBonus: bounded(GEAR_LIMITS.critMultiplierBonus),
+    })
     .strict(),
 ]);
 
@@ -88,7 +125,7 @@ const itemSchema = z
     slot: z.enum(EQUIP_SLOTS),
     rarity: z.enum(['common', 'rare', 'epic', 'legendary', 'mythical', 'unique']),
     color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    lines: z.array(itemLineSchema),
+    lines: z.array(itemLineSchema).max(GEAR_LIMITS.linesPerItem),
     passive: itemPassiveSchema.nullable(),
   })
   .strict();
@@ -111,7 +148,7 @@ const characterSaveSchema = z
     /** Null means the older save had no HP, so the load restores a full bar. */
     hp: z.number().finite().nonnegative().nullable(),
     alive: z.boolean(),
-    items: z.array(itemSchema),
+    items: z.array(itemSchema).max(GEAR_LIMITS.savedItems),
     equipment: equipmentSchema,
     nextItemSerial: z.number().int().positive(),
   })

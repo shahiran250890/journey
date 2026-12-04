@@ -46,6 +46,9 @@ export interface HudState {
   notices: HudNotice[];
   lootSig: string;
   critChanceBonus: number;
+  critMultiplierBonus: number;
+  lifesteal: number;
+  healOnKillBonus: number;
   moveSpeedMultiplier: number;
 }
 
@@ -76,6 +79,9 @@ let state: HudState = {
   notices: [],
   lootSig: '',
   critChanceBonus: 0,
+  critMultiplierBonus: 0,
+  lifesteal: 0,
+  healOnKillBonus: 0,
   moveSpeedMultiplier: 1,
 };
 
@@ -121,7 +127,12 @@ export function patchHud(patch: Partial<HudState>): void {
     next.gearStats.VIT === state.gearStats.VIT &&
     next.gearStats.DEX === state.gearStats.DEX &&
     next.gearStats.LUK === state.gearStats.LUK &&
-    next.capacity === state.capacity
+    next.capacity === state.capacity &&
+    next.critChanceBonus === state.critChanceBonus &&
+    next.critMultiplierBonus === state.critMultiplierBonus &&
+    next.lifesteal === state.lifesteal &&
+    next.healOnKillBonus === state.healOnKillBonus &&
+    next.moveSpeedMultiplier === state.moveSpeedMultiplier
   ) {
     return;
   }

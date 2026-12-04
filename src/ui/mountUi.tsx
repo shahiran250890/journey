@@ -5,6 +5,7 @@ import { DebugRoot, type DebugActions } from './DebugPanel.tsx';
 import { Hud } from './Hud.tsx';
 import { InventoryRoot } from './Inventory.tsx';
 import { LootToasts } from './LootToasts.tsx';
+import { handleEscape } from './panelStore.ts';
 import { SaveBanner } from './SaveBanner.tsx';
 
 export function mountUi(
@@ -17,6 +18,16 @@ export function mountUi(
     onDrop: (instanceId: string) => void;
   },
 ): void {
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.code !== 'Escape' || event.repeat) return;
+      if (handleEscape(document.activeElement as HTMLElement | null) !== 'none') {
+        event.preventDefault();
+      }
+    },
+    true,
+  );
   render(
     <>
       <Hud tickHz={actions.tickHz} onRespawn={actions.onRespawn} onSetStyle={actions.onSetStyle} />

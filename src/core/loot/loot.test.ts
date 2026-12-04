@@ -21,6 +21,7 @@ import {
   rollDrop,
 } from './roll.ts';
 import { RARITY_IDS, emptyEquipment, type RarityId } from './types.ts';
+import { clearReach, nearestFree } from '../world/collision.ts';
 
 const content = loadShippedContent();
 const rules = lootRulesFromContent(content);
@@ -295,6 +296,239 @@ describe('gear and artifacts', () => {
   });
 });
 
+describe('drop placement', () => {
+  it('lands a bag drop short of a wall instead of behind it', () => {
+    // A wall one tile ahead of the player, facing +x. The 1.3-tile drop offset
+    // would land inside or past it.
+    const sim = arena({}, [{ kind: 'aabb', minX: 6, minY: 0, maxX: 7, maxY: 20 }]);
+    const sword = give(sim, 'weapon', 'common', 'iron-sword');
+    sim.enqueue({ type: 'aim', x: 9, y: 5 });
+    sim.enqueue({ type: 'drop-item', instanceId: sword });
+    sim.tick();
+    const drop = sim.getState().ground.find((entry) => entry.item.instanceId === sword);
+    expect(drop).toBeTruthy();
+    if (!drop) return;
+    expect(drop.x).toBeLessThanOrEqual(6 - 0.3 + 1e-6);
+    expect(drop.x).toBeGreaterThan(5);
+    expect(drop.y).toBeCloseTo(5);
+  });
+
+  it('keeps the full 1.3-tile offset on open ground', () => {
+    const sim = arena();
+    const sword = give(sim, 'weapon', 'common', 'iron-sword');
+    sim.enqueue({ type: 'aim', x: 9, y: 5 });
+    sim.enqueue({ type: 'drop-item', instanceId: sword });
+    sim.tick();
+    const drop = sim.getState().ground.find((entry) => entry.item.instanceId === sword);
+    expect(drop?.x).toBeCloseTo(5 + rules.dropOffset);
+  });
+
+  it('turns away from a wall the player is hugging', () => {
+    const sim = arena({}, [{ kind: 'aabb', minX: 5.3, minY: 0, maxX: 6, maxY: 20 }]);
+    const sword = give(sim, 'weapon', 'common', 'iron-sword');
+    sim.enqueue({ type: 'aim', x: 9, y: 5 });
+    sim.enqueue({ type: 'drop-item', instanceId: sword });
+    sim.tick();
+    const drop = sim.getState().ground.find((entry) => entry.item.instanceId === sword);
+    expect(drop).toBeTruthy();
+    expect(drop?.x).toBeLessThanOrEqual(5 + 1e-6);
+    expect(Math.hypot((drop?.x ?? 5) - 5, (drop?.y ?? 5) - 5)).toBeGreaterThan(rules.pickupRadius);
+  });
+
+  it('keeps the item in the bag when the player is boxed in', () => {
+    const sim = arena({}, [
+      { kind: 'aabb', minX: 5.6, minY: 0, maxX: 6.5, maxY: 20 },
+      { kind: 'aabb', minX: 3.5, minY: 0, maxX: 4.4, maxY: 20 },
+      { kind: 'aabb', minX: 0, minY: 5.6, maxX: 20, maxY: 6.5 },
+      { kind: 'aabb', minX: 0, minY: 3.5, maxX: 20, maxY: 4.4 },
+    ]);
+    const sword = give(sim, 'weapon', 'common', 'iron-sword');
+    sim.enqueue({ type: 'drop-item', instanceId: sword });
+    sim.tick();
+    expect(sim.getState().items.some((item) => item.instanceId === sword)).toBe(true);
+    expect(sim.getState().ground).toHaveLength(0);
+    expect(sim.getState().notices.some((notice) => notice.text.startsWith('No room'))).toBe(true);
+  });
+
+  it('moves a drop out of a blocker to the nearest open point', () => {
+    const shapes = [{ kind: 'aabb' as const, minX: 4, minY: 4, maxX: 6, maxY: 6 }];
+    const point = nearestFree({ x: 5.9, y: 5 }, 0.3, shapes, {
+      minX: 0,
+      minY: 0,
+      maxX: 20,
+      maxY: 20,
+    });
+    expect(point).not.toBeNull();
+    expect(point?.x).toBeGreaterThanOrEqual(6.3 - 1e-6);
+    expect(point?.x).toBeLessThan(6.5);
+    expect(clearReach({ x: 2, y: 5 }, { x: 9, y: 5 }, 0.3, shapes).x).toBeCloseTo(3.7, 1);
+  });
+});
+
+describe('gear limits', () => {
+  it('clamps passive amounts, line amounts, and move speed from a hand-edited save', () => {
+    const save = freshCharacterSave();
+    const charm = createArtifactItem({
+      instanceId: 'item-1',
+      artifact: rules.artifacts.find((artifact) => artifact.id === 'wind-charm')!,
+      rarity: 'common',
+      rules,
+    });
+    const sword = createGearItem({
+      instanceId: 'item-2',
+      base: rules.bases.find((base) => base.id === 'iron-sword')!,
+      rarity: 'common',
+      rules,
+      rng: new SeededRng(1),
+    });
+    const edited = {
+      ...save,
+      items: [
+        { ...charm, passive: { kind: 'move-speed', moveSpeedMultiplier: 1e-9 } },
+        { ...sword, lines: [{ stat: 'STR', amount: 1_000_000, source: 'base' }] },
+        {
+          ...charm,
+          instanceId: 'item-3',
+          passive: { kind: 'lifesteal', lifesteal: 50 },
+        },
+        {
+          ...charm,
+          instanceId: 'item-4',
+          passive: { kind: 'crit-chance', critChanceBonus: 9 },
+        },
+        {
+          ...charm,
+          instanceId: 'item-5',
+          passive: { kind: 'heal-on-kill', healOnKill: 99_999 },
+        },
+      ],
+      equipment: { ...emptyEquipment(), artifact: 'item-1', weapon: 'item-2' },
+      nextItemSerial: 6,
+    };
+    const parsed = parseCharacterSave(edited, progression);
+    expect(parsed.items[0]?.passive).toEqual({ kind: 'move-speed', moveSpeedMultiplier: 0.5 });
+    expect(parsed.items[1]?.lines[0]?.amount).toBe(100);
+    expect(parsed.items[2]?.passive).toEqual({ kind: 'lifesteal', lifesteal: 1 });
+    expect(parsed.items[3]?.passive).toEqual({ kind: 'crit-chance', critChanceBonus: 1 });
+    expect(parsed.items[4]?.passive).toEqual({ kind: 'heal-on-kill', healOnKill: 500 });
+
+    const sim = arena();
+    sim.restore(parsed);
+    expect(sim.getState().gear.moveSpeedMultiplier).toBe(0.5);
+    const origin = sim.getState().player.x;
+    sim.enqueue({ type: 'move', x: 1, y: 0 });
+    sim.tick();
+    expect(sim.getState().player.x - origin).toBeCloseTo(0.5);
+  });
+
+  it('rejects an absurd item count and trims an over-full bag to capacity on restore', () => {
+    const save = freshCharacterSave();
+    const make = (index: number) =>
+      createGearItem({
+        instanceId: `item-${index}`,
+        base: rules.bases.find((base) => base.id === 'lucky-charm')!,
+        rarity: 'common',
+        rules,
+        rng: new SeededRng(1),
+      });
+    const huge = { ...save, items: Array.from({ length: 300 }, (_, i) => make(i + 1)) };
+    expect(() => parseCharacterSave({ ...huge, nextItemSerial: 400 }, progression)).toThrow();
+    const over = {
+      ...save,
+      items: Array.from({ length: rules.capacity + 5 }, (_, i) => make(i + 1)),
+      equipment: { ...emptyEquipment(), accessory: `item-${rules.capacity + 5}` },
+      nextItemSerial: rules.capacity + 6,
+    };
+    const sim = arena();
+    sim.restore(parseCharacterSave(over, progression));
+    const state = sim.getState();
+    expect(state.equipment.accessory).toBe(`item-${rules.capacity + 5}`);
+    expect(state.items).toHaveLength(rules.capacity + 1);
+  });
+
+  it('clamps worn-gear totals even when items bypass the save', () => {
+    const mods = gearModsFrom(
+      [
+        {
+          instanceId: 'item-1',
+          baseId: 'wind-charm',
+          name: 'Wind Charm',
+          slot: 'artifact',
+          rarity: 'common',
+          color: '#ffffff',
+          lines: [],
+          passive: { kind: 'move-speed', moveSpeedMultiplier: 1e-9 },
+        },
+      ],
+      { ...emptyEquipment(), artifact: 'item-1' },
+    );
+    expect(mods.moveSpeedMultiplier).toBe(0.5);
+  });
+});
+
+describe('gear heal cap', () => {
+  it('caps lifesteal plus artifact heal-on-kill to 10% of max HP per second', () => {
+    const sim = arena({
+      healOnKill: 14,
+      maxHpBase: 120,
+      maxHpPerVit: 0,
+      gearHealCap: { periodTicks: 20, maxHpFraction: 0.1 },
+      attacks: {
+        ...combatOptions({}).rules.attacks,
+        melee: { ...combatOptions({}).rules.attacks.melee, baseDamage: 200 },
+      },
+    });
+    const fang = createArtifactItem({
+      instanceId: 'item-fang',
+      artifact: rules.artifacts.find((artifact) => artifact.id === 'glass-fang')!,
+      rarity: 'unique',
+      rules,
+    });
+    expect(fang.passive?.kind).toBe('lifesteal');
+    const save = { ...sim.toSave(), items: [fang], nextItemSerial: 50 };
+    save.equipment = { ...emptyEquipment(), artifact: 'item-fang' };
+    sim.restore(parseCharacterSave(save, progression));
+    sim.enqueue({ type: 'set-hp', hp: 10 });
+    sim.tick();
+    const wolf = placeDummy(sim);
+    strike(sim, wolf);
+    // 100 damage dealt (the wolf has 100 HP) at 33% lifesteal would heal 33.
+    // Base heal on kill 14 is not capped; the gear part is capped at 12.
+    expect(sim.getState().vitals.hp).toBe(10 + 14 + 12);
+  });
+
+  it('leaves the base heal on kill alone and refills the budget each second', () => {
+    const sim = arena({
+      healOnKill: 14,
+      maxHpBase: 120,
+      maxHpPerVit: 0,
+      gearHealCap: { periodTicks: 20, maxHpFraction: 0.1 },
+    });
+    const sip = createArtifactItem({
+      instanceId: 'item-sip',
+      artifact: rules.artifacts.find((artifact) => artifact.id === 'grave-sip')!,
+      rarity: 'unique',
+      rules,
+    });
+    const bonus = sip.passive?.kind === 'heal-on-kill' ? sip.passive.healOnKill : 0;
+    expect(14 + bonus).toBe(36);
+    const save = { ...sim.toSave(), items: [sip], nextItemSerial: 50 };
+    save.equipment = { ...emptyEquipment(), artifact: 'item-sip' };
+    sim.restore(parseCharacterSave(save, progression));
+    sim.enqueue({ type: 'set-hp', hp: 10 });
+    sim.tick();
+    placeDummy(sim);
+    let guard = 0;
+    while (sim.getState().monsters.some((actor) => actor.alive) && guard < 60) {
+      const target = sim.getState().monsters.find((actor) => actor.alive);
+      if (!target) break;
+      strike(sim, target);
+      guard += 1;
+    }
+    expect(sim.getState().vitals.hp).toBe(10 + 14 + 12);
+  });
+});
+
 function give(sim: Simulation, slot: string, rarity: string, baseId: string): string {
   const before = new Set(sim.getState().items.map((item) => item.instanceId));
   sim.enqueue({ type: 'spawn-item', slot, rarity, baseId });
@@ -321,13 +555,13 @@ function placeDummy(sim: Simulation): { x: number; y: number } {
   return { x: actor.x, y: actor.y };
 }
 
-function arena(patch: Partial<CombatRules> = {}): Simulation {
+function arena(patch: Partial<CombatRules> = {}, blockers: ZoneMap['blockers'] = []): Simulation {
   const combat = combatOptions(patch);
   return new Simulation({
     seed: 3,
     moveSpeedPerTick: 1,
     spawn: { x: 5, y: 5 },
-    zones: [field()],
+    zones: [field(blockers)],
     startingZone: 'field',
     startingSpawn: 'default',
     bodyRadius: 0.3,
@@ -337,7 +571,7 @@ function arena(patch: Partial<CombatRules> = {}): Simulation {
   });
 }
 
-function field(): ZoneMap {
+function field(blockers: ZoneMap['blockers'] = []): ZoneMap {
   return {
     id: 'field',
     width: 20,
@@ -346,7 +580,7 @@ function field(): ZoneMap {
     tileHeight: 32,
     ground: [],
     props: [],
-    blockers: [],
+    blockers,
     triggers: [],
     spawns: [{ id: 'default', x: 5, y: 5 }],
     markers: [],

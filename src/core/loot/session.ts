@@ -32,6 +32,12 @@ export interface LootSlice {
   gear: GearMods;
 }
 
+/**
+ * Moves a drop point onto open ground the player can walk to from `from`.
+ * The simulation supplies one that knows the zone's blockers.
+ */
+export type DropPlacer = (zoneId: string, from: Vec, to: Vec) => Vec;
+
 export interface KillSite {
   kind: string;
   name: string;
@@ -47,6 +53,7 @@ export class LootSession {
   private fullNoticeUntil = 0;
   dropRateMultiplier = 1;
   forcedRarity: RarityId | null = null;
+  private placer: DropPlacer | null = null;
 
   private readonly rules: LootRules;
   private readonly rng: SeededRng;
@@ -54,6 +61,10 @@ export class LootSession {
   constructor(rules: LootRules, rng: SeededRng) {
     this.rules = rules;
     this.rng = rng;
+  }
+
+  setPlacer(placer: DropPlacer | null): void {
+    this.placer = placer;
   }
 
   get capacity(): number {
@@ -87,7 +98,8 @@ export class LootSession {
         nextId: () => this.nextItemId(),
       });
       if (!item) continue;
-      this.placeGround(slice, tick, kill.zoneId, { x: kill.x, y: kill.y }, item);
+      const site = { x: kill.x, y: kill.y };
+      this.placeGround(slice, tick, kill.zoneId, this.place(kill.zoneId, site, site), item);
       this.announce(slice, tick, dropAnnouncement(kill.name, item), item.rarity);
     }
   }
@@ -126,7 +138,7 @@ export class LootSession {
       baseId,
       nextId: () => this.nextItemId(),
     });
-    this.placeGround(slice, tick, slice.zoneId, player, item);
+    this.placeGround(slice, tick, slice.zoneId, this.place(slice.zoneId, player, player), item);
   }
 
   pickup(slice: LootSlice, tick: number, player: Vec, alive: boolean): void {
@@ -192,16 +204,15 @@ export class LootSession {
   drop(slice: LootSlice, tick: number, instanceId: string, player: Vec, facing: Vec): void {
     const item = slice.items.find((candidate) => candidate.instanceId === instanceId);
     if (!item) throw new Error('unknown item');
+    const spot = this.dropSpot(slice.zoneId, player, facing);
+    if (!spot) {
+      this.announce(slice, tick, 'No room to drop that here', 'info');
+      return;
+    }
     const next = removeItem({ items: slice.items, equipment: slice.equipment }, instanceId);
     slice.items = next.items;
     slice.equipment = next.equipment;
-    const length = Math.hypot(facing.x, facing.y);
-    const step = length > 1e-6 ? this.rules.dropOffset / length : this.rules.dropOffset;
-    const point = {
-      x: player.x + (length > 1e-6 ? facing.x * step : this.rules.dropOffset),
-      y: player.y + (length > 1e-6 ? facing.y * step : 0),
-    };
-    this.placeGround(slice, tick, slice.zoneId, point, item);
+    this.placeGround(slice, tick, slice.zoneId, spot, item);
     this.announce(slice, tick, `Dropped ${rarityLabel(item.rarity)} ${item.name}`, item.rarity);
   }
 
@@ -221,7 +232,15 @@ export class LootSession {
     slice: LootSlice,
     data: { items: ItemInstance[]; equipment: Equipment; nextItemSerial: number },
   ): void {
-    slice.items = data.items.map((item) => ({
+    const worn = new Set(Object.values(data.equipment).filter((id) => id !== null));
+    let bagged = 0;
+    // Worn items always come back; the bag keeps at most its capacity.
+    const kept = data.items.filter((item) => {
+      if (worn.has(item.instanceId)) return true;
+      bagged += 1;
+      return bagged <= this.rules.capacity;
+    });
+    slice.items = kept.map((item) => ({
       ...item,
       lines: item.lines.map((line) => ({ ...line })),
     }));
@@ -249,13 +268,39 @@ export class LootSession {
       this.rules.capacity,
     );
     if (added === 'full') {
-      this.placeGround(slice, tick, slice.zoneId, player, item);
+      this.placeGround(slice, tick, slice.zoneId, this.place(slice.zoneId, player, player), item);
       this.announce(slice, tick, 'Inventory full', 'info');
       return;
     }
     slice.items = added.items;
     slice.equipment = added.equipment;
     this.announce(slice, tick, `${source}: ${rarityLabel(item.rarity)} ${item.name}`, item.rarity);
+  }
+
+  /**
+   * Where a bag drop lands: up to dropOffset ahead, stopping short of walls,
+   * and far enough out that walking over it does not pick it straight back up.
+   * Tries the facing first, then turns away from it. Null when boxed in.
+   */
+  private dropSpot(zoneId: string, player: Vec, facing: Vec): Vec | null {
+    const length = Math.hypot(facing.x, facing.y);
+    const base = length > 1e-6 ? Math.atan2(facing.y, facing.x) : 0;
+    const minimum = this.rules.pickupRadius + 0.05;
+    for (const turn of [0, 1, -1, 2, -2, 3, -3, 4]) {
+      const angle = base + (turn * Math.PI) / 4;
+      const target = {
+        x: player.x + Math.cos(angle) * this.rules.dropOffset,
+        y: player.y + Math.sin(angle) * this.rules.dropOffset,
+      };
+      const spot = this.place(zoneId, player, target);
+      if (Math.hypot(spot.x - player.x, spot.y - player.y) > minimum) return spot;
+    }
+    return null;
+  }
+
+  private place(zoneId: string, from: Vec, to: Vec): Vec {
+    if (!this.placer) return { x: to.x, y: to.y };
+    return this.placer(zoneId, from, to);
   }
 
   private placeGround(

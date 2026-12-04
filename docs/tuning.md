@@ -112,7 +112,7 @@ Eight percent of successful drops are an artifact instead of a piece from that t
 | Trail Boots  | boots     | AGI 2, DEX 1    |
 | Lucky Charm  | accessory | LUK 2, DEX 1    |
 
-Pickup is walk-over, inside 0.5 tiles. A discarded item is placed 1.3 tiles along the facing so it does not fall straight back into the bag. Ground loot lasts 2400 ticks (two minutes) and is not written into the save. Legendary, Mythical, and Unique drops draw a coloured beam and a name. Epic and above ask before a drop from the bag.
+Pickup is walk-over, inside 0.5 tiles. A discarded item is placed up to 1.3 tiles along the facing so it does not fall straight back into the bag. It stops short of any wall on the way, so it always lands where you can walk to it. If the facing is blocked closer than the pickup range, the drop turns away from the wall, and if you are boxed in on every side the item stays in the bag with "No room to drop that here". Monster drops that would land inside a blocker move to the nearest open point. Ground loot lasts 2400 ticks (two minutes) and is not written into the save. Legendary, Mythical, and Unique drops draw a coloured beam and a name. Epic and above ask before a drop from the bag.
 
 Artifacts use their own slot, separate from the accessory. The catalog stores the Common magnitude. Gear multipliers scale a flat passive. Move speed scales only the bonus above 1, so a Unique Wind Charm is +33% rather than nearly three times as fast. Only the equipped artifact is active. A killing blow can heal from both the existing heal-on-kill (14, unchanged) and Grave Sip, and Glass Fang then leeches the damage actually dealt.
 
@@ -125,3 +125,28 @@ Artifacts use their own slot, separate from the accessory. The catalog stores th
 | Keen Edge    | Crit damage +0.25             | The 1.5 crit multiplier becomes 1.75 at Common. It is the other half of chasing crit.                          |
 
 Class Change is recorded on the loot file with `"enabled": false`. Monster drops do not roll it. The 5% boss chance stays in `content/rules.json` for Milestone 6.
+
+## Gear heal cap (proposed, M4 follow-up)
+
+Stored as `player.gearHealCap` in `content/combat.json`, `"status": "proposed"`.
+
+Healing from gear (Glass Fang lifesteal plus the Grave Sip heal-on-kill bonus) is capped at **10% of max HP per second** (`maxHpFraction: 0.1`, `periodTicks: 20`). The base heal on kill of 14 is not part of the cap and is unchanged.
+
+Why: a Unique Grave Sip heals 36 per kill (14 base plus 22) and a Unique Glass Fang returns 33% of damage dealt. On a slime camp that is close to unkillable at level 1. With the cap, a 120 HP character gets at most 12 HP a second from gear, on top of the 14 per kill. Gear healing still matters when you trade hits, and it grows with max HP, but it cannot outrun a camp by itself. Raise `maxHpFraction` to loosen it, or shorten `periodTicks` to let it refill faster.
+
+## Gear limits on saves
+
+A save is clamped into these bounds on load rather than thrown away, and the worn-gear totals are clamped again (`GEAR_LIMITS` in `src/core/loot/types.ts`). They are guard rails, well outside anything the drop tables roll.
+
+| Value                           | Bound                                           |
+| ------------------------------- | ----------------------------------------------- |
+| Move speed multiplier           | 0.5 to 2                                        |
+| Crit chance bonus               | 0 to 1 (total crit chance is capped at 100%)    |
+| Crit damage bonus               | 0 to 5                                          |
+| Lifesteal                       | 0 to 1                                          |
+| Heal-on-kill bonus              | 0 to 500                                        |
+| Item stat line amount           | 1 to 100                                        |
+| Stat lines per item             | at most 16 (more is rejected)                   |
+| Saved items                     | at most 256 (more is rejected)                  |
+| Bag on restore                  | trimmed to its 20 capacity; worn items are kept |
+| Debug drop-rate multiplier (UI) | clamped to 0 to 1000 with a note                |

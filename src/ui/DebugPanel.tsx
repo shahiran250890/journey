@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getDebugState, patchDebug, subscribeDebug, type DebugState } from './debugStore.ts';
+import { DROP_RATE_MAX, DROP_RATE_MIN, parseDropRate } from './debugValues.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
 
 export type TeleportTarget =
@@ -61,6 +62,28 @@ export function DebugRoot(props: DebugActions) {
   );
 }
 
+/** Enter in a debug field presses the button on its row, then hands keys back to the game. */
+export function submitOnEnter(event: {
+  key: string;
+  target: EventTarget | null;
+  preventDefault: () => void;
+}): void {
+  if (event.key !== 'Enter' || !isTextEntryTarget(event.target)) return;
+  const field = event.target as HTMLElement;
+  const button = field.closest('.debug-row')?.querySelector('button');
+  if (!button) return;
+  event.preventDefault();
+  button.click();
+  field.blur();
+}
+
+/** A debug button gives focus back after it runs, so WASD keeps working. */
+export function blurClickedButton(event: { target: EventTarget | null }): void {
+  const target = event.target as HTMLElement | null;
+  const button = target && typeof target.closest === 'function' ? target.closest('button') : null;
+  button?.blur();
+}
+
 function DebugPanel(
   props: DebugActions & {
     fps: number;
@@ -76,6 +99,7 @@ function DebugPanel(
   const [rarity, setRarity] = useState(props.rarities[0] ?? 'common');
   const [slot, setSlot] = useState('weapon');
   const [dropRate, setDropRate] = useState('1');
+  const [dropNote, setDropNote] = useState('');
   const [x, setX] = useState('0');
   const [y, setY] = useState('0');
   const [hp, setHp] = useState('120');
@@ -84,7 +108,13 @@ function DebugPanel(
   const [saveNote, setSaveNote] = useState('');
 
   return (
-    <aside className="debug-panel" role="region" aria-label="Developer debug panel">
+    <aside
+      className="debug-panel"
+      role="region"
+      aria-label="Developer debug panel"
+      onKeyDown={submitOnEnter}
+      onClick={blurClickedButton}
+    >
       <header className="debug-heading">
         <p className="debug-kicker">Developer</p>
         <h1>Debug</h1>
@@ -310,7 +340,7 @@ function DebugPanel(
           </button>
         </div>
         <label>
-          Drop rate multiplier
+          Drop rate multiplier ({DROP_RATE_MIN} to {DROP_RATE_MAX})
           <span className="debug-row">
             <input
               inputMode="decimal"
@@ -321,18 +351,23 @@ function DebugPanel(
             <button
               type="button"
               onClick={() => {
-                const multiplier = Number(dropRate);
-                if (!Number.isFinite(multiplier) || multiplier < 0) {
-                  console.log('[debug] drop rate ignored, multiplier must be a number');
+                const result = parseDropRate(dropRate);
+                if ('error' in result) {
+                  setDropNote(result.error);
                   return;
                 }
-                props.onSetDropRate(multiplier);
+                setDropRate(String(result.value));
+                setDropNote(result.note);
+                props.onSetDropRate(result.value);
               }}
             >
               Set drop rate
             </button>
           </span>
         </label>
+        <p className="debug-note" aria-live="polite" data-testid="drop-rate-note">
+          {dropNote}
+        </p>
         <label>
           Coordinates in this zone
           <span className="debug-row">

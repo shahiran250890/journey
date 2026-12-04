@@ -104,13 +104,13 @@ function insideMap(point: Vec, map: ZoneMap): boolean {
   );
 }
 
-function tileOpen(map: ZoneMap, column: number, row: number): boolean {
+function tileOpen(map: ZoneMap, column: number, row: number, clearance = RADIUS): boolean {
   if (column < 0 || row < 0 || column >= map.width || row >= map.height) return false;
   const center = { x: column + 0.5, y: row + 0.5 };
-  return insideMap(center, map) && !circleHitsAny(center, RADIUS, map.blockers);
+  return insideMap(center, map) && !circleHitsAny(center, clearance, map.blockers);
 }
 
-function pathBetween(map: ZoneMap, from: Vec, to: Vec): Vec[] | null {
+function pathBetween(map: ZoneMap, from: Vec, to: Vec, clearance = RADIUS): Vec[] | null {
   const start = { x: Math.floor(from.x), y: Math.floor(from.y) };
   const goal = { x: Math.floor(to.x), y: Math.floor(to.y) };
   const key = (x: number, y: number) => `${x},${y}`;
@@ -129,7 +129,7 @@ function pathBetween(map: ZoneMap, from: Vec, to: Vec): Vec[] | null {
     ] as const) {
       const next = { x: current.x + dx, y: current.y + dy };
       const id = key(next.x, next.y);
-      if (previous.has(id) || !tileOpen(map, next.x, next.y)) continue;
+      if (previous.has(id) || !tileOpen(map, next.x, next.y, clearance)) continue;
       previous.set(id, key(current.x, current.y));
       queue.push(next);
     }
@@ -307,5 +307,62 @@ describe('shipped isometric maps', () => {
     walkToZone(sim, dungeon, leaveDungeon, 'overworld');
     expect(sim.getState().zoneId).toBe('overworld');
     expect(circleHitsAny(sim.getState().player, RADIUS, overworld.blockers)).toBe(false);
+  });
+
+  it('gives every monster camp an exit at least two tiles wide to the road', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const road = overworld.spawns.find((spawn) => spawn.id === 'default');
+    if (!road) throw new Error('missing default spawn');
+    const camps = overworld.markers.filter((marker) => marker.kind === 'monster-spawn');
+    expect(camps).toHaveLength(4);
+    for (const camp of camps) {
+      // A 0.95 clearance circle at each tile center fits only where the open
+      // corridor is about two tiles wide, well past the 0.28 player radius.
+      const route = pathBetween(overworld, camp, road, 0.95);
+      expect(route, `${String(camp.properties.monster)} camp is boxed in`).not.toBeNull();
+    }
+  });
+
+  it('walks the player out of the slime camp through its north exit', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const sim = simulation(maps, 'overworld', 'default');
+    sim.enqueue({ type: 'teleport', zoneId: 'overworld', x: 18.5, y: 23 });
+    sim.tick();
+    const start = sim.getState().player;
+    expect(start).toMatchObject({ x: expect.closeTo(18.5, 1), y: expect.closeTo(23, 1) });
+    let previous = start;
+    let stuck = 0;
+    for (let tick = 0; tick < 400 && sim.getState().player.y > 15; tick += 1) {
+      sim.enqueue({ type: 'move', x: 0, y: -1 });
+      sim.tick();
+      const next = sim.getState().player;
+      stuck = Math.hypot(next.x - previous.x, next.y - previous.y) < 0.0001 ? stuck + 1 : 0;
+      previous = next;
+      expect(stuck, `stuck at ${next.x.toFixed(2)},${next.y.toFixed(2)}`).toBeLessThan(10);
+    }
+    expect(sim.getState().player.y).toBeLessThanOrEqual(15);
+    expect(sim.getState().player.x).toBeCloseTo(18.5, 1);
+  });
+
+  it('lets W alone and the QA stuck spot both leave the slime camp', () => {
+    const run = (from: Vec, move: Vec, ticks: number) => {
+      const sim = simulation(maps, 'overworld', 'default');
+      sim.enqueue({ type: 'teleport', zoneId: 'overworld', x: from.x, y: from.y });
+      sim.tick();
+      for (let tick = 0; tick < ticks; tick += 1) {
+        sim.enqueue({ type: 'move', x: move.x, y: move.y });
+        sim.tick();
+      }
+      return sim.getState().player;
+    };
+    // W is up-left on screen: x and y both shrink. It used to grind at the gap mouth.
+    const viaW = run({ x: 18.5, y: 23 }, { x: -1, y: -1 }, 60);
+    expect(viaW.y).toBeLessThan(18);
+    expect(Math.hypot(viaW.x - 18.5, viaW.y - 23)).toBeGreaterThan(5);
+    // QA stuck at (19.0, 20.3) on the old map going north.
+    const fromGap = run({ x: 19, y: 20.3 }, { x: 0, y: -1 }, 40);
+    expect(fromGap.y).toBeLessThan(16);
   });
 });

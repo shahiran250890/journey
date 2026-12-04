@@ -129,6 +129,12 @@ export interface CombatRules {
   maxHpPerVit: number;
   defencePerVit: number;
   healOnKill: number;
+  /**
+   * Gear healing (lifesteal plus artifact heal-on-kill) is capped to this share
+   * of max HP per period. The base heal on kill is not part of the cap.
+   * Missing means uncapped.
+   */
+  gearHealCap?: { periodTicks: number; maxHpFraction: number };
   attacks: {
     melee: MeleeAttack;
     magic: BoltAttack;

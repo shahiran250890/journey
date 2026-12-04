@@ -102,6 +102,28 @@ export interface LootRules {
   classChangeEnabled: boolean;
 }
 
+/**
+ * Sane limits for gear numbers. Saves are clamped into these on load and the
+ * worn-gear totals are clamped again, so a hand-edited or corrupt save cannot
+ * freeze the player (move speed near zero) or push crit past 100%.
+ */
+export const GEAR_LIMITS = {
+  moveSpeedMultiplier: { min: 0.5, max: 2 },
+  critChanceBonus: { min: 0, max: 1 },
+  critMultiplierBonus: { min: 0, max: 5 },
+  lifesteal: { min: 0, max: 1 },
+  healOnKill: { min: 0, max: 500 },
+  lineAmount: { min: 1, max: 100 },
+  linesPerItem: 16,
+  /** Hard ceiling on saved items. The bag itself is trimmed to capacity on restore. */
+  savedItems: 256,
+} as const;
+
+export function clampTo(value: number, limits: { min: number; max: number }): number {
+  if (Number.isNaN(value)) return limits.min;
+  return Math.min(limits.max, Math.max(limits.min, value));
+}
+
 export function emptyEquipment(): Equipment {
   return {
     weapon: null,

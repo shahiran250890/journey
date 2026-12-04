@@ -40,6 +40,8 @@ export interface CombatStatRules {
   maxHpPerVit: number;
   defencePerVit: number;
   critChancePerLuk: number;
+  /** Base crit damage multiplier. Only the character sheet reads it. */
+  critMultiplier?: number;
   meleeBase: number;
   meleeScale: number;
   rangedBase: number;
@@ -173,7 +175,7 @@ export function derivedCombat(stats: Stats, rules: CombatStatRules): DerivedComb
     melee: rules.meleeBase + stats.STR * rules.meleeScale,
     ranged: rules.rangedBase + stats.AGI * rules.rangedScale,
     magic: rules.magicBase + stats.INT * rules.magicScale,
-    critChance: rules.critChancePerLuk * stats.LUK,
+    critChance: Math.min(1, rules.critChancePerLuk * stats.LUK),
   };
 }
 

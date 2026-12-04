@@ -13,6 +13,8 @@ import {
   type ItemPassive,
   type LootRules,
   type RarityId,
+  GEAR_LIMITS,
+  clampTo,
 } from './types.ts';
 
 const NOTICE_TICKS = 80;
@@ -344,11 +346,11 @@ export function gearModsFrom(
   }
   return {
     stats,
-    critChanceBonus,
-    critMultiplierBonus,
-    lifesteal,
-    healOnKillBonus,
-    moveSpeedMultiplier,
+    critChanceBonus: clampTo(critChanceBonus, GEAR_LIMITS.critChanceBonus),
+    critMultiplierBonus: clampTo(critMultiplierBonus, GEAR_LIMITS.critMultiplierBonus),
+    lifesteal: clampTo(lifesteal, GEAR_LIMITS.lifesteal),
+    healOnKillBonus: clampTo(healOnKillBonus, GEAR_LIMITS.healOnKill),
+    moveSpeedMultiplier: clampTo(moveSpeedMultiplier, GEAR_LIMITS.moveSpeedMultiplier),
   };
 }
 

@@ -785,7 +785,7 @@ body,
 .skill-bar {
   position: fixed;
   left: 50%;
-  bottom: 18px;
+  bottom: 44px;
   transform: translateX(-50%);
   display: flex;
   gap: 8px;
@@ -841,6 +841,19 @@ body,
   bottom: 0;
   background: rgba(0, 0, 0, 0.45);
   pointer-events: none;
+}
+
+.sheet.class-choice {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  z-index: 40;
+  background: rgba(16, 20, 18, 0.98);
+  border-color: #d7b15a;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
 }
 
 .class-choice .class-options {

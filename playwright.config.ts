@@ -2,9 +2,12 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
-  // Review screenshots are not a test: they only run when M5_SHOTS=1, so the
-  // default run reports no skipped tests.
-  testIgnore: process.env.M5_SHOTS ? [] : ['**/m5-screens.spec.ts'],
+  // Review screenshots are not a test: they only run when M5_SHOTS=1 or
+  // M6_SHOTS=1, so the default run reports no skipped tests.
+  testIgnore: [
+    ...(process.env.M5_SHOTS ? [] : ['**/m5-screens.spec.ts']),
+    ...(process.env.M6_SHOTS ? [] : ['**/m6-screens.spec.ts']),
+  ],
   timeout: 30_000,
   expect: { timeout: 10_000 },
   // Phaser's loop uses requestAnimationFrame. A second worker can background

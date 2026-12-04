@@ -1250,16 +1250,17 @@ function strokeCircle(
   graphics.strokePath();
 }
 
+// Player skills use gold, green, and blue/violet so they never read as the red enemy telegraphs.
 const SKILL_COLOR: Record<string, number> = {
-  cleave: 0xff8a5c,
+  cleave: 0xffd27a,
   'shield-bash': 0xfff07a,
-  whirlwind: 0xff6a3c,
+  whirlwind: 0xffe08a,
   'multi-shot': 0xb6f06a,
   'roll-back': 0xd7e7ff,
   'arrow-rain': 0x8fe07a,
   fireball: 0xff7a1a,
   'frost-nova': 0x9fe4ff,
-  meteor: 0xff4a2a,
+  meteor: 0xb48cff,
 };
 
 function hexToNumber(hex: string): number {

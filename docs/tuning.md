@@ -157,19 +157,19 @@ None of these are signed off. They live in `content/boss.json`, `content/quests.
 
 ### Cave Warden (`content/boss.json`)
 
-| Key                        |                        Value | Why                                                                                       |
-| -------------------------- | ---------------------------: | ----------------------------------------------------------------------------------------- |
-| HP / defence               |                      700 / 4 | About 70 melee hits at the starting 14 damage (10 after defence): a 35–45 s fight.        |
-| XP on kill                 |                          150 | Roughly a level at the start; the quest pays more on top.                                 |
-| Body radius / move speed   |                 0.6 / 0.07/t | Big and slow: half the player's speed, so stepping out of a circle always works.          |
-| Aggro / leash radius       |                    5.5 / 8.0 | Wakes when the player is well inside the hall; the fight resets past the hall's far edge. |
-| Opening delay              |               20 ticks (1 s) | Time to read the first telegraph after it wakes.                                          |
-| Respawn                    |            1200 ticks (60 s) | Counts only while the player is outside the dungeon; it never pops back mid-room.         |
-| Phase two at               |                       50% HP | One-way. A roar of 24 ticks (1.2 s) opens it; no attack lands during the roar.            |
-| Phase two speed / recovery |                 ×1.3 / ×0.75 | Faster to close, shorter pauses between attacks.                                          |
-| Phase two windups          |                        ×0.85 | Still readable: the shortest windup is 14 ticks (0.7 s).                                  |
-| Pattern, phase one         |         cleave, cleave, slam | Two quick swings, then a big ring.                                                        |
-| Pattern, phase two         | cleave, spikes, slam, spikes | Spikes punish standing still at range.                                                    |
+| Key                        |                        Value | Why                                                                                                                                                                                                   |
+| -------------------------- | ---------------------------: | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HP / defence               |                      700 / 4 | 34 s of non-stop melee at level 1, 16 s at level 3 (measured; table below).                                                                                                                           |
+| XP on kill                 |                          150 | Roughly a level at the start; the quest pays more on top.                                                                                                                                             |
+| Body radius / move speed   |                 0.6 / 0.07/t | Big and slow: half the player's speed, so stepping out of a circle always works.                                                                                                                      |
+| Aggro / leash radius       |                  10.0 / 11.5 | M5 QA fix (was 5.5 / 8). Aggro covers the player's longest reach, 9.84 (magic 8 + 0.34 + 0.9 splash + 0.6 boss body; ranged is 9.8). The leash ends at the corridor mouth; the entry hall is past it. |
+| Opening delay              |               20 ticks (1 s) | Time to read the first telegraph after it wakes.                                                                                                                                                      |
+| Respawn                    |            1200 ticks (60 s) | Counts only while the player is outside the dungeon; it never pops back mid-room.                                                                                                                     |
+| Phase two at               |                       50% HP | One-way. A roar of 24 ticks (1.2 s) opens it; no attack lands during the roar.                                                                                                                        |
+| Phase two speed / recovery |                 ×1.3 / ×0.75 | Faster to close, shorter pauses between attacks.                                                                                                                                                      |
+| Phase two windups          |                        ×0.85 | Still readable: the shortest windup is 14 ticks (0.7 s).                                                                                                                                              |
+| Pattern, phase one         |         cleave, cleave, slam | Two quick swings, then a big ring.                                                                                                                                                                    |
+| Pattern, phase two         | cleave, spikes, slam, spikes | Spikes punish standing still at range.                                                                                                                                                                |
 
 | Attack | Damage | Windup (P1) | Recover | Trigger range | Shape                                                                        |
 | ------ | -----: | ----------: | ------: | ------------: | ---------------------------------------------------------------------------- |
@@ -180,6 +180,34 @@ None of these are signed off. They live in `content/boss.json`, `content/quests.
 Every attack marks its circle on the floor when the windup starts and deals damage when the windup ends, only to a player still inside it. Player defence and dodge i-frames apply as for monsters. At 120 HP and 4 defence, a cleave takes 20 and a slam 28: five or six mistakes kill.
 
 Death rules: the player respawns in town at full HP with nothing lost (as in M3). The boss resets to full HP, phase one, idle, when the player dies, leaves the dungeon, or runs past the leash.
+
+#### Waking, the leash, and cheese (M5 QA fix)
+
+- **Any damage wakes the boss** and makes it engage, whatever the distance. A content check (`src/core/content/schema.ts`) also rejects a boss whose aggro is shorter than the player's longest reach plus its body, or whose leash is not longer than its aggro. Before this fix, ranged or magic from about 6.9 tiles killed it with no risk.
+- **From past the leash, damage never sticks.** A boss hit while the player is past the leash resets to full HP on its next step. With the shipped numbers, a player past the leash (11.5) cannot reach the boss at home anyway (reach 9.84).
+- **A leash reset heals fully, on purpose.** Running past the leash mid-fight (into the entry hall) resets the boss to full HP, phase one, at home. That only ever favours the boss, so it cannot be used to whittle it down. It is the "you fled" rule. There is no partial regeneration.
+- Known soft spot: the boss steers around pillars but can briefly catch on one while chasing. It still attacks a player in range, so this costs it a second or two, not the fight.
+
+#### Fight length (re-measured for the M5 QA)
+
+Measured in the sim with the shipped numbers. The boss is hit by non-stop basic attacks (god mode, no dodging, all free points in the style's stat), so real fights are longer:
+
+| Level | Melee |  Magic | Ranged |
+| ----: | ----: | -----: | -----: |
+|     1 |  34 s | 49.6 s | 66.7 s |
+|     3 |  16 s | 25.6 s | 28.9 s |
+|     5 |  10 s | 16.9 s | 17.4 s |
+
+QA measured 17–34 s at the level they tested, which agrees.
+
+#### Dodge margin (proposed, tight)
+
+| Key                                    | Value    | Note                                                                                                                                   |
+| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Shortest gap between two boss landings | 26 ticks | Phase two. The dodge cooldown is 24 ticks: a 2-tick margin.                                                                            |
+| Dodge i-frames against a slam          | 10 ticks | A slam (r 2.4) is hard to walk out of. Dodging through it needs the dodge in the last 10 ticks of its windup (26, or 22 in phase two). |
+
+Both are proposed. The margin is deliberately tight: a player can dodge every hit in phase two only by dodging on cue, and stepping out is the safer answer to cleave and spikes. If playtests find phase two unfair, lengthen `recoverTicks` before touching the dodge.
 
 ### Boss loot (`content/loot.json` → `bossLoot`)
 
@@ -201,15 +229,21 @@ The debug "Force rarity" setting overrides the floor, as for normal drops.
 | Moonleaf for the Healer | Gather 5 Moonleaf herbs | 100 |   30 | Rare accessory |
 | The Warden Below        | Defeat the Cave Warden  | 300 |  150 | Epic weapon    |
 
-| Key                | Value             | Why                                                             |
-| ------------------ | ----------------- | --------------------------------------------------------------- |
-| Giver              | Elder Maren, town | Stands on the `quest-npc` marker.                               |
-| Talk radius        | 2.5 tiles         | The town respawn is inside it, so a new player sees the prompt. |
-| Herb gather radius | 0.6 tiles         | Walk onto the herb.                                             |
-| Herb regrow        | 600 ticks (30 s)  | Eight herbs on the map, so five are always within reach.        |
+| Key                | Value             | Why                                                                                                          |
+| ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Giver              | Elder Maren, town | Stands on the `quest-npc` marker.                                                                            |
+| Talk radius        | 2.5 tiles         | The town respawn is inside it, so a new player sees the prompt.                                              |
+| Herb gather radius | 0.6 tiles         | Walk onto the herb. The sprite is 48×48 with a pale glow (M5 QA), and pulses while the herb quest is active. |
+| Herb regrow        | 600 ticks (30 s)  | Eight herbs on the map, so five are always within reach.                                                     |
 
-Quests are one-time. Only accepted quests count kills or herbs, and abandoning one loses its progress. Herbs are quest progress, not bag items. Gold has no use yet beyond being saved. The two class quests stay disabled (`"enabled": false`, `"continuesIn": "M6"`).
+Quests are one-time. Only accepted quests count kills or herbs, and abandoning one loses its progress. A quest whose objective is met (ready) cannot be abandoned; only the turn-in is left. A turn-in waits until the bag has a free slot, because ground items are not saved: the giver's panel says the bag is full and Turn in stays disabled. Herbs are quest progress, not bag items. Gold has no use yet beyond being saved. The two class quests stay disabled (`"enabled": false`, `"continuesIn": "M6"`).
 
-## Save version 5
+## Save versions 5 and 6
 
 Version 5 adds `gold`, `quests` (id, status, progress), and `world` (`bossDefeated`, `bossKills`). A version 4 save migrates with 0 gold, an empty quest log (every quest available), and the boss unbeaten. Gold, quest progress, and boss kills are clamped into range (`SAVE_LIMITS` in `src/core/save/character.ts`); duplicate quest ids or an unknown status reject the save as corrupt. A save that was migrated or clamped on load is written straight back to IndexedDB.
+
+Version 6 (M5 QA fix) adds `world.bossRespawnTicks`: ticks left before a dead boss may return, 0 when it is alive. A version 5 save migrates with the boss alive. The value is clamped to 72,000 (an hour), and the sim also caps it at the boss's own 1200-tick timer. A dead boss stays dead across a reload for the rest of its timer, and it still only returns while the player is outside the dungeon.
+
+Reload position: a save made inside the boss's leash (the Warden's Hall and the corridor) loads at the dungeon entrance spawn (10, 23.5), not beside the boss. A save anywhere else keeps its position.
+
+A save that cannot be read (bad shape, failed migration, duplicate quest ids, and so on) shows "Your save could not be read, so a new character was started. A copy of the old save was kept." It is copied to `slot-1-corrupt` before the new character's first save overwrites `slot-1`.

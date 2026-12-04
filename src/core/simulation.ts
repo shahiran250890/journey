@@ -1,5 +1,11 @@
 import { CombatSession, type CombatSlice } from './combat/session.ts';
-import { LootSession, freshLootSlice, type KillSite, type LootSlice } from './loot/session.ts';
+import {
+  LootSession,
+  bagIsFull,
+  freshLootSlice,
+  type KillSite,
+  type LootSlice,
+} from './loot/session.ts';
 import {
   emptyEquipment,
   isEquipSlot,
@@ -65,6 +71,10 @@ import { SeededRng } from './rng.ts';
 const ATTACK_STYLES = ['melee', 'magic', 'ranged'] as const;
 
 export type AttackStyle = (typeof ATTACK_STYLES)[number];
+
+/** Shown when a quest reward would not fit in the bag. */
+export const BAG_FULL_TURN_IN =
+  'Your bag is full. Make room for the reward, then turn the quest in.';
 
 export type Command =
   | { type: 'move'; x: number; y: number }
@@ -276,6 +286,20 @@ export class Simulation {
     return this.questRules;
   }
 
+  /** Within the boss's leash of its home: the part of the dungeon a fight happens in. */
+  private inBossHall(zoneId: string, point: Vec): boolean {
+    const boss = this.session?.bossActor(this.state);
+    const def = this.session?.bossDef();
+    if (!boss || !def || boss.zoneId !== zoneId) return false;
+    return Math.hypot(point.x - boss.homeX, point.y - boss.homeY) <= def.leashRadius;
+  }
+
+  /** True when the bag can take one more item (a quest reward needs a free slot). */
+  bagHasRoom(): boolean {
+    if (!this.loot) return true;
+    return !bagIsFull(this.lootSlice(), this.state.lootCapacity);
+  }
+
   enqueue(command: Command): void {
     if (command.type === 'move' || command.type === 'aim') {
       if (!Number.isFinite(command.x) || !Number.isFinite(command.y)) {
@@ -469,7 +493,7 @@ export class Simulation {
 
   toSave(): CharacterSave {
     return {
-      revision: 5,
+      revision: 6,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -487,7 +511,11 @@ export class Simulation {
       nextItemSerial: this.loot?.nextSerial() ?? 1,
       gold: this.state.gold,
       quests: this.state.quests.map((entry) => ({ ...entry })),
-      world: { ...this.state.world },
+      world: {
+        bossDefeated: this.state.world.bossDefeated,
+        bossKills: this.state.world.bossKills,
+        bossRespawnTicks: this.session?.bossRespawnRemaining(this.slice(), this.state.tick) ?? 0,
+      },
     };
   }
 
@@ -521,7 +549,12 @@ export class Simulation {
     this.session?.setGear(this.slice(), this.state.gear);
     this.session?.applyStats(this.slice(), built.stats, false);
     this.state.gold = save.gold;
-    this.state.world = { ...save.world };
+    this.state.world = {
+      bossDefeated: save.world.bossDefeated,
+      bossKills: save.world.bossKills,
+    };
+    // A dead boss stays dead for the rest of its timer across a reload.
+    this.session?.restoreBoss(this.slice(), save.world.bossRespawnTicks, this.state.tick);
     if (this.questRules) {
       this.state.quests = normalizeQuestLog(this.questRules.quests, save.quests).log;
     }
@@ -536,6 +569,12 @@ export class Simulation {
     this.syncXpBar();
     if (!save.placed) return;
     const point = { x: save.x, y: save.y };
+    // Never load inside the boss's hall: a reload mid-fight starts at the
+    // dungeon entrance instead of beside the boss.
+    if (this.inBossHall(save.zoneId, point)) {
+      this.enterZone(save.zoneId, this.spawnId(save.zoneId), this.state.tick);
+      return;
+    }
     if (this.standable(save.zoneId, point)) {
       this.applyTeleport({ type: 'teleport', zoneId: save.zoneId, x: save.x, y: save.y });
       return;
@@ -567,6 +606,7 @@ export class Simulation {
     this.syncXpBar();
     this.state.gold = 0;
     this.state.world = freshWorldProgress();
+    this.session?.restoreBoss(this.slice(), 0, this.state.tick);
     if (this.questRules) this.state.quests = freshQuestLog(this.questRules.quests);
     if (this.zoneMaps.size > 0) {
       this.enterZone(this.homeZone, this.spawnId(this.homeZone), this.state.tick);
@@ -947,6 +987,14 @@ export class Simulation {
     }
     if (command.type === 'turn-in-quest') {
       if (!this.canTalk()) return true;
+      const ready = this.state.quests.find((quest) => quest.id === command.questId);
+      if (ready?.status !== 'ready') return true;
+      // Ground drops are not saved, so a reward never goes to the floor:
+      // the turn-in waits until the bag has a free slot.
+      if (!this.bagHasRoom()) {
+        this.notify(tick, BAG_FULL_TURN_IN);
+        return true;
+      }
       const done = turnInQuest(this.state.quests, rules.quests, command.questId);
       if (!done) return true;
       this.state.quests = done.log;

@@ -31,6 +31,7 @@ export interface M5Probe {
     alive: boolean;
     phase: 1 | 2;
     engaged: boolean;
+    provoked: boolean;
     casting: string | null;
   } | null;
 }
@@ -115,4 +116,74 @@ export async function debugButton(page: Page, name: string): Promise<void> {
 export async function goTown(page: Page): Promise<void> {
   await debugButton(page, 'Town');
   await expect.poll(async () => (await step(page)).zoneId).toBe('town');
+}
+
+export interface Stored {
+  version: number;
+  data: Record<string, unknown>;
+}
+
+export async function readSlot(page: Page): Promise<Stored | null> {
+  return page.evaluate(
+    () =>
+      new Promise<Stored | null>((resolve, reject) => {
+        const open = indexedDB.open('mmorpg-poc', 1);
+        open.onerror = () => reject(open.error ?? new Error('open failed'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const request = db.transaction('saves', 'readonly').objectStore('saves').get('slot-1');
+          request.onsuccess = () => {
+            db.close();
+            resolve((request.result as Stored | undefined) ?? null);
+          };
+          request.onerror = () => reject(request.error ?? new Error('get failed'));
+        };
+      }),
+  );
+}
+
+export async function writeSlot(page: Page, record: Stored): Promise<void> {
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('mmorpg-poc', 1);
+        open.onerror = () => reject(open.error ?? new Error('open failed'));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('saves', 'readwrite');
+          tx.objectStore('saves').put(value, 'slot-1');
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error ?? new Error('put failed'));
+        };
+      }),
+    record,
+  );
+}
+
+/**
+ * Leaves the game for a same-origin page with no game on it, so the game's
+ * unload flush cannot overwrite a record the test is about to plant.
+ */
+export async function leaveGame(page: Page): Promise<void> {
+  await page.route('**/blank-for-save-test', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>blank</title>' }),
+  );
+  await page.goto('/blank-for-save-test');
+}
+
+/** Waits for a freshly loaded page to publish the sim probe and stepper. */
+export async function gameReady(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const target = window as unknown as { __journey?: unknown; __journeyAdvance?: unknown };
+          return target.__journey !== undefined && typeof target.__journeyAdvance === 'function';
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 }

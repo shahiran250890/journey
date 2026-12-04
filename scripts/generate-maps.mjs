@@ -376,15 +376,22 @@ function drawBoss() {
 
 /** A quest herb: a small leafy sprig with a pale flower. */
 function drawHerb() {
-  const img = createImage(30, 30);
+  // Larger and brighter than the M5 sprite so it reads against grass: a pale
+  // glow, silver-mint leaves, and a white flower with a gold heart.
+  const img = createImage(48, 48);
   const footX = img.w / 2;
   const footY = img.h - 1;
-  fillEllipse(img, footX, footY - 2, 9, 3, [0, 0, 0, 60]);
-  fillEllipse(img, footX - 5, footY - 8, 5, 3, paint.leafDark);
-  fillEllipse(img, footX + 5, footY - 9, 5, 3, paint.leaf);
-  fillEllipse(img, footX, footY - 13, 3, 6, paint.leafLight);
-  fillEllipse(img, footX, footY - 21, 4, 4, [236, 226, 250, 255]);
-  fillEllipse(img, footX, footY - 21, 1.6, 1.6, paint.gold);
+  fillEllipse(img, footX, footY - 18, 20, 18, [214, 255, 236, 46]);
+  fillEllipse(img, footX, footY - 18, 14, 13, [230, 255, 244, 52]);
+  fillEllipse(img, footX, footY - 3, 13, 4, [0, 0, 0, 70]);
+  fillEllipse(img, footX - 8, footY - 10, 8, 4, [96, 214, 168, 255]);
+  fillEllipse(img, footX + 8, footY - 11, 8, 4, [140, 236, 196, 255]);
+  fillEllipse(img, footX - 4, footY - 17, 5, 7, [176, 248, 214, 255]);
+  fillEllipse(img, footX + 4, footY - 18, 5, 7, [120, 226, 186, 255]);
+  fillEllipse(img, footX, footY - 30, 8, 7, [255, 255, 255, 255]);
+  fillEllipse(img, footX - 6, footY - 28, 4, 4, [236, 220, 255, 255]);
+  fillEllipse(img, footX + 6, footY - 28, 4, 4, [236, 220, 255, 255]);
+  fillEllipse(img, footX, footY - 30, 3, 3, [255, 210, 63, 255]);
   return img;
 }
 

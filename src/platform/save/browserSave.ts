@@ -3,6 +3,7 @@ import {
   CHARACTER_SAVE_VERSION,
   characterMigrations,
   NEWER_SAVE_BACKUP_SLOT,
+  CORRUPT_SAVE_BACKUP_SLOT,
   parseCharacterSave,
   type CharacterSave,
 } from '../../core/save/character.ts';
@@ -19,6 +20,7 @@ export async function createBrowserSaveStore(
     migrations: characterMigrations,
     parse: (data: unknown) => parseCharacterSave(data, rules),
     backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
+    backupCorruptKey: CORRUPT_SAVE_BACKUP_SLOT,
   };
   if (typeof indexedDB === 'undefined') {
     return createSaveStore({ ...options, backend: createMemoryKeyValueStore() });

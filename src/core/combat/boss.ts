@@ -22,6 +22,7 @@ export function freshBossState(): BossState {
     casting: null,
     nextActionAt: 0,
     roarUntil: 0,
+    provoked: false,
   };
 }
 
@@ -131,15 +132,22 @@ export function stepBoss(boss: MonsterActor, def: BossDef, world: BossWorld): Te
   let telegraphs = world.telegraphs;
   const inZone = world.zoneId === boss.zoneId;
   const playerFromHome = Math.hypot(world.player.x - boss.homeX, world.player.y - boss.homeY);
-  // The fight resets when the player leaves, dies, or runs past the leash.
-  if (!inZone || !world.playerAlive || (state.engaged && playerFromHome > def.leashRadius)) {
-    if (state.engaged || boss.hp < boss.maxHp) return resetBoss(boss, telegraphs);
+  // The fight resets when the player leaves, dies, or is past the leash. A
+  // boss hit from beyond the leash resets too, so damage dealt from out
+  // there never sticks: it heals to full on the same tick.
+  const pastLeash = playerFromHome > def.leashRadius;
+  if (!inZone || !world.playerAlive || ((state.engaged || state.provoked) && pastLeash)) {
+    if (state.engaged || state.provoked || boss.hp < boss.maxHp) {
+      return resetBoss(boss, telegraphs);
+    }
     return telegraphs;
   }
   const tick = world.tick;
   const distance = Math.hypot(world.player.x - boss.x, world.player.y - boss.y);
   if (!state.engaged) {
-    if (distance > def.aggroRadius || playerFromHome > def.leashRadius) return telegraphs;
+    // Any damage wakes it, whatever the distance.
+    const noticed = state.provoked || distance <= def.aggroRadius;
+    if (!noticed || pastLeash) return telegraphs;
     state.engaged = true;
     state.nextActionAt = tick + def.openingDelayTicks;
   }

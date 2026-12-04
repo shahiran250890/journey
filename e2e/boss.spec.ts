@@ -92,9 +92,16 @@ test('dying to the boss sends the player to town with nothing lost and resets th
   await expect.poll(async () => (await step(page)).zoneId).toBe('town');
   const back = await probe(page);
   expect(back.alive).toBe(true);
+  // Leaving the zone resets the fight: full HP, phase 1, asleep, and no longer provoked.
+  const reset = await step(page);
+  expect(reset.boss?.hp).toBe(reset.boss?.maxHp);
+  expect(reset.boss?.phase).toBe(1);
+  expect(reset.boss?.engaged).toBe(false);
+  expect(reset.boss?.provoked).toBe(false);
+  // The Boss room teleport lands inside the 10-tile aggro, so it wakes again, at full HP.
   await debugButton(page, 'Boss room');
   await expect.poll(async () => (await step(page)).zoneId).toBe('dungeon');
   const fresh = await step(page);
   expect(fresh.boss?.hp).toBe(fresh.boss?.maxHp);
-  expect(fresh.boss?.engaged).toBe(false);
+  expect(fresh.boss?.phase).toBe(1);
 });

@@ -866,6 +866,25 @@ export const contentSchema = z
         context.addIssue({ code: 'custom', message: `no item base for ${slot}` });
       }
     }
+    // The boss must notice anything that can hit it: its aggro covers the
+    // player's longest reach (attack range plus hit radius, splash, and the
+    // boss's own body), and the leash is longer than the aggro.
+    const attacks = content.combat.attacks;
+    const playerReach = Math.max(
+      attacks.ranged.range + attacks.ranged.radius + attacks.ranged.splashRadius,
+      attacks.magic.range + attacks.magic.radius + attacks.magic.splashRadius,
+    );
+    if (content.boss.aggroRadius < playerReach + content.boss.bodyRadius) {
+      context.addIssue({
+        code: 'custom',
+        message: `boss aggro ${content.boss.aggroRadius} is shorter than the player's reach ${(
+          playerReach + content.boss.bodyRadius
+        ).toFixed(2)}`,
+      });
+    }
+    if (content.boss.leashRadius <= content.boss.aggroRadius) {
+      context.addIssue({ code: 'custom', message: 'boss leash must be longer than its aggro' });
+    }
     for (const baseId of content.loot.bossLoot['dungeon-boss'].bases) {
       if (!baseIds.has(baseId)) {
         context.addIssue({ code: 'custom', message: `the boss drops unknown base ${baseId}` });

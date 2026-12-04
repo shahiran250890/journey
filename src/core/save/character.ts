@@ -20,10 +20,12 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 5;
+export const CHARACTER_SAVE_VERSION = 6;
 export const CHARACTER_SLOT = 'slot-1';
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
+/** A save that could not be read is copied here before a fresh character starts. */
+export const CORRUPT_SAVE_BACKUP_SLOT = 'slot-1-corrupt';
 
 const statBlock = z
   .object({
@@ -164,6 +166,8 @@ export const SAVE_LIMITS = {
   gold: 999_999_999,
   questProgress: 10_000,
   bossKills: 1_000_000,
+  /** One hour at 20 ticks per second; the sim also caps it at the boss's own timer. */
+  bossRespawnTicks: 72_000,
   quests: 32,
 } as const;
 
@@ -178,22 +182,38 @@ const questEntrySchema = z
   })
   .strict();
 
-const characterSaveSchema = z
+const clampedInt = (limit: number) =>
+  z
+    .number()
+    .int()
+    .transform((value) => Math.min(limit, Math.max(0, value)));
+
+const version5Fields = {
+  ...version4Fields,
+  gold: clampedInt(SAVE_LIMITS.gold),
+  quests: z.array(questEntrySchema).max(SAVE_LIMITS.quests),
+};
+
+const characterSaveV5Schema = z
   .object({
     revision: z.literal(5),
-    ...version4Fields,
-    gold: z
-      .number()
-      .int()
-      .transform((value) => Math.min(SAVE_LIMITS.gold, Math.max(0, value))),
-    quests: z.array(questEntrySchema).max(SAVE_LIMITS.quests),
+    ...version5Fields,
+    world: z
+      .object({ bossDefeated: z.boolean(), bossKills: clampedInt(SAVE_LIMITS.bossKills) })
+      .strict(),
+  })
+  .strict();
+
+const characterSaveSchema = z
+  .object({
+    revision: z.literal(6),
+    ...version5Fields,
     world: z
       .object({
         bossDefeated: z.boolean(),
-        bossKills: z
-          .number()
-          .int()
-          .transform((value) => Math.min(SAVE_LIMITS.bossKills, Math.max(0, value))),
+        bossKills: clampedInt(SAVE_LIMITS.bossKills),
+        /** Ticks until a dead boss may return; 0 means it is alive. */
+        bossRespawnTicks: clampedInt(SAVE_LIMITS.bossRespawnTicks),
       })
       .strict(),
   })
@@ -206,7 +226,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 5,
+    revision: 6,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -224,7 +244,7 @@ export function freshCharacterSave(): CharacterSave {
     nextItemSerial: 1,
     gold: 0,
     quests: [],
-    world: { bossDefeated: false, bossKills: 0 },
+    world: { bossDefeated: false, bossKills: 0, bossRespawnTicks: 0 },
   };
 }
 
@@ -346,6 +366,19 @@ export const characterMigrations: readonly Migration[] = [
         gold: 0,
         quests: [],
         world: { bossDefeated: false, bossKills: 0 },
+      };
+    },
+  },
+  {
+    fromVersion: 5,
+    toVersion: 6,
+    migrate(data) {
+      // Version 6 saves the boss's respawn timer. A version 5 boss loads alive.
+      const save = characterSaveV5Schema.parse(data);
+      return {
+        ...save,
+        revision: 6 as const,
+        world: { ...save.world, bossRespawnTicks: 0 },
       };
     },
   },

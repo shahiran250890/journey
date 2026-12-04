@@ -799,8 +799,10 @@ export class WorldScene extends Phaser.Scene {
       }
       const ready = herb.readyAt <= state.tick;
       sprite.setVisible(ready);
-      // Bright while the herb quest wants them, faint otherwise.
-      sprite.setAlpha(gathering ? 1 : 0.45);
+      // Bright and gently pulsing while the herb quest wants them, dimmer otherwise.
+      const pulse = 1 + Math.sin(state.tick / 6) * 0.06;
+      sprite.setScale(gathering ? 1.15 * pulse : 1);
+      sprite.setAlpha(gathering ? 1 : 0.6);
     }
   }
 
@@ -986,6 +988,7 @@ function bossProbe(state: WorldState): Record<string, unknown> | null {
     alive: boss.alive,
     phase: boss.boss.phase,
     engaged: boss.boss.engaged,
+    provoked: boss.boss.provoked,
     casting: boss.boss.casting,
   };
 }
@@ -1017,6 +1020,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     giverName: rules?.giver.name ?? '',
     nearGiver: state.nearQuestGiver,
     gold: state.gold,
+    bagFull: !sim.bagHasRoom(),
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive

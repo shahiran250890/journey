@@ -10,7 +10,8 @@ import { Simulation, type WorldState } from '../simulation.ts';
 import { parseTiledMap } from '../world/tiled.ts';
 import { bossPattern, freshBossState, nextBossAttack } from './boss.ts';
 import { bossFromContent, combatOptionsFromContent } from './setup.ts';
-import type { MonsterActor } from './types.ts';
+import type { BossDef, MonsterActor } from './types.ts';
+import { contentSchema } from '../content/schema.ts';
 
 const content = loadShippedContent();
 const external = {
@@ -24,7 +25,9 @@ const maps = ['town', 'overworld', 'dungeon'].map((name) =>
 );
 const bossDef = bossFromContent(content, maps).boss;
 
-function world(seed = 11): Simulation {
+function world(seed = 11, patch: Partial<BossDef> = {}): Simulation {
+  const combat = combatOptionsFromContent(content, maps);
+  if (combat.boss) combat.boss = { ...combat.boss, ...patch };
   return new Simulation({
     seed,
     moveSpeedPerTick: content.world.moveSpeedPerTick,
@@ -34,7 +37,7 @@ function world(seed = 11): Simulation {
     startingSpawn: 'default',
     bodyRadius: content.world.playerRadius,
     transitionLockTicks: content.world.transitionLockTicks,
-    combat: combatOptionsFromContent(content, maps),
+    combat,
     progression: progressionRulesFromContent(content.progression, content.combat.feedbackTicks),
     loot: lootRulesFromContent(content),
     quests: questRulesFromContent(content, maps),
@@ -280,5 +283,134 @@ describe('dungeon boss', () => {
         nextId: () => 'x',
       }),
     ).toEqual([]);
+  });
+
+  it("covers the player's longest reach with its aggro and keeps the leash longer", () => {
+    if (!bossDef) throw new Error('no boss');
+    const attacks = content.combat.attacks;
+    const reach = Math.max(
+      attacks.ranged.range + attacks.ranged.radius + attacks.ranged.splashRadius,
+      attacks.magic.range + attacks.magic.radius + attacks.magic.splashRadius,
+    );
+    expect(bossDef.aggroRadius).toBeGreaterThanOrEqual(reach + bossDef.bodyRadius);
+    expect(bossDef.leashRadius).toBeGreaterThan(bossDef.aggroRadius);
+    // From past the leash the player cannot reach the boss at home at all.
+    expect(bossDef.leashRadius - reach - bossDef.bodyRadius).toBeGreaterThan(0);
+    // Content with the old 5.5 aggro is rejected.
+    const raw = JSON.parse(readFileSync('content/boss.json', 'utf8')) as Record<string, unknown>;
+    const shipped = { ...content, boss: { ...raw, aggroRadius: 5.5 } };
+    const parsed = contentSchema.safeParse(shipped);
+    expect(parsed.success).toBe(false);
+  });
+
+  it('wakes on any damage, even from beyond its aggro range (QA p7)', () => {
+    if (!bossDef) throw new Error('no boss');
+    // A short aggro isolates the rule: the player shoots from 6.9 tiles.
+    const sim = world(5, { aggroRadius: 3 });
+    sim.enqueue({ type: 'set-level', level: 3 });
+    sim.tick();
+    sim.enqueue({ type: 'teleport', zoneId: 'dungeon', x: 10, y: 11.9 });
+    idle(sim, 2);
+    expect(boss(sim.getState()).boss?.engaged).toBe(false);
+    let woke = -1;
+    for (let tick = 0; tick < 200 && woke < 0; tick += 1) {
+      const warden = boss(sim.getState());
+      sim.enqueue({ type: 'aim', x: warden.x, y: warden.y });
+      sim.enqueue({ type: 'attack', style: 'ranged' });
+      sim.tick();
+      if (boss(sim.getState()).boss?.engaged) woke = tick;
+    }
+    expect(woke).toBeGreaterThanOrEqual(0);
+    expect(boss(sim.getState()).hp).toBeLessThan(bossDef.hp);
+    expect(sim.getState().notices.some((notice) => /awakens/.test(notice.text))).toBe(true);
+    // It comes for the player and attacks: the kill is no longer free.
+    const hp = sim.getState().vitals.hp;
+    waitFor(sim, (state) => state.vitals.hp < hp, 600);
+  });
+
+  it('never keeps damage dealt from past the leash (QA leash cheese)', () => {
+    if (!bossDef) throw new Error('no boss');
+    // A short leash puts the player past it while still in arrow range.
+    const sim = world(5, { aggroRadius: 3, leashRadius: 4 });
+    sim.enqueue({ type: 'teleport', zoneId: 'dungeon', x: 10, y: 11.9 });
+    idle(sim, 2);
+    let worst = 0;
+    let hits = 0;
+    for (let tick = 0; tick < 300; tick += 1) {
+      const warden = boss(sim.getState());
+      sim.enqueue({ type: 'aim', x: warden.x, y: warden.y });
+      sim.enqueue({ type: 'attack', style: 'ranged' });
+      sim.tick();
+      const after = boss(sim.getState());
+      if (after.hp < after.maxHp) hits += 1;
+      worst = Math.max(worst, after.maxHp - after.hp);
+      expect(after.boss?.engaged).toBe(false);
+    }
+    // Hits land, but each one is healed by the next step: nothing accumulates.
+    expect(hits).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(30);
+    idle(sim, 2);
+    expect(boss(sim.getState()).hp).toBe(bossDef.hp);
+    expect(boss(sim.getState()).alive).toBe(true);
+  });
+
+  it('heals fully when the player runs past the leash mid-fight (documented)', () => {
+    if (!bossDef) throw new Error('no boss');
+    const sim = world();
+    engage(sim);
+    idle(sim, 2);
+    sim.enqueue({ type: 'set-boss-hp', hp: 250 });
+    idle(sim, 2);
+    expect(boss(sim.getState()).boss?.phase).toBe(2);
+    // The corridor mouth into the entry hall is past the 11.5 leash.
+    sim.enqueue({ type: 'teleport', zoneId: 'dungeon', x: 10, y: 17.5 });
+    idle(sim, 2);
+    const reset = boss(sim.getState());
+    expect(reset.hp).toBe(bossDef.hp);
+    expect(reset.boss?.phase).toBe(1);
+    expect(reset.boss?.engaged).toBe(false);
+    expect(reset.x).toBe(bossDef.home.x);
+    expect(reset.y).toBe(bossDef.home.y);
+  });
+
+  it('keeps a dead boss dead across a save, and loads the player outside the hall', () => {
+    if (!bossDef) throw new Error('no boss');
+    const sim = world();
+    engage(sim);
+    idle(sim, 2);
+    sim.enqueue({ type: 'kill-boss' });
+    idle(sim, 100);
+    const save = sim.toSave();
+    expect(save.zoneId).toBe('dungeon');
+    expect(save.world.bossRespawnTicks).toBeGreaterThan(bossDef.respawnTicks - 110);
+    expect(save.world.bossRespawnTicks).toBeLessThanOrEqual(bossDef.respawnTicks - 90);
+    const next = world();
+    next.restore(save);
+    idle(next, 1);
+    const state = next.getState();
+    expect(boss(state).alive).toBe(false);
+    // Saved inside the Warden's Hall: loaded at the dungeon entrance instead.
+    const entry = maps.find((map) => map.id === 'dungeon')?.spawns.find((s) => s.id === 'default');
+    expect(state.zoneId).toBe('dungeon');
+    expect(state.player.x).toBeCloseTo(entry?.x ?? 0, 5);
+    expect(state.player.y).toBeCloseTo(entry?.y ?? 0, 5);
+    // It stays dead for the rest of its timer, then returns once the player is out.
+    idle(next, bossDef.respawnTicks);
+    expect(boss(next.getState()).alive).toBe(false);
+    next.enqueue({ type: 'teleport', zoneId: 'town', spawnId: 'default' });
+    idle(next, 2);
+    expect(boss(next.getState()).alive).toBe(true);
+
+    // A save outside the hall keeps its position, and a live boss saves no timer.
+    const live = world();
+    live.enqueue({ type: 'teleport', zoneId: 'dungeon', x: 10, y: 20 });
+    idle(live, 2);
+    const kept = live.toSave();
+    expect(kept.world.bossRespawnTicks).toBe(0);
+    const again = world();
+    again.restore(kept);
+    idle(again, 1);
+    expect(again.getState().player.y).toBeCloseTo(20, 5);
+    expect(boss(again.getState()).alive).toBe(true);
   });
 });

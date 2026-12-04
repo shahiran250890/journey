@@ -10,7 +10,7 @@ import { createBrowserSaveStore } from './platform/save/browserSave.ts';
 import './style.css';
 import { patchDebug } from './ui/debugStore.ts';
 import { mountUi } from './ui/mountUi.tsx';
-import { NEWER_SAVE_MESSAGE, setSaveNotice } from './ui/saveNotice.ts';
+import { CORRUPT_SAVE_MESSAGE, NEWER_SAVE_MESSAGE, setSaveNotice } from './ui/saveNotice.ts';
 
 const WORLD_SEED = 1;
 
@@ -56,7 +56,11 @@ async function main(): Promise<void> {
           loaded.repaired || canonicalJson(loaded.save) !== canonicalJson(simulation.toSave());
       } catch (error) {
         console.warn('Save is corrupt. Starting a fresh character.', error);
+        simulation.resetToNewCharacter();
+        setSaveNotice(CORRUPT_SAVE_MESSAGE);
       }
+    } else if (loaded.kind === 'corrupt') {
+      setSaveNotice(CORRUPT_SAVE_MESSAGE);
     } else if (loaded.kind === 'newer') {
       setSaveNotice(NEWER_SAVE_MESSAGE);
       autosave.pause();

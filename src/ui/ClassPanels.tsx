@@ -27,20 +27,29 @@ export function SkillBar(props: { tickHz: number; onUse: (slot: 0 | 1 | 2) => vo
           ? 'Legendary+'
           : cooling
             ? `${(skill.cooldownLeft / props.tickHz).toFixed(1)}s`
-            : 'Ready';
+            : !skill.affordable
+              ? 'No mana'
+              : 'Ready';
+        const classes = ['skill-slot'];
+        if (!skill.unlocked) classes.push('skill-locked');
+        if (cooling) classes.push('skill-cooling');
+        if (skill.unlocked && !skill.affordable) classes.push('skill-no-mana');
+        if (skill.refused) classes.push('skill-refused');
         return (
           <button
             key={skill.id}
             type="button"
-            className={`skill-slot${skill.unlocked ? '' : ' skill-locked'}${cooling ? ' skill-cooling' : ''}`}
+            className={classes.join(' ')}
             data-skill={skill.id}
-            aria-label={`${skill.key} ${skill.name} ${label}`}
+            aria-label={`${skill.key} ${skill.name} ${label}, ${skill.manaCost} mana`}
             disabled={!skill.unlocked}
             onClick={() => props.onUse(index as 0 | 1 | 2)}
           >
             <span className="skill-key">{skill.key}</span>
             <span className="skill-name">{skill.name}</span>
-            <span className="skill-state">{label}</span>
+            <span className="skill-state">
+              {label} · <span className="skill-cost">{skill.manaCost} MP</span>
+            </span>
             {cooling ? (
               <span className="skill-shade" style={{ height: `${share * 100}%` }} />
             ) : null}
@@ -99,7 +108,8 @@ export function ClassChoiceRoot(props: {
         {choices.map((option) => (
           <li key={option.id} data-class={option.id}>
             <h2>{option.name}</h2>
-            <p className="debug-note">Needs {option.requirement}</p>
+            {/* The Calling's reward has no stat requirement, so only Path A shows it. */}
+            {view.pending ? null : <p className="debug-note">Needs {option.requirement}</p>}
             <p className="debug-note">Skills: {option.skills.join(', ')}</p>
             <button
               type="button"

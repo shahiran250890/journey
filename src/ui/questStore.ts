@@ -76,7 +76,15 @@ export function setQuestState(next: QuestState): void {
   for (const listener of listeners) listener();
 }
 
-export function questObjective(quest: QuestView): string {
+/** US-15: a classless-only quest while the player has a class (or a class to pick). */
+export function classlessOnly(quest: QuestView, classed: boolean): boolean {
+  return classed && quest.requiresClassless && quest.status !== 'done';
+}
+
+export function questObjective(quest: QuestView, classed = false): string {
+  if (classlessOnly(quest, classed)) {
+    return 'Classless only: progress does not count while you have a class';
+  }
   if (quest.kind === 'dungeon')
     return quest.progress >= quest.count ? 'Boss defeated' : 'Defeat the boss';
   if (quest.category === 'town') return `${quest.progress}/${quest.count} bandits driven off`;

@@ -258,6 +258,7 @@ async function main(): Promise<void> {
       onSetClass: (classId, rarity) =>
         enqueueSafely(simulation, { type: 'set-class', classId, rarity }),
       onResetClassQuests: () => enqueueSafely(simulation, { type: 'reset-class-quests' }),
+      onRefillMana: () => enqueueSafely(simulation, { type: 'refill-mana' }),
       onSetExtraSkills: (enabled) =>
         enqueueSafely(simulation, { type: 'set-extra-skill-unlock', enabled }),
       onSpawnClassChange: (rarity) =>

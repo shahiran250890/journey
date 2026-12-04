@@ -10,6 +10,11 @@ export interface SkillView {
   unlocked: boolean;
   cooldownLeft: number;
   cooldownTicks: number;
+  /** Mana the skill costs, and whether the bar holds that much now. */
+  manaCost: number;
+  affordable: boolean;
+  /** Just refused for lack of mana: the slot flashes. */
+  refused: boolean;
 }
 
 export interface ClassOption {

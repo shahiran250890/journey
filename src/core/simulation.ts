@@ -1,3 +1,4 @@
+import { withArticle } from './text.ts';
 import { CombatSession, type CombatSlice } from './combat/session.ts';
 import {
   LootSession,
@@ -1404,7 +1405,7 @@ export class Simulation {
     if (next && rules) {
       this.notify(
         tick,
-        `You are now a ${rarityLabel(next.rarity)} ${classDef(rules, next.id).name}`,
+        `You are now ${withArticle(`${rarityLabel(next.rarity)} ${classDef(rules, next.id).name}`)}`,
       );
     } else {
       this.notify(tick, 'You are classless');

@@ -1,0 +1,265 @@
+import { expect, test, type Page } from '@playwright/test';
+import { QUEST, debugButton, gameReady, readSlot, start, talk } from './m5.helpers.ts';
+import { CLASS_QUEST, aimAt, bossOf, castWithKey, probe6, setClass, step6 } from './m6.helpers.ts';
+
+const giver = (page: Page) => page.getByRole('dialog', { name: 'Elder Maren' });
+const questItem = (page: Page, title: string) => giver(page).getByRole('listitem', { name: title });
+
+async function questIs(page: Page, id: string): Promise<string | undefined> {
+  return (await step6(page)).quests.find((quest) => quest.id === id)?.status;
+}
+
+async function enterBossFight(page: Page): Promise<void> {
+  await page.getByRole('checkbox', { name: 'God mode' }).click();
+  await expect(page.locator('.hud-cooldowns')).toContainText('God mode');
+  await debugButton(page, 'Boss room');
+  await expect.poll(async () => (await step6(page)).zoneId).toBe('dungeon');
+  await expect
+    .poll(async () => (await step6(page, 0, -1, 4)).boss?.engaged ?? false, { timeout: 20_000 })
+    .toBe(true);
+  // Stand still until the boss walks (or charges) into melee range.
+  await expect
+    .poll(
+      async () => {
+        const now = await step6(page, 0, 0, 4);
+        return now.boss ? Math.hypot(now.boss.x - now.x, now.boss.y - now.y) : 99;
+      },
+      { timeout: 20_000 },
+    )
+    .toBeLessThan(1.9);
+}
+
+/** Casts each skill on its key at the boss and checks the boss took damage. */
+async function castAll(page: Page, casts: [string, string][]): Promise<void> {
+  for (const [key, skillId] of casts) {
+    const before = await probe6(page);
+    if (!before.boss) throw new Error('no boss');
+    await aimAt(page, before.boss.x, before.boss.y);
+    const cast = await castWithKey(page, key, skillId);
+    expect(cast.skills.find((skill) => skill.id === skillId)?.cooldownLeft).toBeGreaterThan(0);
+    // Pulses and delayed strikes land within ~40 ticks.
+    await expect
+      .poll(async () => (await step6(page, 0, 0, 4)).boss?.hp ?? 0, { timeout: 15_000 })
+      .toBeLessThan(before.boss.hp);
+  }
+}
+
+test('Path A: reaching the stat threshold offers a class and the choice is saved', async ({
+  page,
+}) => {
+  await start(page);
+  await page.getByRole('textbox', { name: 'Level' }).fill('20');
+  await debugButton(page, 'Set level');
+  await expect.poll(async () => (await step6(page)).level).toBe(20);
+  // Level 20: 48 in every stat. Twelve points in STR reach Warrior's STR 60 + VIT 40.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('KeyC');
+  const sheet = page.getByRole('dialog', { name: 'Character sheet' });
+  for (let point = 0; point < 12; point += 1) {
+    await sheet.getByRole('button', { name: 'Increase STR' }).click();
+  }
+  await sheet.getByRole('button', { name: 'Confirm' }).click();
+  const choice = page.getByRole('dialog', { name: 'Choose a class' });
+  await expect(choice).toBeVisible();
+  await expect(choice.getByRole('button', { name: 'Become Warrior' })).toBeVisible();
+  await expect(choice.getByRole('button', { name: 'Become Archer' })).toHaveCount(0);
+  await choice.getByRole('button', { name: 'Become Warrior' }).click();
+  await expect.poll(async () => (await step6(page)).characterClass?.id).toBe('warrior');
+  const classed = await probe6(page);
+  // Path A rolls a rarity from the normal weights.
+  expect(['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythical', 'unique']).toContain(
+    classed.characterClass?.rarity,
+  );
+  await expect(page.getByRole('region', { name: 'Class skills' })).toContainText('Cleave');
+  await expect(page.getByRole('region', { name: 'Class skills' })).toContainText('Shield Bash');
+  await page.keyboard.press('Escape');
+
+  await debugButton(page, 'Save now');
+  await expect
+    .poll(async () => ((await readSlot(page))?.data.class as { id: string } | null)?.id)
+    .toBe('warrior');
+  await page.reload();
+  await gameReady(page);
+  await expect
+    .poll(async () => (await probe6(page)).characterClass)
+    .toEqual(classed.characterClass);
+});
+
+test('Path B and the one-time Class Change quest', async ({ page }) => {
+  await start(page);
+  await talk(page);
+  await expect(questItem(page, 'The Calling')).toBeVisible();
+  await expect(questItem(page, 'The Unbinding Stone')).toBeVisible();
+  await questItem(page, 'The Calling').getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('active');
+  await questItem(page, 'The Unbinding Stone').getByRole('button', { name: 'Accept' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.unbinding)).toBe('active');
+  await page.keyboard.press('Escape');
+
+  // A classed character cannot turn in The Calling.
+  await setClass(page, 'warrior', 'common');
+  await page.getByRole('button', { name: 'Complete The Calling' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('ready');
+  await talk(page);
+  await expect(questItem(page, 'The Calling').getByRole('alert')).toContainText(
+    'already have a class',
+  );
+  await expect(
+    questItem(page, 'The Calling').getByRole('button', { name: 'Turn in' }),
+  ).toBeDisabled();
+
+  // The Unbinding Stone pays a Class Change item, once.
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Complete The Unbinding Stone' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.unbinding)).toBe('ready');
+  await talk(page);
+  await questItem(page, 'The Unbinding Stone').getByRole('button', { name: 'Turn in' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.unbinding)).toBe('done');
+  const paid = await probe6(page);
+  const stone = paid.bag.find((item) => item.slot === 'consumable');
+  expect(stone?.name).toBe('Class Change');
+  expect(['epic', 'legendary', 'mythical', 'unique']).toContain(stone?.rarity);
+  await expect(
+    questItem(page, 'The Unbinding Stone').getByRole('button', { name: 'Accept' }),
+  ).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Use it: confirm, then classless. Level, gear and quests stay.
+  await page.keyboard.press('KeyI');
+  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  await inventory.getByRole('listitem', { name: /Class Change/ }).click();
+  await inventory.getByRole('button', { name: 'Use', exact: true }).click();
+  const confirm = page.getByRole('alertdialog', { name: 'Confirm Class Change' });
+  await confirm.getByRole('button', { name: 'Become classless' }).click();
+  await expect.poll(async () => (await step6(page)).characterClass).toBeNull();
+  expect((await probe6(page)).bag.some((item) => item.slot === 'consumable')).toBe(false);
+  await page.keyboard.press('Escape');
+
+  // Now The Calling turns in and offers the choice of all three classes.
+  await talk(page);
+  await questItem(page, 'The Calling').getByRole('button', { name: 'Turn in' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('done');
+  const choice = page.getByRole('dialog', { name: 'Choose a class' });
+  await expect(choice).toBeVisible();
+  for (const name of ['Warrior', 'Archer', 'Mage']) {
+    await expect(choice.getByRole('button', { name: `Become ${name}` })).toBeVisible();
+  }
+  await choice.getByRole('button', { name: 'Become Mage' }).click();
+  await expect.poll(async () => (await step6(page)).characterClass?.id).toBe('mage');
+  const mage = await probe6(page);
+  expect(['legendary', 'mythical', 'unique']).toContain(mage.characterClass?.rarity);
+  expect(mage.skills.map((skill) => skill.unlocked)).toEqual([true, true, true]);
+
+  // Saved and reloaded: the town quest stays done and cannot be taken again.
+  await debugButton(page, 'Save now');
+  await expect
+    .poll(async () => ((await readSlot(page))?.data.class as { id: string } | null)?.id)
+    .toBe('mage');
+  await page.reload();
+  await gameReady(page);
+  await expect.poll(async () => (await step6(page)).characterClass?.id).toBe('mage');
+  expect(await questIs(page, CLASS_QUEST.unbinding)).toBe('done');
+  await debugButton(page, 'Reset quests');
+  expect(await questIs(page, CLASS_QUEST.unbinding)).toBe('done');
+  expect(await questIs(page, QUEST.wolves)).toBe('available');
+});
+
+test('Warrior: Cleave, Shield Bash and Whirlwind hit the boss; Bash stuns it', async ({ page }) => {
+  await start(page);
+  await enterBossFight(page);
+  await setClass(page, 'warrior', 'legendary');
+  await castAll(page, [['KeyQ', 'cleave']]);
+  const before = await probe6(page);
+  if (!before.boss) throw new Error('no boss');
+  await aimAt(page, before.boss.x, before.boss.y);
+  await castWithKey(page, 'KeyF', 'shield-bash');
+  const bashed = await step6(page, 0, 0, 1);
+  expect(bossOf(bashed)?.stunned).toBe(true);
+  expect(bashed.boss?.hp ?? 0).toBeLessThan(before.boss.hp);
+  await castAll(page, [['KeyR', 'whirlwind']]);
+});
+
+test('Archer: Multi-Shot, Roll Back and Arrow Rain hit the boss', async ({ page }) => {
+  await start(page);
+  await enterBossFight(page);
+  await setClass(page, 'archer', 'legendary');
+  await castAll(page, [
+    ['KeyQ', 'multi-shot'],
+    ['KeyF', 'roll-back'],
+    ['KeyR', 'arrow-rain'],
+  ]);
+});
+
+test('Mage: Fireball, Frost Nova and Meteor hit the boss; Nova slows it', async ({ page }) => {
+  await start(page);
+  await enterBossFight(page);
+  await setClass(page, 'mage', 'legendary');
+  await castAll(page, [['KeyQ', 'fireball']]);
+  await castAll(page, [['KeyF', 'frost-nova']]);
+  expect(bossOf(await probe6(page))?.slowed).toBe(true);
+  await castAll(page, [['KeyR', 'meteor']]);
+});
+
+test('an Epic class has R locked until the debug unlock', async ({ page }) => {
+  await start(page);
+  await setClass(page, 'archer', 'epic');
+  const bar = page.getByRole('region', { name: 'Class skills' });
+  await expect(bar.getByRole('button', { name: /^R Arrow Rain Legendary\+/ })).toBeDisabled();
+  const unlock = page.getByRole('checkbox', { name: 'Unlock Legendary+ skills at any rarity' });
+  await unlock.click();
+  await expect(unlock).toBeChecked();
+  await expect(bar.getByRole('button', { name: 'R Arrow Rain Ready' })).toBeEnabled();
+  await debugButton(page, 'Make classless');
+  await expect(bar).toBeHidden();
+  // Classless: R is the old debug respawn key again, and Q does nothing.
+  await page.keyboard.press('KeyQ');
+  expect((await step6(page)).lastSkill).toBeNull();
+});
+
+test('the boss closes the gap in phase one with a telegraphed charge or volley', async ({
+  page,
+}) => {
+  await start(page);
+  await page.getByRole('checkbox', { name: 'God mode' }).click();
+  await debugButton(page, 'Boss room');
+  await expect.poll(async () => (await step6(page)).zoneId).toBe('dungeon');
+  await expect
+    .poll(async () => (await step6(page, 0, -1, 4)).boss?.engaged ?? false, { timeout: 20_000 })
+    .toBe(true);
+  // Back off to 5+ tiles and keep that distance: the boss must answer at range.
+  const seen = new Set<string>();
+  await expect
+    .poll(
+      async () => {
+        const now = await step6(page, 0, 0, 2);
+        if (!now.boss) return false;
+        const distance = Math.hypot(now.boss.x - now.x, now.boss.y - now.y);
+        if (distance < 5) await step6(page, 0, 1, 3);
+        for (const mark of now.telegraphs) {
+          if (distance >= 3.5) seen.add(mark.attack);
+        }
+        return seen.has('charge') || seen.has('volley');
+      },
+      { timeout: 30_000, intervals: [50] },
+    )
+    .toBe(true);
+  expect((await probe6(page)).boss?.phase).toBe(1);
+});
+
+test('boss drops survive a reload straight after the kill', async ({ page }) => {
+  await start(page);
+  await page.getByRole('checkbox', { name: 'God mode' }).click();
+  await debugButton(page, 'Boss room');
+  await expect.poll(async () => (await step6(page)).zoneId).toBe('dungeon');
+  await debugButton(page, 'Kill boss');
+  await expect.poll(async () => (await step6(page)).ground.length).toBeGreaterThanOrEqual(2);
+  const drops = (await probe6(page)).ground.map((item) => item.name).sort();
+  await debugButton(page, 'Save now');
+  await expect
+    .poll(async () => ((await readSlot(page))?.data.ground as unknown[] | undefined)?.length ?? 0)
+    .toBe(drops.length);
+  await page.reload();
+  await gameReady(page);
+  await expect.poll(async () => (await step6(page)).zoneId, { timeout: 15_000 }).toBe('dungeon');
+  expect((await probe6(page)).ground.map((item) => item.name).sort()).toEqual(drops);
+});

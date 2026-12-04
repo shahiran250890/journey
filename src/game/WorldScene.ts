@@ -207,6 +207,18 @@ export class WorldScene extends Phaser.Scene {
       location?: { search: string };
     };
     if (!simProbeEnabled(target.location?.search ?? '', target.__journeyProbe)) return;
+    // Page coordinates of a world point, so tests can aim the mouse at a target.
+    (target as { __journeyScreen?: unknown }).__journeyScreen = (x: number, y: number) => {
+      const camera = this.cameras.main;
+      const point = isoProject(x, y, this.metrics);
+      const rect = this.game.canvas.getBoundingClientRect();
+      const scaleX = rect.width / this.game.canvas.width;
+      const scaleY = rect.height / this.game.canvas.height;
+      return {
+        x: rect.left + (point.x - camera.worldView.x) * camera.zoom * scaleX,
+        y: rect.top + (point.y - camera.worldView.y) * camera.zoom * scaleY,
+      };
+    };
     target.__journeyAdvance = (x: number, y: number, steps = 1) => {
       const sim = this.sim;
       if (!sim) throw new Error('simulation is not ready');

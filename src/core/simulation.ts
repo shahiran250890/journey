@@ -1,5 +1,5 @@
 import { CombatSession, type CombatSlice } from './combat/session.ts';
-import { LootSession, freshLootSlice, type LootSlice } from './loot/session.ts';
+import { LootSession, freshLootSlice, type KillSite, type LootSlice } from './loot/session.ts';
 import {
   emptyEquipment,
   isEquipSlot,
@@ -11,6 +11,7 @@ import {
   type LootNotice,
   type LootRules,
 } from './loot/types.ts';
+import { createBossActor } from './combat/boss.ts';
 import { spawnCampMonsters } from './combat/spawn.ts';
 import { dormantVitals, type CombatOptions } from './combat/types.ts';
 import type {
@@ -18,8 +19,27 @@ import type {
   MonsterActor,
   ProjectileActor,
   SwingState,
+  Telegraph,
   Vitals,
 } from './combat/types.ts';
+import {
+  abandonQuest,
+  acceptQuest,
+  completeQuestObjective,
+  freshQuestLog,
+  normalizeQuestLog,
+  recordProgress,
+  turnInQuest,
+  wantsProgress,
+} from './quests/log.ts';
+import {
+  freshWorldProgress,
+  withinTalkRange,
+  type HerbNode,
+  type QuestEntry,
+  type QuestRules,
+  type WorldProgress,
+} from './quests/types.ts';
 import {
   applyLevelUp,
   confirmAllocation,
@@ -70,7 +90,15 @@ export type Command =
   | { type: 'set-forced-rarity'; rarity: string | null }
   | { type: 'equip'; instanceId: string }
   | { type: 'unequip'; slot: string }
-  | { type: 'drop-item'; instanceId: string };
+  | { type: 'drop-item'; instanceId: string }
+  | { type: 'accept-quest'; questId: string }
+  | { type: 'turn-in-quest'; questId: string }
+  | { type: 'abandon-quest'; questId: string }
+  | { type: 'complete-quest'; questId: string }
+  | { type: 'reset-quests' }
+  | { type: 'set-boss-phase'; phase: 1 | 2 }
+  | { type: 'set-boss-hp'; hp: number }
+  | { type: 'kill-boss' };
 
 export interface ZoneTransition {
   fromZone: string;
@@ -111,6 +139,13 @@ export interface WorldState {
   notices: LootNotice[];
   gear: GearMods;
   lootCapacity: number;
+  telegraphs: Telegraph[];
+  gold: number;
+  quests: QuestEntry[];
+  herbs: HerbNode[];
+  world: WorldProgress;
+  /** True while the player stands close enough to talk to the quest giver. */
+  nearQuestGiver: boolean;
 }
 
 export interface SimulationOptions {
@@ -126,6 +161,7 @@ export interface SimulationOptions {
   combat?: CombatOptions;
   progression?: ProgressionRules;
   loot?: LootRules;
+  quests?: QuestRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -149,6 +185,7 @@ export class Simulation {
   private readonly session: CombatSession | null;
   private readonly loot: LootSession | null;
   private readonly progression: ProgressionRules | undefined;
+  private readonly questRules: QuestRules | undefined;
   private state: WorldState;
   private previous: WorldState;
   private pendingMove: { x: number; y: number } | null = null;
@@ -185,6 +222,7 @@ export class Simulation {
     this.loot = options.loot ? new LootSession(options.loot, this.rng) : null;
     this.loot?.setPlacer((zone, from, to) => this.placeDrop(zone, from, to));
     this.progression = options.progression;
+    this.questRules = options.quests;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
       AGI: 10,
@@ -203,22 +241,39 @@ export class Simulation {
       vitals: this.session ? this.session.initialVitals() : dormantVitals(),
       progress: this.freshProgress(startingStats),
       monsters: options.combat
-        ? spawnCampMonsters(
-            options.combat.monsters,
-            options.combat.camps,
-            this.zoneMaps,
-            options.seed,
-            options.combat.spawnSalt,
-            options.combat.spawnGridStep,
-          )
+        ? [
+            ...spawnCampMonsters(
+              options.combat.monsters,
+              options.combat.camps,
+              this.zoneMaps,
+              options.seed,
+              options.combat.spawnSalt,
+              options.combat.spawnGridStep,
+            ),
+            ...(options.combat.boss ? [createBossActor(options.combat.boss)] : []),
+          ]
         : [],
       projectiles: [],
       feedback: [],
       swing: null,
       ...freshLootSlice(),
       lootCapacity: options.loot?.capacity ?? 20,
+      telegraphs: [],
+      gold: 0,
+      quests: options.quests ? freshQuestLog(options.quests.quests) : [],
+      herbs: options.quests
+        ? options.quests.herbs.spots.map((spot) => ({ ...spot, readyAt: 0 }))
+        : [],
+      world: freshWorldProgress(),
+      nearQuestGiver: false,
     };
+    this.state.nearQuestGiver = this.computeNearGiver();
     this.previous = structuredClone(this.state);
+  }
+
+  /** Quest definitions and giver, or undefined when quests are not configured. */
+  getQuestRules(): QuestRules | undefined {
+    return this.questRules;
   }
 
   enqueue(command: Command): void {
@@ -324,6 +379,44 @@ export class Simulation {
       this.queue.push({ type: 'drop-item', instanceId: command.instanceId });
       return;
     }
+    if (
+      command.type === 'accept-quest' ||
+      command.type === 'turn-in-quest' ||
+      command.type === 'abandon-quest' ||
+      command.type === 'complete-quest'
+    ) {
+      const rules = this.questRules;
+      if (!rules) throw new Error('quests are not configured');
+      if (!rules.quests.some((quest) => quest.id === command.questId)) {
+        throw new Error(`unknown quest ${command.questId}`);
+      }
+      this.queue.push({ type: command.type, questId: command.questId });
+      return;
+    }
+    if (command.type === 'reset-quests') {
+      if (!this.questRules) throw new Error('quests are not configured');
+      this.queue.push({ type: 'reset-quests' });
+      return;
+    }
+    if (command.type === 'set-boss-phase') {
+      if (!this.session?.bossActor(this.state)) throw new Error('no boss is configured');
+      if (command.phase !== 1 && command.phase !== 2) throw new Error('boss phase must be 1 or 2');
+      this.queue.push({ type: 'set-boss-phase', phase: command.phase });
+      return;
+    }
+    if (command.type === 'set-boss-hp') {
+      if (!this.session?.bossActor(this.state)) throw new Error('no boss is configured');
+      if (!Number.isFinite(command.hp) || command.hp < 1) {
+        throw new Error('boss hp must be a number of at least 1');
+      }
+      this.queue.push({ type: 'set-boss-hp', hp: command.hp });
+      return;
+    }
+    if (command.type === 'kill-boss') {
+      if (!this.session?.bossActor(this.state)) throw new Error('no boss is configured');
+      this.queue.push({ type: 'kill-boss' });
+      return;
+    }
     if (command.type === 'grant-loot' || command.type === 'clear-inventory') {
       if (!this.loot) throw new Error('loot is not configured');
       this.queue.push(command);
@@ -346,10 +439,14 @@ export class Simulation {
     for (const command of this.queue) this.applyCommand(command, resolvedTick);
     this.queue = [];
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
-    this.resolveLoot(resolvedTick);
+    const kills = this.collectKills();
+    this.resolveLoot(resolvedTick, kills);
+    this.resolveQuests(resolvedTick, kills);
+    this.noteBossChanges(resolvedTick);
     this.resolveLevels(resolvedTick);
     this.state.tick = resolvedTick;
     if (this.zoneMaps.size > 0 && this.state.vitals.alive) this.refreshZone(resolvedTick);
+    this.state.nearQuestGiver = this.computeNearGiver();
     if (this.snapInterpolation) {
       this.previous = structuredClone(this.state);
       this.snapInterpolation = false;
@@ -372,7 +469,7 @@ export class Simulation {
 
   toSave(): CharacterSave {
     return {
-      revision: 4,
+      revision: 5,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -388,6 +485,9 @@ export class Simulation {
       items: this.state.items.map((item) => structuredClone(item)),
       equipment: { ...this.state.equipment },
       nextItemSerial: this.loot?.nextSerial() ?? 1,
+      gold: this.state.gold,
+      quests: this.state.quests.map((entry) => ({ ...entry })),
+      world: { ...this.state.world },
     };
   }
 
@@ -420,6 +520,11 @@ export class Simulation {
     });
     this.session?.setGear(this.slice(), this.state.gear);
     this.session?.applyStats(this.slice(), built.stats, false);
+    this.state.gold = save.gold;
+    this.state.world = { ...save.world };
+    if (this.questRules) {
+      this.state.quests = normalizeQuestLog(this.questRules.quests, save.quests).log;
+    }
     const maxHp = this.state.vitals.maxHp;
     if (!save.alive) {
       this.state.vitals.hp = maxHp;
@@ -460,6 +565,9 @@ export class Simulation {
     }
     this.session?.applyStats(this.slice(), this.state.progress.stats, true);
     this.syncXpBar();
+    this.state.gold = 0;
+    this.state.world = freshWorldProgress();
+    if (this.questRules) this.state.quests = freshQuestLog(this.questRules.quests);
     if (this.zoneMaps.size > 0) {
       this.enterZone(this.homeZone, this.spawnId(this.homeZone), this.state.tick);
     }
@@ -548,8 +656,21 @@ export class Simulation {
       this.applyAllocation(command.points);
       return;
     }
+    if (this.applyQuestCommand(command, tick)) return;
     if (this.applyLoot(command, tick)) return;
     if (!session) return;
+    if (command.type === 'set-boss-phase') {
+      session.setBossPhase(this.slice(), command.phase, tick);
+      return;
+    }
+    if (command.type === 'set-boss-hp') {
+      session.setBossHp(this.slice(), command.hp);
+      return;
+    }
+    if (command.type === 'kill-boss') {
+      session.killBoss(this.slice(), tick);
+      return;
+    }
     if (command.type === 'set-god-mode') session.setGodMode(this.slice(), command.enabled);
     else if (command.type === 'kill-all') session.killAll(this.slice(), tick);
     else if (command.type === 'spawn-monster') session.spawnDebug(this.slice(), command.monsterId);
@@ -707,10 +828,9 @@ export class Simulation {
     return this.state.progress.stats.LUK + this.state.gear.stats.LUK;
   }
 
-  private resolveLoot(tick: number): void {
-    const loot = this.loot;
-    if (!loot) return;
-    const kills = [];
+  /** Monsters that were alive last tick and are dead now. */
+  private collectKills(): KillSite[] {
+    const kills: KillSite[] = [];
     for (const monster of this.state.monsters) {
       if (monster.alive) continue;
       const before = this.previous.monsters.find((candidate) => candidate.id === monster.id);
@@ -723,6 +843,12 @@ export class Simulation {
         zoneId: monster.zoneId,
       });
     }
+    return kills;
+  }
+
+  private resolveLoot(tick: number, kills: readonly KillSite[]): void {
+    const loot = this.loot;
+    if (!loot) return;
     const slice = this.lootSlice();
     loot.onKills(slice, tick, kills, this.lootLuk());
     loot.pickup(slice, tick, this.state.player, this.state.vitals.alive);
@@ -783,6 +909,143 @@ export class Simulation {
       return true;
     }
     return false;
+  }
+
+  private applyQuestCommand(command: Queued, tick: number): boolean {
+    const rules = this.questRules;
+    if (!rules) return false;
+    if (command.type === 'reset-quests') {
+      this.state.quests = freshQuestLog(rules.quests);
+      for (const herb of this.state.herbs) herb.readyAt = 0;
+      this.notify(tick, 'Quests reset');
+      return true;
+    }
+    if (command.type === 'complete-quest') {
+      const next = completeQuestObjective(this.state.quests, rules.quests, command.questId);
+      if (next) {
+        this.state.quests = next;
+        this.notify(tick, `Objective complete: ${this.questTitle(command.questId)}`);
+      }
+      return true;
+    }
+    if (command.type === 'abandon-quest') {
+      const next = abandonQuest(this.state.quests, command.questId);
+      if (next) {
+        this.state.quests = next;
+        this.notify(tick, `Abandoned: ${this.questTitle(command.questId)}`);
+      }
+      return true;
+    }
+    if (command.type === 'accept-quest') {
+      if (!this.canTalk()) return true;
+      const next = acceptQuest(this.state.quests, command.questId);
+      if (next) {
+        this.state.quests = next;
+        this.notify(tick, `Quest accepted: ${this.questTitle(command.questId)}`);
+      }
+      return true;
+    }
+    if (command.type === 'turn-in-quest') {
+      if (!this.canTalk()) return true;
+      const done = turnInQuest(this.state.quests, rules.quests, command.questId);
+      if (!done) return true;
+      this.state.quests = done.log;
+      const rewards = done.rewards;
+      this.state.vitals.xp += rewards.xp;
+      this.state.gold = Math.min(999_999_999, this.state.gold + rewards.gold);
+      this.notify(
+        tick,
+        `Quest complete: ${this.questTitle(command.questId)} (+${rewards.xp} XP, +${rewards.gold} gold)`,
+      );
+      this.loot?.grantRewardItem(
+        this.lootSlice(),
+        tick,
+        this.state.player,
+        rewards.item.rarity,
+        rewards.item.slot,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  /** Kill, boss, and herb objectives. Only accepted quests count. */
+  private resolveQuests(tick: number, kills: readonly KillSite[]): void {
+    const rules = this.questRules;
+    const bossId = this.session?.bossActor(this.state)?.kind ?? null;
+    for (const kill of kills) {
+      if (bossId !== null && kill.kind === bossId) {
+        this.state.world = {
+          bossDefeated: true,
+          bossKills: this.state.world.bossKills + 1,
+        };
+        this.notify(tick, `${kill.name} defeated!`);
+      }
+      if (!rules) continue;
+      const kind = bossId !== null && kill.kind === bossId ? 'dungeon' : 'kill';
+      this.advanceQuests(tick, kind, kill.kind);
+    }
+    if (!rules || !this.state.vitals.alive) return;
+    for (const herb of this.state.herbs) {
+      if (herb.zoneId !== this.state.zoneId || tick < herb.readyAt) continue;
+      const distance = Math.hypot(herb.x - this.state.player.x, herb.y - this.state.player.y);
+      if (distance > rules.herbs.gatherRadius) continue;
+      if (!wantsProgress(this.state.quests, rules.quests, 'collect', 'herb')) continue;
+      herb.readyAt = tick + rules.herbs.respawnTicks;
+      this.advanceQuests(tick, 'collect', 'herb', rules.herbs.name);
+    }
+  }
+
+  private advanceQuests(
+    tick: number,
+    kind: 'kill' | 'collect' | 'dungeon',
+    target: string,
+    gathered?: string,
+  ): void {
+    const rules = this.questRules;
+    if (!rules) return;
+    const result = recordProgress(this.state.quests, rules.quests, kind, target);
+    if (result.advanced.length === 0) return;
+    this.state.quests = result.log;
+    for (const entry of result.advanced) {
+      const def = rules.quests.find((quest) => quest.id === entry.id);
+      if (!def) continue;
+      const label = gathered ? `Gathered ${gathered}` : def.title;
+      const text =
+        entry.status === 'ready'
+          ? `${def.title}: complete. Return to ${rules.giver.name}`
+          : `${label} ${entry.progress}/${def.count}`;
+      this.notify(tick, text);
+    }
+  }
+
+  private noteBossChanges(tick: number): void {
+    const boss = this.session?.bossActor(this.state);
+    if (!boss?.boss || !boss.alive) return;
+    const before = this.previous.monsters.find((monster) => monster.id === boss.id);
+    if (!before?.boss || !before.alive) return;
+    if (!before.boss.engaged && boss.boss.engaged) this.notify(tick, `${boss.name} awakens!`);
+    if (before.boss.phase === 1 && boss.boss.phase === 2) {
+      this.notify(tick, `${boss.name} is enraged!`);
+    }
+  }
+
+  private notify(tick: number, text: string): void {
+    this.loot?.notify(this.lootSlice(), tick, text);
+  }
+
+  private questTitle(id: string): string {
+    return this.questRules?.quests.find((quest) => quest.id === id)?.title ?? id;
+  }
+
+  private canTalk(): boolean {
+    return this.state.vitals.alive && this.computeNearGiver();
+  }
+
+  private computeNearGiver(): boolean {
+    const rules = this.questRules;
+    if (!rules) return false;
+    return withinTalkRange(rules.giver, this.state.zoneId, this.state.player);
   }
 
   private syncGear(): void {

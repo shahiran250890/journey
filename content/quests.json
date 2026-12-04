@@ -1,5 +1,16 @@
 {
   "npc": "town-quest-npc",
+  "giver": {
+    "name": "Elder Maren",
+    "status": "proposed",
+    "talkRadius": 2.5
+  },
+  "herbs": {
+    "status": "proposed",
+    "name": "Moonleaf herb",
+    "gatherRadius": 0.6,
+    "respawnTicks": 600
+  },
   "quests": [
     {
       "id": "example-slay-wolves",
@@ -7,7 +18,15 @@
       "target": "wolf",
       "count": 10,
       "rewardKinds": ["xp", "gold", "item"],
-      "example": true
+      "example": true,
+      "title": "Thin the Pack",
+      "summary": "Wolves are taking the town's sheep. Slay 10 wolves in the western camp.",
+      "rewards": {
+        "status": "proposed",
+        "xp": 120,
+        "gold": 40,
+        "item": { "slot": "boots", "rarity": "rare" }
+      }
     },
     {
       "id": "example-bring-herbs",
@@ -15,7 +34,15 @@
       "target": "herb",
       "count": 5,
       "rewardKinds": ["xp", "gold", "item"],
-      "example": true
+      "example": true,
+      "title": "Moonleaf for the Healer",
+      "summary": "Gather 5 Moonleaf herbs that grow on open grass in the overworld, then bring them back.",
+      "rewards": {
+        "status": "proposed",
+        "xp": 100,
+        "gold": 30,
+        "item": { "slot": "accessory", "rarity": "rare" }
+      }
     },
     {
       "id": "example-defeat-boss",
@@ -23,20 +50,32 @@
       "target": "dungeon-boss",
       "count": 1,
       "rewardKinds": ["xp", "gold", "item"],
-      "example": true
+      "example": true,
+      "title": "The Warden Below",
+      "summary": "Enter the cave north-east of the overworld and defeat the Cave Warden in its hall.",
+      "rewards": {
+        "status": "proposed",
+        "xp": 300,
+        "gold": 150,
+        "item": { "slot": "weapon", "rarity": "epic" }
+      }
     },
     {
       "id": "special-class-quest",
       "kind": "class",
       "requiresClassless": true,
       "playerChoosesClass": true,
-      "rewardRarities": ["legendary", "mythical", "unique"]
+      "rewardRarities": ["legendary", "mythical", "unique"],
+      "enabled": false,
+      "continuesIn": "M6"
     },
     {
       "id": "class-change-town-quest",
       "kind": "town",
       "oneTime": true,
-      "guaranteedReward": "class-change"
+      "guaranteedReward": "class-change",
+      "enabled": false,
+      "continuesIn": "M6"
     }
   ]
 }

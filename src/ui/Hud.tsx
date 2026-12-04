@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getHudState, subscribeHud, type HudState } from './hudStore.ts';
+import { getQuestState, subscribeQuests } from './questStore.ts';
 
 const STYLE_LABEL = { melee: 'Melee', magic: 'Magic', ranged: 'Ranged' } as const;
 
@@ -10,6 +11,8 @@ export function Hud(props: {
 }) {
   const [hud, setHud] = useState<HudState>(getHudState());
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
+  const [gold, setGold] = useState(getQuestState().gold);
+  useEffect(() => subscribeQuests(() => setGold(getQuestState().gold)), []);
   const ratio = hud.maxHp > 0 ? Math.max(0, Math.min(1, hud.hp / hud.maxHp)) : 0;
   const xpRatio = hud.atCap
     ? 1
@@ -63,6 +66,9 @@ export function Hud(props: {
         <p className="hud-cooldowns">
           Dodge {readyLabel(hud.dodgeReady, hud.tick, props.tickHz)}
           {hud.godMode ? ' · God mode' : ''}
+        </p>
+        <p className="hud-gold" aria-label="Gold">
+          {gold} gold
         </p>
       </section>
       {hud.alive ? null : (

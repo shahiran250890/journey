@@ -1,0 +1,53 @@
+{
+  "status": "proposed",
+  "id": "dungeon-boss",
+  "name": "Cave Warden",
+  "zone": "dungeon",
+  "hp": 700,
+  "defence": 4,
+  "xp": 150,
+  "bodyRadius": 0.6,
+  "moveSpeedPerTick": 0.07,
+  "aggroRadius": 5.5,
+  "leashRadius": 8,
+  "respawnTicks": 1200,
+  "openingDelayTicks": 20,
+  "phaseTwo": {
+    "atHpFraction": 0.5,
+    "roarTicks": 24,
+    "speedMultiplier": 1.3,
+    "cooldownMultiplier": 0.75,
+    "windupMultiplier": 0.85
+  },
+  "patterns": {
+    "one": ["cleave", "cleave", "slam"],
+    "two": ["cleave", "spikes", "slam", "spikes"]
+  },
+  "attacks": {
+    "cleave": {
+      "damage": 24,
+      "windupTicks": 16,
+      "recoverTicks": 14,
+      "triggerRange": 1.7,
+      "reach": 1,
+      "radius": 1.1
+    },
+    "slam": {
+      "damage": 32,
+      "windupTicks": 26,
+      "recoverTicks": 20,
+      "triggerRange": 2.2,
+      "reach": 0,
+      "radius": 2.4
+    },
+    "spikes": {
+      "damage": 20,
+      "windupTicks": 22,
+      "recoverTicks": 16,
+      "triggerRange": 7,
+      "radius": 0.9,
+      "count": 3,
+      "spread": 1.5
+    }
+  }
+}

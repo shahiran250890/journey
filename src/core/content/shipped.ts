@@ -1,3 +1,4 @@
+import boss from '../../../content/boss.json' with { type: 'json' };
 import artifacts from '../../../content/artifacts.json' with { type: 'json' };
 import loot from '../../../content/loot.json' with { type: 'json' };
 import classes from '../../../content/classes.json' with { type: 'json' };
@@ -71,6 +72,7 @@ export interface ContentDraft {
   gear: unknown;
   artifacts: unknown;
   quests: unknown;
+  boss: unknown;
   controls: unknown;
   savePolicy: unknown;
   world: unknown;
@@ -119,6 +121,7 @@ export function shippedContentInput(): ContentDraft {
     artifacts,
     loot,
     quests,
+    boss,
     controls,
     savePolicy,
     world,

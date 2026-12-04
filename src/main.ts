@@ -1,6 +1,8 @@
 import { loadShippedContent } from './core/content/shipped.ts';
 import { progressionRulesFromContent, type CombatStatRules } from './core/progression.ts';
 import { CHARACTER_SLOT, readCharacterSlot } from './core/save/character.ts';
+import { canonicalJson } from './core/save/store.ts';
+import type { Command as SimulationCommand } from './core/simulation.ts';
 import { createGame } from './game/createGame.ts';
 import { createJourneySimulation } from './game/world.ts';
 import { createAutosave } from './platform/save/autosave.ts';
@@ -11,6 +13,17 @@ import { mountUi } from './ui/mountUi.tsx';
 import { NEWER_SAVE_MESSAGE, setSaveNotice } from './ui/saveNotice.ts';
 
 const WORLD_SEED = 1;
+
+function enqueueSafely(
+  simulation: { enqueue: (command: SimulationCommand) => void },
+  command: SimulationCommand,
+): void {
+  try {
+    simulation.enqueue(command);
+  } catch (error) {
+    console.error(`[journey] ${command.type} failed`, error);
+  }
+}
 
 async function main(): Promise<void> {
   const ui = document.querySelector('#ui');
@@ -33,9 +46,14 @@ async function main(): Promise<void> {
       intervalMs: content.savePolicy.autosaveIntervalSeconds * 1000,
     });
     const loaded = await readCharacterSlot(save, CHARACTER_SLOT);
+    let rewriteSave = false;
     if (loaded.kind === 'ready') {
       try {
         simulation.restore(loaded.save);
+        // A migrated or clamped save is written back at once, so IndexedDB
+        // holds what the game is actually running.
+        rewriteSave =
+          loaded.repaired || canonicalJson(loaded.save) !== canonicalJson(simulation.toSave());
       } catch (error) {
         console.warn('Save is corrupt. Starting a fresh character.', error);
       }
@@ -45,6 +63,11 @@ async function main(): Promise<void> {
     }
     autosave.baseline();
     autosave.start();
+    if (rewriteSave) {
+      autosave.saveNow().catch((error: unknown) => {
+        console.warn('Could not rewrite the repaired save.', error);
+      });
+    }
     const combatRules: CombatStatRules = {
       maxHpBase: content.combat.player.maxHpBase,
       maxHpPerVit: content.combat.player.maxHpPerVit,
@@ -120,6 +143,7 @@ async function main(): Promise<void> {
         setSaveNotice(null);
         simulation.restore(data.save);
         autosave.baseline();
+        if (data.repaired) await autosave.saveNow();
       },
       onWipeSave: async () => {
         await save.clear(CHARACTER_SLOT);
@@ -204,6 +228,14 @@ async function main(): Promise<void> {
       },
       onRespawn: () => simulation.enqueue({ type: 'respawn' }),
       onSetStyle: (style) => simulation.enqueue({ type: 'set-style', style }),
+      onAcceptQuest: (questId) => enqueueSafely(simulation, { type: 'accept-quest', questId }),
+      onTurnInQuest: (questId) => enqueueSafely(simulation, { type: 'turn-in-quest', questId }),
+      onAbandonQuest: (questId) => enqueueSafely(simulation, { type: 'abandon-quest', questId }),
+      onCompleteQuest: (questId) => enqueueSafely(simulation, { type: 'complete-quest', questId }),
+      onResetQuests: () => enqueueSafely(simulation, { type: 'reset-quests' }),
+      onSetBossPhase: (phase) => enqueueSafely(simulation, { type: 'set-boss-phase', phase }),
+      onSetBossHp: (hp) => enqueueSafely(simulation, { type: 'set-boss-hp', hp }),
+      onKillBoss: () => enqueueSafely(simulation, { type: 'kill-boss' }),
     });
     createGame({
       parent: gameRoot,

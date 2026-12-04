@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getDebugState, patchDebug, subscribeDebug, type DebugState } from './debugStore.ts';
+import { getQuestState, subscribeQuests, type QuestView } from './questStore.ts';
 import { DROP_RATE_MAX, DROP_RATE_MIN, parseDropRate } from './debugValues.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
 
@@ -30,6 +31,11 @@ export interface DebugActions {
   onSetHp: (hp: number) => void;
   onRespawn: () => void;
   onSetStyle: (style: 'melee' | 'magic' | 'ranged') => void;
+  onCompleteQuest: (questId: string) => void;
+  onResetQuests: () => void;
+  onSetBossPhase: (phase: 1 | 2) => void;
+  onSetBossHp: (hp: number) => void;
+  onKillBoss: () => void;
 }
 
 export function DebugRoot(props: DebugActions) {
@@ -106,6 +112,9 @@ function DebugPanel(
   const [xp, setXp] = useState(String(props.xpGrant));
   const [level, setLevel] = useState('2');
   const [saveNote, setSaveNote] = useState('');
+  const [bossHp, setBossHp] = useState('100');
+  const [quests, setQuests] = useState<QuestView[]>(getQuestState().quests);
+  useEffect(() => subscribeQuests(() => setQuests(getQuestState().quests)), []);
 
   return (
     <aside
@@ -218,6 +227,76 @@ function DebugPanel(
             Spawn each
           </button>
         </div>
+        <p className="debug-note">Quests and boss</p>
+        <div className="debug-presets">
+          <button
+            type="button"
+            onClick={() =>
+              props.onTeleport({ kind: 'spawn', zoneId: 'dungeon', spawnId: 'default' })
+            }
+          >
+            Dungeon hall
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onTeleport({ kind: 'spawn', zoneId: 'dungeon', spawnId: 'boss-room' })
+            }
+          >
+            Boss room
+          </button>
+        </div>
+        <div className="debug-presets">
+          {quests.map((quest) => (
+            <button
+              key={quest.id}
+              type="button"
+              aria-label={`Complete ${quest.title}`}
+              disabled={quest.status !== 'active' && quest.status !== 'available'}
+              onClick={() => props.onCompleteQuest(quest.id)}
+            >
+              Complete: {quest.title}
+            </button>
+          ))}
+          <button type="button" onClick={props.onResetQuests}>
+            Reset quests
+          </button>
+        </div>
+        <div className="debug-presets">
+          <button type="button" onClick={() => props.onSetBossPhase(1)}>
+            Boss phase 1
+          </button>
+          <button type="button" onClick={() => props.onSetBossPhase(2)}>
+            Boss phase 2
+          </button>
+          <button type="button" onClick={props.onKillBoss}>
+            Kill boss
+          </button>
+        </div>
+        <label>
+          Set boss HP
+          <span className="debug-row">
+            <input
+              inputMode="numeric"
+              aria-label="Boss HP"
+              value={bossHp}
+              onInput={(event) => setBossHp(event.currentTarget.value)}
+            />
+            <button
+              type="button"
+              onClick={() => {
+                const parsed = Number(bossHp);
+                if (!Number.isFinite(parsed)) {
+                  console.log('[debug] boss hp ignored, value must be a number');
+                  return;
+                }
+                props.onSetBossHp(parsed);
+              }}
+            >
+              Set boss HP
+            </button>
+          </span>
+        </label>
         <label>
           Set player HP
           <span className="debug-row">

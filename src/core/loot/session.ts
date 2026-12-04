@@ -6,6 +6,7 @@ import {
   emptyGearMods,
   gearModsFrom,
   makeItem,
+  rollBossLoot,
   rollDrop,
   showGroundLabel,
 } from './roll.ts';
@@ -22,6 +23,8 @@ import {
   type RarityId,
 } from './types.ts';
 import type { SeededRng } from '../rng.ts';
+
+const BOSS_DROP_SPREAD = 1.1;
 
 export interface LootSlice {
   zoneId: string;
@@ -88,6 +91,10 @@ export class LootSession {
 
   onKills(slice: LootSlice, tick: number, kills: readonly KillSite[], luk: number): void {
     for (const kill of kills) {
+      if (this.rules.bossLoot[kill.kind]) {
+        this.onBossKill(slice, tick, kill, luk);
+        continue;
+      }
       const item = rollDrop({
         rules: this.rules,
         rng: this.rng,
@@ -102,6 +109,52 @@ export class LootSession {
       this.placeGround(slice, tick, kill.zoneId, this.place(kill.zoneId, site, site), item);
       this.announce(slice, tick, dropAnnouncement(kill.name, item), item.rarity);
     }
+  }
+
+  /** Boss drops fan out around the body so each lands on its own open spot. */
+  private onBossKill(slice: LootSlice, tick: number, kill: KillSite, luk: number): void {
+    const items = rollBossLoot({
+      rules: this.rules,
+      rng: this.rng,
+      bossId: kill.kind,
+      luk,
+      forcedRarity: this.forcedRarity,
+      nextId: () => this.nextItemId(),
+    });
+    const site = { x: kill.x, y: kill.y };
+    items.forEach((item, index) => {
+      const angle = (index / Math.max(1, items.length)) * Math.PI * 2 + Math.PI / 4;
+      const target = {
+        x: site.x + Math.cos(angle) * BOSS_DROP_SPREAD,
+        y: site.y + Math.sin(angle) * BOSS_DROP_SPREAD,
+      };
+      this.placeGround(slice, tick, kill.zoneId, this.place(kill.zoneId, site, target), item);
+      this.announce(slice, tick, dropAnnouncement(kill.name, item), item.rarity);
+    });
+  }
+
+  /** A quest reward item: straight into the bag, or at the player's feet if it is full. */
+  grantRewardItem(
+    slice: LootSlice,
+    tick: number,
+    player: Vec,
+    rarity: RarityId,
+    slot: EquipSlot,
+  ): void {
+    const item = makeItem({
+      rules: this.rules,
+      rng: this.rng,
+      rarity,
+      slot,
+      baseId: undefined,
+      nextId: () => this.nextItemId(),
+    });
+    this.giveOrDrop(slice, tick, player, item, 'Quest reward');
+  }
+
+  /** An info toast (quest progress, boss phase). */
+  notify(slice: LootSlice, tick: number, text: string): void {
+    this.announce(slice, tick, text, 'info');
   }
 
   grantRoll(slice: LootSlice, tick: number, player: Vec, luk: number): void {

@@ -51,6 +51,14 @@ export function lootRulesFromContent(content: ContentBundle): LootRules {
     })),
     classChangeId: loot.classChange.id,
     classChangeEnabled: loot.classChange.enabled,
+    bossLoot: {
+      'dungeon-boss': {
+        items: loot.bossLoot['dungeon-boss'].items,
+        minRarity: loot.bossLoot['dungeon-boss'].minRarity,
+        artifactChance: loot.bossLoot['dungeon-boss'].artifactChance,
+        bases: loot.bossLoot['dungeon-boss'].bases,
+      },
+    },
   };
 }
 
@@ -260,6 +268,53 @@ export function rollDrop(input: DropRollInput): ItemInstance | null {
     rules: input.rules,
     rng: input.rng,
   });
+}
+
+/**
+ * A boss kill: `items` guaranteed drops. Each rolls the approved rarity
+ * weights (with the LUK shift) and is raised to the table's floor. A forced
+ * debug rarity wins. Class Change stays out while its hook is disabled.
+ */
+export function rollBossLoot(input: {
+  rules: LootRules;
+  rng: SeededRng;
+  bossId: string;
+  luk: number;
+  forcedRarity: RarityId | null;
+  nextId: () => string;
+}): ItemInstance[] {
+  const table = input.rules.bossLoot[input.bossId];
+  if (!table) return [];
+  if (input.rules.classChangeEnabled) {
+    throw new Error('class change drops are not implemented');
+  }
+  const items: ItemInstance[] = [];
+  for (let index = 0; index < table.items; index += 1) {
+    const rolled = input.forcedRarity ?? rollLootRarity(input.rules, input.rng, input.luk);
+    const rarity =
+      input.forcedRarity ?? (rarityAtLeast(rolled, table.minRarity) ? rolled : table.minRarity);
+    if (input.rng.next() < table.artifactChance && input.rules.artifacts.length > 0) {
+      const artifact = input.rules.artifacts[input.rng.nextInt(0, input.rules.artifacts.length)];
+      if (!artifact) throw new Error('artifact catalog is empty');
+      items.push(
+        createArtifactItem({ instanceId: input.nextId(), artifact, rarity, rules: input.rules }),
+      );
+      continue;
+    }
+    const baseId = table.bases[input.rng.nextInt(0, table.bases.length)];
+    const base = input.rules.bases.find((candidate) => candidate.id === baseId);
+    if (!base) throw new Error(`unknown boss drop base ${baseId ?? ''}`);
+    items.push(
+      createGearItem({
+        instanceId: input.nextId(),
+        base,
+        rarity,
+        rules: input.rules,
+        rng: input.rng,
+      }),
+    );
+  }
+  return items;
 }
 
 export function rollLootRarity(rules: LootRules, rng: SeededRng, luk: number): RarityId {

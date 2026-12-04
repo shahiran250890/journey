@@ -572,7 +572,13 @@ describe('shipped combat content', () => {
     const overworld = maps.find((map) => map.id === 'overworld');
     if (!overworld) throw new Error('missing overworld');
     const counts = { wolf: 0, boar: 0, bandit: 0, slime: 0 };
-    for (const actor of started.monsters) {
+    // The dungeon has its own slime camp and the boss; this checks the overworld.
+    const dungeonKinds = started.monsters
+      .filter((actor) => actor.zoneId === 'dungeon')
+      .map((actor) => actor.kind)
+      .sort();
+    expect(dungeonKinds).toEqual(['dungeon-boss', 'slime', 'slime', 'slime', 'slime']);
+    for (const actor of started.monsters.filter((monster) => monster.zoneId !== 'dungeon')) {
       expect(actor.zoneId).toBe('overworld');
       expect(actor.alive).toBe(true);
       expect(circleHitsAny({ x: actor.x, y: actor.y }, actor.bodyRadius, overworld.blockers)).toBe(

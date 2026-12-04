@@ -150,3 +150,66 @@ A save is clamped into these bounds on load rather than thrown away, and the wor
 | Saved items                     | at most 256 (more is rejected)                  |
 | Bag on restore                  | trimmed to its 20 capacity; worn items are kept |
 | Debug drop-rate multiplier (UI) | clamped to 0 to 1000 with a note                |
+
+## Proposed quest and boss numbers (Milestone 5)
+
+None of these are signed off. They live in `content/boss.json`, `content/quests.json`, and the `bossLoot` block of `content/loot.json`, each marked `"status": "proposed"`. Zod checks the shape. The sim reads them from content; nothing is hard-coded. Times are at 20 ticks per second.
+
+### Cave Warden (`content/boss.json`)
+
+| Key                        |                        Value | Why                                                                                       |
+| -------------------------- | ---------------------------: | ----------------------------------------------------------------------------------------- |
+| HP / defence               |                      700 / 4 | About 70 melee hits at the starting 14 damage (10 after defence): a 35–45 s fight.        |
+| XP on kill                 |                          150 | Roughly a level at the start; the quest pays more on top.                                 |
+| Body radius / move speed   |                 0.6 / 0.07/t | Big and slow: half the player's speed, so stepping out of a circle always works.          |
+| Aggro / leash radius       |                    5.5 / 8.0 | Wakes when the player is well inside the hall; the fight resets past the hall's far edge. |
+| Opening delay              |               20 ticks (1 s) | Time to read the first telegraph after it wakes.                                          |
+| Respawn                    |            1200 ticks (60 s) | Counts only while the player is outside the dungeon; it never pops back mid-room.         |
+| Phase two at               |                       50% HP | One-way. A roar of 24 ticks (1.2 s) opens it; no attack lands during the roar.            |
+| Phase two speed / recovery |                 ×1.3 / ×0.75 | Faster to close, shorter pauses between attacks.                                          |
+| Phase two windups          |                        ×0.85 | Still readable: the shortest windup is 14 ticks (0.7 s).                                  |
+| Pattern, phase one         |         cleave, cleave, slam | Two quick swings, then a big ring.                                                        |
+| Pattern, phase two         | cleave, spikes, slam, spikes | Spikes punish standing still at range.                                                    |
+
+| Attack | Damage | Windup (P1) | Recover | Trigger range | Shape                                                                        |
+| ------ | -----: | ----------: | ------: | ------------: | ---------------------------------------------------------------------------- |
+| Cleave |     24 |    16 ticks |      14 |           1.7 | Circle r 1.1, centred 1 tile in front of the boss.                           |
+| Slam   |     32 |    26 ticks |      20 |           2.2 | Circle r 2.4 around the boss.                                                |
+| Spikes |     20 |    22 ticks |      16 |           7.0 | Three circles r 0.9: one on the player, two seeded within 1.5 of the player. |
+
+Every attack marks its circle on the floor when the windup starts and deals damage when the windup ends, only to a player still inside it. Player defence and dodge i-frames apply as for monsters. At 120 HP and 4 defence, a cleave takes 20 and a slam 28: five or six mistakes kill.
+
+Death rules: the player respawns in town at full HP with nothing lost (as in M3). The boss resets to full HP, phase one, idle, when the player dies, leaves the dungeon, or runs past the leash.
+
+### Boss loot (`content/loot.json` → `bossLoot`)
+
+| Key             | Value     | Why                                                                      |
+| --------------- | --------- | ------------------------------------------------------------------------ |
+| Items per kill  | 2         | Guaranteed, separate from the normal monster drop roll.                  |
+| Rarity floor    | rare      | Rolled with the normal LUK-weighted table, then raised to rare if lower. |
+| Artifact chance | 25% each  | Same artifact catalog as M4.                                             |
+| Bases           | all seven | Any gear slot.                                                           |
+| Class Change    | never     | Stays off until M6.                                                      |
+
+The debug "Force rarity" setting overrides the floor, as for normal drops.
+
+### Quests (`content/quests.json`)
+
+| Quest                   | Objective               |  XP | Gold | Item           |
+| ----------------------- | ----------------------- | --: | ---: | -------------- |
+| Thin the Pack           | Slay 10 wolves          | 120 |   40 | Rare boots     |
+| Moonleaf for the Healer | Gather 5 Moonleaf herbs | 100 |   30 | Rare accessory |
+| The Warden Below        | Defeat the Cave Warden  | 300 |  150 | Epic weapon    |
+
+| Key                | Value             | Why                                                             |
+| ------------------ | ----------------- | --------------------------------------------------------------- |
+| Giver              | Elder Maren, town | Stands on the `quest-npc` marker.                               |
+| Talk radius        | 2.5 tiles         | The town respawn is inside it, so a new player sees the prompt. |
+| Herb gather radius | 0.6 tiles         | Walk onto the herb.                                             |
+| Herb regrow        | 600 ticks (30 s)  | Eight herbs on the map, so five are always within reach.        |
+
+Quests are one-time. Only accepted quests count kills or herbs, and abandoning one loses its progress. Herbs are quest progress, not bag items. Gold has no use yet beyond being saved. The two class quests stay disabled (`"enabled": false`, `"continuesIn": "M6"`).
+
+## Save version 5
+
+Version 5 adds `gold`, `quests` (id, status, progress), and `world` (`bossDefeated`, `bossKills`). A version 4 save migrates with 0 gold, an empty quest log (every quest available), and the boss unbeaten. Gold, quest progress, and boss kills are clamped into range (`SAVE_LIMITS` in `src/core/save/character.ts`); duplicate quest ids or an unknown status reject the save as corrupt. A save that was migrated or clamped on load is written straight back to IndexedDB.

@@ -231,9 +231,47 @@ const gearSchema = z
 
 const rewardKinds = z.tuple([z.literal('xp'), z.literal('gold'), z.literal('item')]);
 
+const rarityIdSchema = z.enum(['common', 'rare', 'epic', 'legendary', 'mythical', 'unique']);
+
+/** Standard quest rewards: XP, gold, and one item of a fixed slot and rarity. */
+const questRewardsSchema = z
+  .object({
+    status: z.literal('proposed'),
+    xp: z.number().int().positive(),
+    gold: z.number().int().positive(),
+    item: z
+      .object({
+        slot: z.enum(['weapon', 'armour', 'helmet', 'boots', 'accessory']),
+        rarity: rarityIdSchema,
+      })
+      .strict(),
+  })
+  .strict();
+
+const questText = {
+  title: z.string().min(1),
+  summary: z.string().min(1),
+  rewards: questRewardsSchema,
+};
+
 const questsSchema = z
   .object({
     npc: z.literal('town-quest-npc'),
+    giver: z
+      .object({
+        name: z.string().min(1),
+        status: z.literal('proposed'),
+        talkRadius: z.number().positive(),
+      })
+      .strict(),
+    herbs: z
+      .object({
+        status: z.literal('proposed'),
+        name: z.string().min(1),
+        gatherRadius: z.number().positive(),
+        respawnTicks: z.number().int().positive(),
+      })
+      .strict(),
     quests: z.tuple([
       z
         .object({
@@ -243,6 +281,7 @@ const questsSchema = z
           count: z.literal(10),
           rewardKinds,
           example: z.literal(true),
+          ...questText,
         })
         .strict(),
       z
@@ -253,6 +292,7 @@ const questsSchema = z
           count: z.literal(5),
           rewardKinds,
           example: z.literal(true),
+          ...questText,
         })
         .strict(),
       z
@@ -263,6 +303,7 @@ const questsSchema = z
           count: z.literal(1),
           rewardKinds,
           example: z.literal(true),
+          ...questText,
         })
         .strict(),
       z
@@ -276,6 +317,8 @@ const questsSchema = z
             z.literal('mythical'),
             z.literal('unique'),
           ]),
+          enabled: z.literal(false),
+          continuesIn: z.literal('M6'),
         })
         .strict(),
       z
@@ -284,9 +327,70 @@ const questsSchema = z
           kind: z.literal('town'),
           oneTime: z.literal(true),
           guaranteedReward: z.literal('class-change'),
+          enabled: z.literal(false),
+          continuesIn: z.literal('M6'),
         })
         .strict(),
     ]),
+  })
+  .strict();
+
+const bossAttackSchema = z
+  .object({
+    damage: z.number().positive(),
+    windupTicks: z.number().int().positive(),
+    recoverTicks: z.number().int().nonnegative(),
+    triggerRange: z.number().positive(),
+    reach: z.number().nonnegative(),
+    radius: z.number().positive(),
+  })
+  .strict();
+
+const bossAttackId = z.enum(['cleave', 'slam', 'spikes']);
+
+const bossSchema = z
+  .object({
+    status: z.literal('proposed'),
+    id: z.literal('dungeon-boss'),
+    name: z.string().min(1),
+    zone: z.literal('dungeon'),
+    hp: z.number().int().positive(),
+    defence: z.number().nonnegative(),
+    xp: z.number().int().nonnegative(),
+    bodyRadius: z.number().positive(),
+    moveSpeedPerTick: z.number().positive(),
+    aggroRadius: z.number().positive(),
+    leashRadius: z.number().positive(),
+    respawnTicks: z.number().int().positive(),
+    openingDelayTicks: z.number().int().nonnegative(),
+    phaseTwo: z
+      .object({
+        atHpFraction: z.number().gt(0).lt(1),
+        roarTicks: z.number().int().nonnegative(),
+        speedMultiplier: z.number().positive(),
+        cooldownMultiplier: z.number().positive(),
+        windupMultiplier: z.number().positive(),
+      })
+      .strict(),
+    patterns: z
+      .object({
+        one: z.array(bossAttackId).min(1),
+        two: z.array(bossAttackId).min(1),
+      })
+      .strict(),
+    attacks: z
+      .object({
+        cleave: bossAttackSchema,
+        slam: bossAttackSchema,
+        spikes: bossAttackSchema
+          .omit({ reach: true })
+          .extend({
+            count: z.number().int().positive(),
+            spread: z.number().nonnegative(),
+          })
+          .strict(),
+      })
+      .strict(),
   })
   .strict();
 
@@ -457,6 +561,19 @@ const lootSchema = z
         slime: dropEntrySchema,
       })
       .strict(),
+    bossLoot: z
+      .object({
+        status: z.literal('proposed'),
+        'dungeon-boss': z
+          .object({
+            items: z.number().int().positive().max(6),
+            minRarity: rarityIdSchema,
+            artifactChance: z.number().min(0).max(1),
+            bases: z.array(z.string().min(1)).min(1),
+          })
+          .strict(),
+      })
+      .strict(),
     classChange: z
       .object({
         id: z.literal('class-change'),
@@ -476,6 +593,8 @@ const controlsSchema = z
     switchStyle: z.tuple([z.literal('Digit1'), z.literal('Digit2'), z.literal('Digit3')]),
     dodge: z.literal('Space'),
     inventory: z.literal('KeyI'),
+    questLog: z.literal('KeyL'),
+    interact: z.literal('KeyE'),
     close: z.literal('Escape'),
     skillHotkeys: z.literal('unspecified'),
   })
@@ -648,8 +767,6 @@ const worldSchema = z
           role: z.literal('dungeon'),
           features: z.tuple([z.literal('end-boss')]),
           map: z.literal('maps/dungeon.tmj'),
-          status: z.literal('stub'),
-          continuesIn: z.literal('M5'),
         })
         .strict(),
     ]),
@@ -680,6 +797,7 @@ export const contentSchema = z
     artifacts: artifactsSchema,
     loot: lootSchema,
     quests: questsSchema,
+    boss: bossSchema,
     controls: controlsSchema,
     savePolicy: savePolicySchema,
     world: worldSchema,
@@ -746,6 +864,11 @@ export const contentSchema = z
     for (const slot of ['weapon', 'armour', 'helmet', 'boots', 'accessory']) {
       if (!slots.has(slot)) {
         context.addIssue({ code: 'custom', message: `no item base for ${slot}` });
+      }
+    }
+    for (const baseId of content.loot.bossLoot['dungeon-boss'].bases) {
+      if (!baseIds.has(baseId)) {
+        context.addIssue({ code: 'custom', message: `the boss drops unknown base ${baseId}` });
       }
     }
     for (const [monsterId, table] of Object.entries(content.loot.drops)) {

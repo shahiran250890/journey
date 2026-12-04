@@ -20,19 +20,40 @@ function isVersionedRecord(value: unknown): value is VersionedRecord {
   );
 }
 
+/** JSON with sorted keys, so two records compare by value, not key order. */
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) return item;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(item).sort()) {
+      sorted[key] = (item as Record<string, unknown>)[key];
+    }
+    return sorted;
+  });
+}
+
 export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
+  const loadChecked = async (slotId: string): Promise<{ data: T; repaired: boolean } | null> => {
+    const raw = await options.backend.get(slotId);
+    if (raw == null) return null;
+    if (!isVersionedRecord(raw)) throw new Error('invalid save record');
+    if (raw.version > options.version && options.backupNewerKey) {
+      const existing = await options.backend.get(options.backupNewerKey);
+      if (existing == null) await options.backend.set(options.backupNewerKey, raw);
+    }
+    const migrated = applyMigrations(raw, options.migrations, options.version);
+    const data = options.parse(migrated.data);
+    // Migrated, or a value was clamped by the parser: the stored copy is stale.
+    const repaired =
+      migrated.version !== raw.version || canonicalJson(data) !== canonicalJson(raw.data);
+    return { data, repaired };
+  };
   return {
     async load(slotId) {
-      const raw = await options.backend.get(slotId);
-      if (raw == null) return null;
-      if (!isVersionedRecord(raw)) throw new Error('invalid save record');
-      if (raw.version > options.version && options.backupNewerKey) {
-        const existing = await options.backend.get(options.backupNewerKey);
-        if (existing == null) await options.backend.set(options.backupNewerKey, raw);
-      }
-      const migrated = applyMigrations(raw, options.migrations, options.version);
-      return options.parse(migrated.data);
+      const checked = await loadChecked(slotId);
+      return checked ? checked.data : null;
     },
+    loadChecked,
     async save(slotId, data) {
       const parsed = options.parse(data);
       await options.backend.set(slotId, { version: options.version, data: parsed });

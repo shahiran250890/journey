@@ -2,7 +2,7 @@ import type { ContentBundle } from '../content/load.ts';
 import type { StatId } from '../progression.ts';
 import { STAT_IDS } from '../progression.ts';
 import type { ZoneMap } from '../world/types.ts';
-import type { CombatOptions, MonsterDef } from './types.ts';
+import type { BossDef, CombatOptions, MonsterDef } from './types.ts';
 
 export function combatOptionsFromContent(
   content: ContentBundle,
@@ -54,7 +54,48 @@ export function combatOptionsFromContent(
     camps,
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,
+    ...bossFromContent(content, maps),
   };
+}
+
+/** The boss stands on the `boss-spawn` marker that names it. No marker, no boss. */
+export function bossFromContent(
+  content: ContentBundle,
+  maps: readonly ZoneMap[],
+): { boss?: BossDef } {
+  const boss = content.boss;
+  for (const map of maps) {
+    if (map.id !== boss.zone) continue;
+    const marker = map.markers.find(
+      (candidate) => candidate.kind === 'boss-spawn' && candidate.properties.boss === boss.id,
+    );
+    if (!marker) continue;
+    return {
+      boss: {
+        id: boss.id,
+        name: boss.name,
+        zoneId: map.id,
+        home: { x: marker.x, y: marker.y },
+        hp: boss.hp,
+        defence: boss.defence,
+        xp: boss.xp,
+        bodyRadius: boss.bodyRadius,
+        moveSpeedPerTick: boss.moveSpeedPerTick,
+        aggroRadius: boss.aggroRadius,
+        leashRadius: boss.leashRadius,
+        respawnTicks: boss.respawnTicks,
+        openingDelayTicks: boss.openingDelayTicks,
+        phaseTwo: { ...boss.phaseTwo },
+        patterns: { one: [...boss.patterns.one], two: [...boss.patterns.two] },
+        attacks: {
+          cleave: { ...boss.attacks.cleave },
+          slam: { ...boss.attacks.slam },
+          spikes: { ...boss.attacks.spikes, reach: 0 },
+        },
+      },
+    };
+  }
+  return {};
 }
 
 function emptyStats(): Record<StatId, number> {

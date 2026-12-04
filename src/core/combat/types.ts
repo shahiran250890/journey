@@ -49,6 +49,78 @@ export interface MonsterActor {
   defence: number;
   respawnTicks: number;
   xp: number;
+  /** Present only on the dungeon boss. Ordinary monsters use the camp AI. */
+  boss?: BossState;
+}
+
+export type BossAttackId = 'cleave' | 'slam' | 'spikes';
+
+export interface BossState {
+  phase: 1 | 2;
+  engaged: boolean;
+  /** Index into the current phase's attack pattern. */
+  patternIndex: number;
+  /** The attack winding up now, or null. */
+  casting: BossAttackId | null;
+  /** No new attack starts before this tick. */
+  nextActionAt: number;
+  /** The phase-two roar: the boss stands still until this tick. */
+  roarUntil: number;
+}
+
+/** A marked area on the ground that deals damage when its windup ends. */
+export interface Telegraph {
+  id: string;
+  zoneId: string;
+  sourceId: string;
+  attack: BossAttackId;
+  x: number;
+  y: number;
+  radius: number;
+  startTick: number;
+  landTick: number;
+  damage: number;
+}
+
+export interface BossAttackDef {
+  damage: number;
+  windupTicks: number;
+  recoverTicks: number;
+  /** The boss starts this attack when the player is at most this far away. */
+  triggerRange: number;
+  /** How far in front of the boss the circle is centred. 0 is on the boss. */
+  reach: number;
+  radius: number;
+}
+
+export interface BossDef {
+  id: string;
+  name: string;
+  zoneId: string;
+  home: Vec;
+  hp: number;
+  defence: number;
+  xp: number;
+  bodyRadius: number;
+  moveSpeedPerTick: number;
+  aggroRadius: number;
+  /** The fight resets when the player is farther than this from the boss's home. */
+  leashRadius: number;
+  respawnTicks: number;
+  openingDelayTicks: number;
+  phaseTwo: {
+    atHpFraction: number;
+    roarTicks: number;
+    speedMultiplier: number;
+    cooldownMultiplier: number;
+    windupMultiplier: number;
+  };
+  patterns: { one: readonly BossAttackId[]; two: readonly BossAttackId[] };
+  attacks: {
+    cleave: BossAttackDef;
+    slam: BossAttackDef;
+    spikes: BossAttackDef & { count: number; spread: number };
+  };
 }
 
 export interface ProjectileActor {
@@ -175,6 +247,7 @@ export interface CombatOptions {
   camps: readonly CampSite[];
   spawnSalt: number;
   spawnGridStep: number;
+  boss?: BossDef;
 }
 
 export function dormantVitals(): Vitals {

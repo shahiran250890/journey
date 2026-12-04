@@ -6,6 +6,7 @@ import { combatOptionsFromContent } from '../core/combat/setup.ts';
 import type { ContentBundle } from '../core/content/load.ts';
 import { lootRulesFromContent } from '../core/loot/roll.ts';
 import { progressionRulesFromContent } from '../core/progression.ts';
+import { questRulesFromContent } from '../core/quests/setup.ts';
 import { Simulation } from '../core/simulation.ts';
 import { parseTiledMap } from '../core/world/tiled.ts';
 
@@ -24,5 +25,6 @@ export function createJourneySimulation(content: ContentBundle, seed: number): S
     combat: combatOptionsFromContent(content, maps),
     progression: progressionRulesFromContent(content.progression, content.combat.feedbackTicks),
     loot: lootRulesFromContent(content),
+    quests: questRulesFromContent(content, maps),
   });
 }

@@ -435,6 +435,37 @@ describe('dungeon boss', () => {
     expect(again.getState().player.y).toBeCloseTo(20, 5);
     expect(boss(again.getState()).alive).toBe(true);
   });
+  it('saves boss drops on the ground, so a reload right after the kill keeps them (QA leftover c)', () => {
+    const sim = world();
+    sim.enqueue({ type: 'teleport', zoneId: 'dungeon', spawnId: 'default' });
+    idle(sim, 2);
+    sim.enqueue({ type: 'kill-boss' });
+    idle(sim, 2);
+    const drops = sim.getState().ground;
+    expect(drops.length).toBeGreaterThanOrEqual(2);
+    const save = sim.toSave();
+    expect(save.ground.map((drop) => drop.item)).toEqual(drops.map((drop) => drop.item));
+    const life = content.loot.dropLifetimeTicks;
+    for (const drop of save.ground) {
+      expect(drop.ticksLeft).toBeGreaterThan(life - 5);
+      expect(drop.ticksLeft).toBeLessThanOrEqual(life);
+    }
+    const next = world();
+    next.restore(save);
+    const restored = next.getState().ground;
+    expect(restored.map((drop) => [drop.zoneId, drop.x, drop.y, drop.item])).toEqual(
+      drops.map((drop) => [drop.zoneId, drop.x, drop.y, drop.item]),
+    );
+    // The reloaded drops keep only the lifetime they had left.
+    idle(next, (save.ground[0]?.ticksLeft ?? 0) + 1);
+    expect(next.getState().ground).toHaveLength(0);
+    // New items never reuse a saved id.
+    next.enqueue({ type: 'grant-loot' });
+    idle(next, 1);
+    const ids = new Set(drops.map((drop) => drop.item.instanceId));
+    for (const item of next.getState().items) expect(ids.has(item.instanceId)).toBe(false);
+  });
+
   it('charges a player who keeps their distance: a marked lane, a rush, then a shockwave', () => {
     if (!bossDef) throw new Error('no boss');
     const sim = world();

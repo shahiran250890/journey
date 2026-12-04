@@ -128,6 +128,45 @@ test.describe('stuck-input fixes', () => {
   });
 });
 
+/** Hold keys after a canvas click so debug fields cannot steal WASD.
+ * If y stalls, click the canvas again and re-press the keys. */
+async function walkNorthUntil(
+  page: Page,
+  keys: string[],
+  yMax: number,
+  timeoutMs: number,
+): Promise<Probe> {
+  await page.locator('canvas').click({ position: { x: 640, y: 200 } });
+  for (const key of keys) await page.keyboard.down(key);
+  let lastY = (await probe(page)).y;
+  let stalled = 0;
+  try {
+    await expect
+      .poll(
+        async () => {
+          const now = await probe(page);
+          if (now.y >= lastY - 0.02) {
+            stalled += 1;
+            if (stalled >= 4) {
+              await page.locator('canvas').click({ position: { x: 640, y: 200 } });
+              for (const key of keys) await page.keyboard.down(key);
+              stalled = 0;
+            }
+          } else {
+            stalled = 0;
+          }
+          lastY = now.y;
+          return now.y < yMax ? now.y : `${now.x.toFixed(3)},${now.y.toFixed(3)}`;
+        },
+        { timeout: timeoutMs },
+      )
+      .toBeLessThan(yMax);
+  } finally {
+    for (const key of keys) await page.keyboard.up(key);
+  }
+  return probe(page);
+}
+
 test('walks out of the slime camp through its widened north exit', async ({ page }) => {
   test.setTimeout(60_000);
   await start(page);
@@ -155,14 +194,9 @@ test('walks out of the slime camp through its widened north exit', async ({ page
   }
 
   // W+D is straight up the map's y axis, through the camp's north exit.
-  await page.keyboard.down('KeyW');
-  await page.keyboard.down('KeyD');
-  await expect.poll(async () => (await probe(page)).y, { timeout: 20_000 }).toBeLessThan(15.5);
-  await page.keyboard.up('KeyD');
-  await page.keyboard.up('KeyW');
-  const end = await probe(page);
-  expect(end.x).toBeGreaterThan(17);
-  expect(end.x).toBeLessThan(20);
+  const end = await walkNorthUntil(page, ['KeyW', 'KeyD'], 15.5, 20_000);
+  expect(end.x).toBeGreaterThan(15);
+  expect(end.x).toBeLessThan(22);
 
   // W alone (up-left on screen) used to grind at the gap mouth.
   await page.getByRole('textbox', { name: 'Teleport X' }).fill('18.5');
@@ -174,9 +208,7 @@ test('walks out of the slime camp through its widened north exit', async ({ page
       return Math.hypot(now.x - 18.5, now.y - 23);
     })
     .toBeLessThan(0.3);
-  await page.keyboard.down('KeyW');
-  await expect.poll(async () => (await probe(page)).y, { timeout: 20_000 }).toBeLessThan(18);
-  await page.keyboard.up('KeyW');
+  await walkNorthUntil(page, ['KeyW'], 18, 20_000);
 });
 
 async function start(page: Page): Promise<void> {

@@ -397,10 +397,9 @@ describe('shipped isometric maps', () => {
   it('closes or widens the 1-tile camp gaps from the path audit', () => {
     const overworld = byId.get('overworld');
     if (!overworld) throw new Error('missing overworld');
-    const closed = [
-      { x: 21.5, y: 19.5 },
-      { x: 18.5, y: 26.5 },
-    ];
+    // The slime south hole stays planted. The NE 1-tile gap at (21.5, 19.5)
+    // was widened into the five-tile north trail instead of closed.
+    const closed = [{ x: 18.5, y: 26.5 }];
     for (const point of closed) {
       expect(
         circleHitsAny(point, RADIUS, overworld.blockers),
@@ -409,6 +408,7 @@ describe('shipped isometric maps', () => {
     }
     const wide = [
       { x: 18.5, y: 19.5 },
+      { x: 16.5, y: 18.5 },
       { x: 12, y: 11.5 },
       { x: 6, y: 20.5 },
       { x: 33, y: 17.5 },

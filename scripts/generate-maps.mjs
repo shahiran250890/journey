@@ -853,8 +853,9 @@ function clearArea(ground, props, blocked, minX, minY, maxX, maxY) {
   }
 }
 
-/** Clears a three-tile-wide walkable trail along the points, without repainting ground. */
-function clearTrail(ground, props, blocked, points) {
+/** Clears a walkable trail along the points, without repainting ground.
+ * `radius` 1 is three tiles wide; 2 is five, so a slightly diagonal walk still fits. */
+function clearTrail(ground, props, blocked, points, radius = 1) {
   for (let index = 0; index < points.length - 1; index += 1) {
     const [x0, y0] = points[index];
     const [x1, y1] = points[index + 1];
@@ -862,7 +863,7 @@ function clearTrail(ground, props, blocked, points) {
     for (let step = 0; step <= steps; step += 1) {
       const x = Math.round(x0 + ((x1 - x0) * step) / steps);
       const y = Math.round(y0 + ((y1 - y0) * step) / steps);
-      clearArea(ground, props, blocked, x - 1, y - 1, x + 1, y + 1);
+      clearArea(ground, props, blocked, x - radius, y - radius, x + radius, y + radius);
     }
   }
 }
@@ -885,7 +886,7 @@ function protectRect(keep, minX, minY, maxX, maxY) {
   }
 }
 
-function protectTrail(keep, points) {
+function protectTrail(keep, points, radius = 1) {
   for (let index = 0; index < points.length - 1; index += 1) {
     const [x0, y0] = points[index];
     const [x1, y1] = points[index + 1];
@@ -893,7 +894,7 @@ function protectTrail(keep, points) {
     for (let step = 0; step <= steps; step += 1) {
       const x = Math.round(x0 + ((x1 - x0) * step) / steps);
       const y = Math.round(y0 + ((y1 - y0) * step) / steps);
-      protectRect(keep, x - 1, y - 1, x + 1, y + 1);
+      protectRect(keep, x - radius, y - radius, x + radius, y + radius);
     }
   }
 }
@@ -904,7 +905,7 @@ function closeCampSqueezes(ground, props, blocked, zones, campTrails) {
   const keep = new Set();
   for (const zone of zones) {
     protectRect(keep, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
-    protectTrail(keep, campTrails[zone.name]);
+    protectTrail(keep, campTrails[zone.name], 2);
   }
   const pad = 4;
   for (const zone of zones) {
@@ -1044,9 +1045,12 @@ function overworld() {
       [18, 14],
     ],
   };
+  // Trails are five tiles wide so a slightly diagonal walk (W or D alone)
+  // still leaves the camp; 1-tile holes off the trail stay closed.
+  const trailRadius = 2;
   for (const zone of zones) {
     clearArea(ground, props, blocked, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
-    clearTrail(ground, props, blocked, campTrails[zone.name]);
+    clearTrail(ground, props, blocked, campTrails[zone.name], trailRadius);
   }
   for (let y = 3; y <= 6; y += 1) {
     for (let x = 32; x <= 37; x += 1) {

@@ -59,7 +59,8 @@ export function combatOptionsFromContent(
       base: content.combat.player.mana.base,
       perInt: content.combat.player.mana.perInt,
       regenPerTick: content.combat.player.mana.regenPerSecond / content.progression.tickHz,
-      regenPerIntPerTick: content.combat.player.mana.regenPerIntPerSecond / content.progression.tickHz,
+      regenPerIntPerTick:
+        content.combat.player.mana.regenPerIntPerSecond / content.progression.tickHz,
     },
     ...bossFromContent(content, maps),
   };

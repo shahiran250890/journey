@@ -80,12 +80,15 @@ export function recordProgress(
   kind: QuestDef['kind'],
   target: string,
   amount = 1,
+  classed = false,
 ): { log: QuestEntry[]; advanced: QuestEntry[] } {
   const advanced: QuestEntry[] = [];
   const next = log.map((entry) => {
     if (entry.status !== 'active' || amount <= 0) return { ...entry };
     const def = defs.find((candidate) => candidate.id === entry.id);
     if (!def || def.kind !== kind || def.target !== target) return { ...entry };
+    // US-15: a classless-only quest makes no progress while the player has a class.
+    if (classed && def.requiresClassless) return { ...entry };
     const progress = Math.min(def.count, entry.progress + amount);
     const status = progress >= def.count ? ('ready' as const) : ('active' as const);
     const changed = { id: entry.id, status, progress };
@@ -129,9 +132,10 @@ export function completeQuestObjective(
   log: readonly QuestEntry[],
   defs: readonly QuestDef[],
   id: string,
+  classed = false,
 ): QuestEntry[] | null {
   const def = defs.find((candidate) => candidate.id === id);
-  if (!def) return null;
+  if (!def || (classed && def.requiresClassless)) return null;
   return update(log, id, (entry) =>
     entry.status === 'done' ? null : { ...entry, status: 'ready', progress: def.count },
   );

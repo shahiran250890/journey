@@ -982,6 +982,11 @@ export class Simulation {
     return clearReach(start, to, radius, zone.blockers, bounds);
   }
 
+  /** A class, or a class choice still to make: classless-only quests do not advance. */
+  private classedForQuests(): boolean {
+    return this.state.characterClass !== null || this.state.classChoicePending;
+  }
+
   /** Inside the zone and not inside a wall: where a drop may lie. */
   private openGround(zoneId: string, point: Vec): boolean {
     const zone = this.zoneMaps.get(zoneId);
@@ -1155,7 +1160,15 @@ export class Simulation {
       return true;
     }
     if (command.type === 'complete-quest') {
-      const next = completeQuestObjective(this.state.quests, rules.quests, command.questId);
+      const next = completeQuestObjective(
+        this.state.quests,
+        rules.quests,
+        command.questId,
+        this.classedForQuests(),
+      );
+      if (!next && this.classedForQuests()) {
+        this.notify(tick, `${this.questTitle(command.questId)} is classless only`);
+      }
       if (next) {
         this.state.quests = next;
         this.notify(tick, `Objective complete: ${this.questTitle(command.questId)}`);
@@ -1261,7 +1274,24 @@ export class Simulation {
   ): void {
     const rules = this.questRules;
     if (!rules) return;
-    const result = recordProgress(this.state.quests, rules.quests, kind, target);
+    const classed = this.classedForQuests();
+    if (classed) {
+      for (const entry of this.state.quests) {
+        const def = rules.quests.find((quest) => quest.id === entry.id);
+        if (
+          entry.status === 'active' &&
+          def?.requiresClassless &&
+          def.kind === kind &&
+          def.target === target
+        ) {
+          this.notify(
+            tick,
+            `${def.title} is classless only: it does not count while you have a class`,
+          );
+        }
+      }
+    }
+    const result = recordProgress(this.state.quests, rules.quests, kind, target, 1, classed);
     if (result.advanced.length === 0) return;
     this.state.quests = result.log;
     for (const entry of result.advanced) {

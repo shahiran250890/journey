@@ -6,6 +6,7 @@ import {
   dropAnnouncement,
   emptyGearMods,
   gearModsFrom,
+  isClassChangeItem,
   makeItem,
   rollBossLoot,
   rollDrop,
@@ -27,8 +28,12 @@ import type { SeededRng } from '../rng.ts';
 
 const BOSS_DROP_SPREAD = 1.1;
 
-/** Ground items kept in a save. Older ones beyond this are left out. */
+/**
+ * Live ground items, and so also the most a save keeps. A new drop past this
+ * makes the oldest one fade (a Class Change is kept over gear), with a notice.
+ */
 export const SAVED_GROUND_LIMIT = 64;
+export const GROUND_LIMIT = SAVED_GROUND_LIMIT;
 
 /** A ground item as it is saved: where it lies and how long it has left. */
 export interface SavedGroundItem {
@@ -427,6 +432,12 @@ export class LootSession {
     item: ItemInstance,
   ): void {
     const showLabel = showGroundLabel(item.rarity, this.rules.labelMinRarity);
+    while (slice.ground.length >= GROUND_LIMIT) {
+      const index = slice.ground.findIndex((drop) => !isClassChangeItem(this.rules, drop.item));
+      const [gone] = slice.ground.splice(Math.max(0, index), 1);
+      if (gone)
+        this.announce(slice, tick, `Too many drops on the ground: ${gone.item.name} faded`, 'info');
+    }
     slice.ground.push({
       id: `ground-${this.serial}`,
       zoneId,

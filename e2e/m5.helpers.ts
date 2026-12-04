@@ -187,3 +187,17 @@ export async function gameReady(page: Page): Promise<void> {
     )
     .toBe(true);
 }
+
+/** A version 7 save's data turned back into version 6 data (no class, no ground items). */
+export function asVersion6(data: Record<string, unknown>): Record<string, unknown> {
+  const old: Record<string, unknown> = { ...data, revision: 6 };
+  delete old.class;
+  delete old.classChoicePending;
+  delete old.ground;
+  // Version 6 had no class or town quests.
+  const quests = (data.quests as { id: string }[] | undefined) ?? [];
+  old.quests = quests.filter((quest) => !V7_QUESTS.has(quest.id));
+  return old;
+}
+
+const V7_QUESTS = new Set(['special-class-quest', 'class-change-town-quest']);

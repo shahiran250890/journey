@@ -45,7 +45,7 @@ test('enters the dungeon, sees a telegraphed attack and phase two, and kills the
     .poll(async () => (await step(page)).telegraphs.length, { timeout: 20_000 })
     .toBeGreaterThan(0);
   const marked = await probe(page);
-  expect(['cleave', 'slam', 'spikes']).toContain(marked.telegraphs[0]?.attack);
+  expect(['cleave', 'slam', 'spikes', 'charge', 'volley']).toContain(marked.telegraphs[0]?.attack);
 
   // Half HP switches it to phase two.
   await page.getByRole('textbox', { name: 'Boss HP' }).fill('300');

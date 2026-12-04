@@ -1,10 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
-import { debugButton, leaveGame, readSlot, start, writeSlot, type Stored } from './m5.helpers.ts';
+import {
+  asVersion6,
+  debugButton,
+  leaveGame,
+  readSlot,
+  start,
+  writeSlot,
+  type Stored,
+} from './m5.helpers.ts';
 
 async function savedRecord(page: Page): Promise<Stored> {
   await start(page);
   await debugButton(page, 'Save now');
-  await expect.poll(async () => (await readSlot(page))?.version).toBe(6);
+  await expect.poll(async () => (await readSlot(page))?.version).toBe(7);
   const stored = await readSlot(page);
   if (!stored) throw new Error('no save written');
   await leaveGame(page);
@@ -14,7 +22,7 @@ async function savedRecord(page: Page): Promise<Stored> {
 test('writes a clamped save back to IndexedDB as soon as it loads', async ({ page }) => {
   const stored = await savedRecord(page);
   await writeSlot(page, {
-    version: 6,
+    version: 7,
     data: {
       ...stored.data,
       gold: -50,
@@ -31,30 +39,63 @@ test('writes a clamped save back to IndexedDB as soon as it loads', async ({ pag
   });
 });
 
-test('migrates a version 4 save to version 6 and writes it back', async ({ page }) => {
+test('migrates a version 4 save to version 7 and writes it back', async ({ page }) => {
   const stored = await savedRecord(page);
-  const old: Record<string, unknown> = { ...stored.data, revision: 4 };
+  const old: Record<string, unknown> = { ...asVersion6(stored.data), revision: 4 };
   delete old.gold;
   delete old.quests;
   delete old.world;
   await writeSlot(page, { version: 4, data: old });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(6);
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
   const migrated = await readSlot(page);
   expect(migrated?.data.gold).toBe(0);
+  expect(migrated?.data.class).toBeNull();
   // The game writes back its running log: every shipped quest, all available.
   const quests = migrated?.data.quests as { status: string; progress: number }[];
-  expect(quests).toHaveLength(3);
+  expect(quests).toHaveLength(5);
   expect(quests.every((quest) => quest.status === 'available' && quest.progress === 0)).toBe(true);
   expect(migrated?.data.world).toEqual({ bossDefeated: false, bossKills: 0, bossRespawnTicks: 0 });
 });
 
-test('migrates a version 5 save to version 6 with the boss alive', async ({ page }) => {
+test('migrates a version 5 save to version 7 with the boss alive', async ({ page }) => {
   const stored = await savedRecord(page);
   const world = { bossDefeated: true, bossKills: 2 };
-  await writeSlot(page, { version: 5, data: { ...stored.data, revision: 5, world } });
+  await writeSlot(page, {
+    version: 5,
+    data: { ...asVersion6(stored.data), revision: 5, world },
+  });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(6);
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
   const migrated = await readSlot(page);
   expect(migrated?.data.world).toEqual({ ...world, bossRespawnTicks: 0 });
+});
+
+test('migrates a version 6 save to version 7 as a classless character', async ({ page }) => {
+  const stored = await savedRecord(page);
+  await writeSlot(page, { version: 6, data: { ...asVersion6(stored.data), gold: 42 } });
+  await page.goto('/?debug=1');
+  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(7);
+  const migrated = await readSlot(page);
+  expect(migrated?.data.gold).toBe(42);
+  expect(migrated?.data.class).toBeNull();
+  expect(migrated?.data.classChoicePending).toBe(false);
+  expect(migrated?.data.ground).toEqual([]);
+});
+
+test('clamps a 1e308 timer instead of rejecting the save', async ({ page }) => {
+  const stored = await savedRecord(page);
+  const world = stored.data.world as Record<string, unknown>;
+  await writeSlot(page, {
+    version: 7,
+    data: { ...stored.data, gold: 7, world: { ...world, bossRespawnTicks: 1e308 } },
+  });
+  await page.goto('/?debug=1');
+  // Clamped (at most the 72,000-tick limit, then to the boss's own respawn time), not rejected.
+  const ticks = async () =>
+    ((await readSlot(page))?.data.world as { bossRespawnTicks: number }).bossRespawnTicks;
+  await expect.poll(ticks, { timeout: 15_000 }).toBeLessThanOrEqual(72_000);
+  expect(await ticks()).toBeGreaterThanOrEqual(0);
+  expect((await readSlot(page))?.data.gold).toBe(7);
+  await expect(page.getByRole('status').filter({ hasText: 'could not be read' })).toHaveCount(0);
 });

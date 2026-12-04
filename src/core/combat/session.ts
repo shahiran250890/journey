@@ -4,6 +4,7 @@ import { SeededRng } from '../rng.ts';
 import { circleHitsAny, resolveCircleMove } from '../world/collision.ts';
 import type { Aabb, Shape, Vec, ZoneMap } from '../world/types.ts';
 import { nextMonsterAi } from './ai.ts';
+import { freshBossState, resetBoss, setBossPhase, stepBoss } from './boss.ts';
 import { armCooldown, cooldownReady } from './cooldown.ts';
 import { critChanceFor, defenceFor, healOnKill, maxHpFor, mitigate, rollStrike } from './damage.ts';
 import { steerTowards } from './steer.ts';
@@ -14,6 +15,7 @@ import {
   type MonsterActor,
   type ProjectileActor,
   type SwingState,
+  type Telegraph,
   type Vitals,
 } from './types.ts';
 import { STAT_IDS, type Stats } from '../progression.ts';
@@ -26,6 +28,7 @@ export interface CombatSlice {
   projectiles: ProjectileActor[];
   feedback: CombatFeedback[];
   swing: SwingState | null;
+  telegraphs: Telegraph[];
 }
 
 const SPAWN_GAP = 0.04;
@@ -41,6 +44,7 @@ export class CombatSession {
   private debugSerial = 0;
   private gearHealPeriodStart = Number.NEGATIVE_INFINITY;
   private gearHealUsed = 0;
+  private telegraphSerial = 0;
 
   constructor(options: CombatOptions, rng: SeededRng) {
     this.options = options;
@@ -145,6 +149,36 @@ export class CombatSession {
   clearTransient(world: CombatSlice): void {
     world.projectiles = [];
     world.swing = null;
+    world.telegraphs = [];
+  }
+
+  /** The live boss actor, alive or not, or null when no boss is configured. */
+  bossActor(world: CombatSlice): MonsterActor | null {
+    const def = this.options.boss;
+    if (!def) return null;
+    return world.monsters.find((monster) => monster.id === def.id) ?? null;
+  }
+
+  /** Debug: force the boss into phase 1 (full HP) or phase 2. */
+  setBossPhase(world: CombatSlice, phase: 1 | 2, tick: number): void {
+    const def = this.options.boss;
+    const boss = this.bossActor(world);
+    if (!def || !boss) return;
+    setBossPhase(boss, def, phase, tick);
+  }
+
+  /** Debug: set the boss's HP, clamped to 1..max. Use killBoss to finish it. */
+  setBossHp(world: CombatSlice, hp: number): void {
+    const boss = this.bossActor(world);
+    if (!boss || !boss.alive) return;
+    boss.hp = Math.min(boss.maxHp, Math.max(1, Math.round(hp)));
+  }
+
+  /** Debug: kill the boss wherever the player is. XP, loot, and quest credit apply. */
+  killBoss(world: CombatSlice, tick: number): void {
+    const boss = this.bossActor(world);
+    if (!boss || !boss.alive) return;
+    this.hurtMonster(world, boss, boss.hp, tick, false);
   }
 
   killAll(world: CombatSlice, tick: number): void {
@@ -308,6 +342,10 @@ export class CombatSession {
       bodyRadius: monster.bodyRadius,
     }));
     for (const monster of world.monsters) {
+      if (monster.boss) {
+        this.stepBossActor(world, monster, tick, zones);
+        continue;
+      }
       if (!monster.alive) {
         if (tick >= monster.respawnAt) this.reviveMonster(monster, tick);
         continue;
@@ -363,6 +401,51 @@ export class CombatSession {
         Math.hypot(world.player.x - monster.x, world.player.y - monster.y),
       );
     }
+  }
+
+  /**
+   * The boss only comes back while the player is outside its zone, so it
+   * never pops into the hall mid-visit.
+   */
+  private stepBossActor(
+    world: CombatSlice,
+    boss: MonsterActor,
+    tick: number,
+    zones: ReadonlyMap<string, ZoneMap>,
+  ): void {
+    const def = this.options.boss;
+    if (!def) return;
+    if (!boss.alive) {
+      if (tick >= boss.respawnAt && world.zoneId !== boss.zoneId) {
+        boss.alive = true;
+        boss.respawnAt = 0;
+        boss.hurtUntil = 0;
+        world.telegraphs = resetBoss(boss, world.telegraphs);
+      }
+      return;
+    }
+    const zone = zones.get(boss.zoneId);
+    if (!zone) return;
+    world.telegraphs = stepBoss(boss, def, {
+      tick,
+      zoneId: world.zoneId,
+      player: world.player,
+      playerAlive: world.vitals.alive,
+      telegraphs: world.telegraphs,
+      blockers: zone.blockers,
+      bounds: mapBounds(zone),
+      rng: this.rng,
+      hurtPlayer: (damage) =>
+        this.hurtPlayer(
+          world,
+          mitigate(damage, this.playerDefence(), this.options.rules.minDamage),
+          tick,
+        ),
+      nextTelegraphId: () => {
+        this.telegraphSerial += 1;
+        return `telegraph-${this.telegraphSerial}`;
+      },
+    });
   }
 
   /**
@@ -504,6 +587,13 @@ export class CombatSession {
       monster.hp = 0;
       monster.ai = 'idle';
       monster.respawnAt = tick + monster.respawnTicks;
+      if (monster.boss) {
+        monster.windupUntil = 0;
+        monster.boss = { ...freshBossState(), phase: monster.boss.phase };
+        world.telegraphs = world.telegraphs.filter(
+          (telegraph) => telegraph.sourceId !== monster.id,
+        );
+      }
     }
     if (!world.vitals.alive) return;
     if (killed) {

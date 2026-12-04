@@ -5,6 +5,8 @@
   "switchStyle": ["Digit1", "Digit2", "Digit3"],
   "dodge": "Space",
   "inventory": "KeyI",
+  "questLog": "KeyL",
+  "interact": "KeyE",
   "close": "Escape",
   "skillHotkeys": "unspecified"
 }

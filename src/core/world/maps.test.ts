@@ -231,13 +231,17 @@ describe('shipped isometric maps', () => {
       ['slime', 'Slimes'],
       ['wolf', 'Wolves'],
     ]);
-    expect(
-      dungeon?.markers.find((marker) => marker.kind === 'sealed-door')?.properties.continuesIn,
-    ).toBe('M5');
+    // Milestone 5 opened the dungeon: a boss room and the boss's spawn mark.
+    expect(dungeon?.markers.find((marker) => marker.kind === 'sealed-door')).toBeUndefined();
+    expect(dungeon?.markers.find((marker) => marker.kind === 'boss-room')?.shape).not.toBeNull();
+    expect(dungeon?.markers.find((marker) => marker.kind === 'boss-spawn')?.properties.boss).toBe(
+      'dungeon-boss',
+    );
+    expect(dungeon?.spawns.map((spawn) => spawn.id).sort()).toEqual(['boss-room', 'default']);
     const raw = JSON.parse(readFileSync('content/maps/dungeon.tmj', 'utf8')) as {
       properties: { name: string; value: string }[];
     };
-    expect(raw.properties.find((property) => property.name === 'status')?.value).toBe('stub');
+    expect(raw.properties.find((property) => property.name === 'status')).toBeUndefined();
   });
 
   it('blocks the north edge of the lake tile the coarse circle used to miss', () => {
@@ -286,7 +290,7 @@ describe('shipped isometric maps', () => {
     }
   });
 
-  it('walks from town through the overworld and into the dungeon stub', () => {
+  it('walks from town through the overworld and into the dungeon', () => {
     const sim = simulation(maps, 'town', 'default');
     const town = byId.get('town');
     const overworld = byId.get('overworld');
@@ -418,6 +422,89 @@ describe('shipped isometric maps', () => {
         circleHitsAny(point, 0.95, overworld.blockers),
         `${point.x},${point.y} is narrower than 2 tiles`,
       ).toBe(false);
+    }
+  });
+
+  it('closes the Milestone 4 QA holes and leaves no 1-tile squeeze in town or the overworld', () => {
+    const overworld = byId.get('overworld');
+    const town = byId.get('town');
+    if (!overworld || !town) throw new Error('missing zone');
+    for (const point of [
+      { x: 22.5, y: 9.5 },
+      { x: 24.5, y: 16.5 },
+    ]) {
+      expect(
+        circleHitsAny(point, RADIUS, overworld.blockers),
+        `overworld ${point.x},${point.y}`,
+      ).toBe(true);
+    }
+    expect(circleHitsAny({ x: 20.5, y: 19.5 }, RADIUS, town.blockers), 'town alley').toBe(true);
+    for (const map of [town, overworld]) {
+      const squeezes: string[] = [];
+      for (let row = 0; row < map.height; row += 1) {
+        for (let column = 0; column < map.width; column += 1) {
+          if (!tileOpen(map, column, row)) continue;
+          const pinchedX = !tileOpen(map, column - 1, row) && !tileOpen(map, column + 1, row);
+          const pinchedY = !tileOpen(map, column, row - 1) && !tileOpen(map, column, row + 1);
+          const edge =
+            column === 0 || row === 0 || column === map.width - 1 || row === map.height - 1;
+          if ((pinchedX || pinchedY) && !edge) squeezes.push(`${column},${row}`);
+        }
+      }
+      expect(squeezes, `${map.id} 1-tile squeezes`).toEqual([]);
+    }
+  });
+
+  it('walks two tiles wide from the town respawn to the exit and to Elder Maren', () => {
+    const town = byId.get('town');
+    if (!town) throw new Error('missing town');
+    const spawn = town.spawns.find((candidate) => candidate.id === 'default');
+    const giver = town.markers.find((marker) => marker.kind === 'quest-npc');
+    const exit = town.triggers.find((trigger) => trigger.targetZone === 'overworld');
+    if (!spawn || !giver || !exit) throw new Error('missing town features');
+    expect(giver.properties.label).toBe('Elder Maren');
+    const clearance = 0.95;
+    expect(pathBetween(town, spawn, triggerPoint(town, exit), clearance)).not.toBeNull();
+    // Any tile within talking range of the giver will do.
+    let reached = false;
+    for (let row = 0; row < town.height && !reached; row += 1) {
+      for (let column = 0; column < town.width && !reached; column += 1) {
+        const center = { x: column + 0.5, y: row + 0.5 };
+        if (Math.hypot(center.x - giver.x, center.y - giver.y) > 2.5) continue;
+        if (!tileOpen(town, column, row, clearance)) continue;
+        reached = pathBetween(town, spawn, center, clearance) !== null;
+      }
+    }
+    expect(reached, 'town respawn reaches talk range of the quest giver').toBe(true);
+  });
+
+  it('walks two tiles wide from the dungeon mouth into the boss room', () => {
+    const dungeon = byId.get('dungeon');
+    if (!dungeon) throw new Error('missing dungeon');
+    const room = dungeon.markers.find((marker) => marker.kind === 'boss-room');
+    const boss = dungeon.markers.find((marker) => marker.kind === 'boss-spawn');
+    if (!room || !boss) throw new Error('missing boss room');
+    const clearance = 0.95;
+    for (const spawn of dungeon.spawns) {
+      const route = pathBetween(dungeon, spawn, { x: boss.x, y: boss.y + 2 }, clearance);
+      expect(route, `${spawn.id} cannot reach the boss with two-tile clearance`).not.toBeNull();
+    }
+    const bossRoomSpawn = dungeon.spawns.find((spawn) => spawn.id === 'boss-room');
+    if (!bossRoomSpawn || !room.shape) throw new Error('missing boss-room spawn');
+    expect(circleHitsShape(bossRoomSpawn, 0.05, room.shape)).toBe(true);
+    expect(circleHitsAny(boss, 0.6, dungeon.blockers)).toBe(false);
+  });
+
+  it('places herbs on open ground the player can reach', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const herbs = overworld.markers.filter((marker) => marker.kind === 'herb');
+    expect(herbs).toHaveLength(8);
+    const from = overworld.spawns.find((spawn) => spawn.id === 'from-town');
+    if (!from) throw new Error('missing from-town');
+    for (const herb of herbs) {
+      expect(circleHitsAny(herb, RADIUS, overworld.blockers), herb.id).toBe(false);
+      expect(pathBetween(overworld, from, herb), `${herb.id} unreachable`).not.toBeNull();
     }
   });
 });

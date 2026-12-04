@@ -12,6 +12,8 @@ export interface SaveFingerprint {
   allocated: string;
   items: string;
   equipment: string;
+  /** Quest statuses and boss kills: accepting, turning in, or the boss falling saves. */
+  quests: string;
 }
 
 export function fingerprint(save: CharacterSave): SaveFingerprint {
@@ -22,6 +24,7 @@ export function fingerprint(save: CharacterSave): SaveFingerprint {
     allocated: STAT_IDS.map((id) => save.allocated[id]).join(','),
     items: save.items.map((item) => item.instanceId).join(','),
     equipment: EQUIP_SLOTS.map((slot) => save.equipment[slot] ?? '').join(','),
+    quests: `${save.quests.map((quest) => `${quest.id}:${quest.status}`).join(',')}|${save.world.bossKills}`,
   };
 }
 
@@ -29,12 +32,13 @@ export function fingerprint(save: CharacterSave): SaveFingerprint {
 export function autosaveTrigger(
   previous: SaveFingerprint | null,
   next: SaveFingerprint,
-): 'level-up' | 'zone' | 'allocate' | 'loot' | null {
+): 'level-up' | 'zone' | 'allocate' | 'loot' | 'quest' | null {
   if (previous === null) return null;
   if (next.level !== previous.level) return 'level-up';
   if (next.zoneId !== previous.zoneId) return 'zone';
   if (next.unspent !== previous.unspent || next.allocated !== previous.allocated) return 'allocate';
   if (next.items !== previous.items || next.equipment !== previous.equipment) return 'loot';
+  if (next.quests !== previous.quests) return 'quest';
   return null;
 }
 

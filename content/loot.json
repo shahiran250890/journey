@@ -65,6 +65,23 @@
     },
     "slime": { "chance": 0.22, "bases": ["iron-helm", "trail-boots", "lucky-charm"] }
   },
+  "bossLoot": {
+    "status": "proposed",
+    "dungeon-boss": {
+      "items": 2,
+      "minRarity": "rare",
+      "artifactChance": 0.25,
+      "bases": [
+        "iron-sword",
+        "oak-bow",
+        "ash-staff",
+        "leather-coat",
+        "iron-helm",
+        "trail-boots",
+        "lucky-charm"
+      ]
+    }
+  },
   "classChange": {
     "id": "class-change",
     "enabled": false,

@@ -15,11 +15,12 @@ import {
   type ProgressionRules,
   type Stats,
 } from '../progression.ts';
+import { QUEST_STATUSES } from '../quests/types.ts';
 import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 4;
+export const CHARACTER_SAVE_VERSION = 5;
 export const CHARACTER_SLOT = 'slot-1';
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
@@ -141,16 +142,60 @@ const equipmentSchema = z
   })
   .strict();
 
-const characterSaveSchema = z
+const version4Fields = {
+  ...characterFields,
+  /** Null means the older save had no HP, so the load restores a full bar. */
+  hp: z.number().finite().nonnegative().nullable(),
+  alive: z.boolean(),
+  items: z.array(itemSchema).max(GEAR_LIMITS.savedItems),
+  equipment: equipmentSchema,
+  nextItemSerial: z.number().int().positive(),
+};
+
+const characterSaveV4Schema = z
   .object({
     revision: z.literal(4),
-    ...characterFields,
-    /** Null means the older save had no HP, so the load restores a full bar. */
-    hp: z.number().finite().nonnegative().nullable(),
-    alive: z.boolean(),
-    items: z.array(itemSchema).max(GEAR_LIMITS.savedItems),
-    equipment: equipmentSchema,
-    nextItemSerial: z.number().int().positive(),
+    ...version4Fields,
+  })
+  .strict();
+
+/** Upper bounds a hand-edited save is clamped into rather than rejected. */
+export const SAVE_LIMITS = {
+  gold: 999_999_999,
+  questProgress: 10_000,
+  bossKills: 1_000_000,
+  quests: 32,
+} as const;
+
+const questEntrySchema = z
+  .object({
+    id: z.string().min(1).max(64),
+    status: z.enum(QUEST_STATUSES),
+    progress: z
+      .number()
+      .int()
+      .transform((value) => Math.min(SAVE_LIMITS.questProgress, Math.max(0, value))),
+  })
+  .strict();
+
+const characterSaveSchema = z
+  .object({
+    revision: z.literal(5),
+    ...version4Fields,
+    gold: z
+      .number()
+      .int()
+      .transform((value) => Math.min(SAVE_LIMITS.gold, Math.max(0, value))),
+    quests: z.array(questEntrySchema).max(SAVE_LIMITS.quests),
+    world: z
+      .object({
+        bossDefeated: z.boolean(),
+        bossKills: z
+          .number()
+          .int()
+          .transform((value) => Math.min(SAVE_LIMITS.bossKills, Math.max(0, value))),
+      })
+      .strict(),
   })
   .strict();
 
@@ -161,7 +206,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 4,
+    revision: 5,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -177,6 +222,9 @@ export function freshCharacterSave(): CharacterSave {
     items: [],
     equipment: emptyEquipment(),
     nextItemSerial: 1,
+    gold: 0,
+    quests: [],
+    world: { bossDefeated: false, bossKills: 0 },
   };
 }
 
@@ -215,6 +263,11 @@ export function parseCharacterSave(data: unknown, rules: ProgressionRules): Char
   const next = xpToNextLevel(save.level, rules.curve);
   if (next > 0 && save.xp >= reached + next) throw new Error('save xp belongs to a higher level');
   assertItems(save);
+  const questIds = new Set<string>();
+  for (const quest of save.quests) {
+    if (questIds.has(quest.id)) throw new Error('save has a duplicate quest');
+    questIds.add(quest.id);
+  }
   return save;
 }
 
@@ -281,11 +334,26 @@ export const characterMigrations: readonly Migration[] = [
       };
     },
   },
+  {
+    fromVersion: 4,
+    toVersion: 5,
+    migrate(data) {
+      // Quests and gold arrive in version 5. An empty log loads every quest as available.
+      const save = characterSaveV4Schema.parse(data);
+      return {
+        ...save,
+        revision: 5 as const,
+        gold: 0,
+        quests: [],
+        world: { bossDefeated: false, bossKills: 0 },
+      };
+    },
+  },
 ];
 
 export type CharacterLoad =
   | { kind: 'empty' }
-  | { kind: 'ready'; save: CharacterSave }
+  | { kind: 'ready'; save: CharacterSave; repaired: boolean }
   | { kind: 'newer'; version: number }
   | { kind: 'corrupt' };
 
@@ -298,9 +366,14 @@ export async function readCharacterSlot(
   slotId: string,
 ): Promise<CharacterLoad> {
   try {
+    if (store.loadChecked) {
+      const checked = await store.loadChecked(slotId);
+      if (checked == null) return { kind: 'empty' };
+      return { kind: 'ready', save: checked.data, repaired: checked.repaired };
+    }
     const save = await store.load(slotId);
     if (save == null) return { kind: 'empty' };
-    return { kind: 'ready', save };
+    return { kind: 'ready', save, repaired: false };
   } catch (error) {
     if (error instanceof NewerSaveError) return { kind: 'newer', version: error.version };
     console.warn('Save is corrupt. Starting a fresh character.', error);

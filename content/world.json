@@ -19,9 +19,7 @@
       "id": "dungeon",
       "role": "dungeon",
       "features": ["end-boss"],
-      "map": "maps/dungeon.tmj",
-      "status": "stub",
-      "continuesIn": "M5"
+      "map": "maps/dungeon.tmj"
     }
   ]
 }

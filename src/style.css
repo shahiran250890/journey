@@ -609,3 +609,153 @@ body,
     grid-template-columns: 1fr;
   }
 }
+
+.quest-panel {
+  pointer-events: auto;
+  position: absolute;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 140px);
+  overflow: auto;
+  padding: 14px;
+  background: rgba(16, 20, 18, 0.96);
+  border: 1px solid #d7b15a;
+  color: #efe6d2;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  z-index: 3;
+}
+
+.quest-panel:focus {
+  outline: 1px solid #d7b15a;
+}
+
+.quest-panel h1 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.quest-panel button {
+  pointer-events: auto;
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 10px;
+  background: #24301f;
+  border: 1px solid #6c8a50;
+  color: #efe6d2;
+  cursor: pointer;
+}
+
+.quest-list {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+
+.quest-list li {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #3d4a38;
+}
+
+.quest-list li[data-status='ready'] {
+  border-color: #d7b15a;
+}
+
+.quest-list li[data-status='done'] {
+  opacity: 0.7;
+}
+
+.quest-list p {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.quest-title {
+  font-weight: 600;
+}
+
+.quest-status {
+  color: #d7b15a;
+  font-weight: 400;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.quest-tracker {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: min(300px, calc(100vw - 32px));
+  padding: 8px 10px;
+  background: rgba(16, 20, 18, 0.82);
+  border: 1px solid #3d4a38;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.quest-tracker p {
+  margin: 0 0 4px;
+}
+
+.quest-tracker p[data-status='ready'] {
+  color: #ffe08a;
+}
+
+.talk-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 6px 12px;
+  background: rgba(16, 20, 18, 0.9);
+  border: 1px solid #d7b15a;
+  color: #ffe08a;
+  font-size: 15px;
+}
+
+.boss-bar {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 32px));
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+
+.boss-bar p {
+  margin: 0 0 4px;
+  color: #ffd0a0;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+
+.boss-track {
+  height: 12px;
+  background: rgba(26, 18, 12, 0.9);
+  border: 1px solid #7a3a2a;
+}
+
+.boss-fill {
+  height: 100%;
+  background: #d4544a;
+}
+
+.boss-fill-enraged {
+  background: #ff7a2a;
+}
+
+.boss-hp {
+  font-size: 12px;
+}
+
+.hud-gold {
+  margin: 4px 0 0;
+  color: #ffe08a;
+  font-size: 13px;
+}

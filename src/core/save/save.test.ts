@@ -4,6 +4,7 @@ import { loadShippedContent } from '../content/shipped.ts';
 import {
   CHARACTER_SAVE_VERSION,
   NEWER_SAVE_BACKUP_SLOT,
+  SAVE_LIMITS,
   characterMigrations,
   freshCharacterSave,
   parseCharacterSave,
@@ -157,7 +158,7 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(5);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
   });
 
@@ -180,8 +181,10 @@ describe('character save', () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', { version: 3, data: v3 });
     const loaded = await characterStore(backend).load('slot-1');
-    expect(loaded?.revision).toBe(4);
+    expect(loaded?.revision).toBe(5);
     expect(loaded?.items).toEqual([]);
+    expect(loaded?.gold).toBe(0);
+    expect(loaded?.quests).toEqual([]);
     expect(loaded?.equipment).toEqual({
       weapon: null,
       armour: null,
@@ -242,5 +245,87 @@ describe('character save', () => {
     expect(await backend.get(NEWER_SAVE_BACKUP_SLOT)).toEqual(original);
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
+  });
+});
+
+describe('character save version 5', () => {
+  function store(backend = createMemoryKeyValueStore()) {
+    return createSaveStore({
+      backend,
+      version: CHARACTER_SAVE_VERSION,
+      migrations: characterMigrations,
+      parse: (data) => parseCharacterSave(data, rules),
+      backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
+    });
+  }
+
+  function v4Save(): Record<string, unknown> {
+    const save: Record<string, unknown> = { ...freshCharacterSave(), revision: 4, hp: 37 };
+    delete save.gold;
+    delete save.quests;
+    delete save.world;
+    return save;
+  }
+
+  it('migrates a version 4 character with no gold, no quests, and the boss unbeaten', async () => {
+    expect(CHARACTER_SAVE_VERSION).toBe(5);
+    const backend = createMemoryKeyValueStore();
+    const old = v4Save();
+    await backend.set('slot-1', { version: 4, data: old });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    expect(loaded.kind).toBe('ready');
+    if (loaded.kind !== 'ready') return;
+    expect(loaded.repaired).toBe(true);
+    expect(loaded.save.revision).toBe(5);
+    expect(loaded.save.hp).toBe(37);
+    expect(loaded.save.gold).toBe(0);
+    expect(loaded.save.quests).toEqual([]);
+    expect(loaded.save.world).toEqual({ bossDefeated: false, bossKills: 0 });
+    // The stored record is untouched until the game writes it back.
+    expect(await backend.get('slot-1')).toEqual({ version: 4, data: old });
+  });
+
+  it('clamps out-of-range gold, quest progress, and boss kills and flags the repair', async () => {
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', {
+      version: 5,
+      data: {
+        ...freshCharacterSave(),
+        gold: -50,
+        quests: [{ id: 'example-slay-wolves', status: 'active', progress: 99_999 }],
+        world: { bossDefeated: true, bossKills: 5_000_000 },
+      },
+    });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.repaired).toBe(true);
+    expect(loaded.save.gold).toBe(0);
+    expect(loaded.save.quests[0]?.progress).toBe(SAVE_LIMITS.questProgress);
+    expect(loaded.save.world.bossKills).toBe(SAVE_LIMITS.bossKills);
+
+    const clean = createMemoryKeyValueStore();
+    await clean.set('slot-1', { version: 5, data: freshCharacterSave() });
+    const fine = await readCharacterSlot(store(clean), 'slot-1');
+    if (fine.kind !== 'ready') throw new Error('expected ready');
+    expect(fine.repaired).toBe(false);
+  });
+
+  it('rejects a quest log with duplicate ids or an unknown status', () => {
+    const save = freshCharacterSave();
+    expect(() =>
+      parseCharacterSave(
+        {
+          ...save,
+          quests: [
+            { id: 'a', status: 'active', progress: 0 },
+            { id: 'a', status: 'done', progress: 1 },
+          ],
+        },
+        rules,
+      ),
+    ).toThrow();
+    expect(() =>
+      parseCharacterSave({ ...save, quests: [{ id: 'a', status: 'won', progress: 0 }] }, rules),
+    ).toThrow();
   });
 });

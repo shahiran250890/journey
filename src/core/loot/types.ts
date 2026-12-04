@@ -100,6 +100,16 @@ export interface LootRules {
   rarityTiers: readonly { id: RarityId; weight: number }[];
   classChangeId: string;
   classChangeEnabled: boolean;
+  /** Guaranteed boss drops, keyed by boss id. Ordinary drop chances do not apply. */
+  bossLoot: Readonly<Record<string, BossLootTable>>;
+}
+
+export interface BossLootTable {
+  items: number;
+  /** Rolled rarities below this are raised to it. */
+  minRarity: RarityId;
+  artifactChance: number;
+  bases: readonly string[];
 }
 
 /**

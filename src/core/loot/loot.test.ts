@@ -286,7 +286,7 @@ describe('gear and artifacts', () => {
     expect(sim.getState().vitals.alive).toBe(true);
     expect(sim.getState().equipment.weapon).toBe(sword);
     const save = sim.toSave();
-    expect(save.revision).toBe(4);
+    expect(save.revision).toBe(5);
     expect(parseCharacterSave(save, progression)).toEqual(save);
     const next = arena();
     next.restore(save);

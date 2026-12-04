@@ -17,6 +17,11 @@ export interface VersionedRecord {
 
 export interface SaveStore<T> {
   load(slotId: string): Promise<T | null>;
+  /**
+   * Like load, and also says whether the stored record had to be migrated
+   * or clamped on the way in, so the caller can write the clean copy back.
+   */
+  loadChecked?(slotId: string): Promise<{ data: T; repaired: boolean } | null>;
   save(slotId: string, data: T): Promise<void>;
   clear(slotId: string): Promise<void>;
 }

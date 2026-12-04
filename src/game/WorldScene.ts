@@ -11,6 +11,7 @@ import { passiveText } from '../core/loot/roll.ts';
 import { simProbeEnabled } from '../ui/debugQuery.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
+import { setQuestState, type QuestView } from '../ui/questStore.ts';
 import { anyPanelOpen } from '../ui/panelStore.ts';
 import { blocksGameplayInput, releaseFocus } from '../ui/typingTarget.ts';
 import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
@@ -21,11 +22,11 @@ const tileset = parseTileset(tilesetJson);
 const artById = new Map<number, TilesetTile>(tileset.tiles.map((tile) => [tile.id, tile]));
 
 const ZONE_CAPTION: Record<string, string> = {
-  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · C character · I inventory · ` debug',
+  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · E talk · L quests · C character · I inventory · ` debug',
   overworld:
-    'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · C character · I inventory',
+    'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · L quests · C character · I inventory',
   dungeon:
-    'Dungeon stub · the north door continues in Milestone 5 · C character · I inventory · ` debug',
+    "Dungeon · the Warden's Hall lies north · step out of red circles · Space dodge · L quests · C character · I inventory",
 };
 
 const ZONE_CLEAR: Record<string, string> = {
@@ -89,6 +90,9 @@ export class WorldScene extends Phaser.Scene {
   private playerRadius = 0.28;
   private attackPulse = false;
   private capturesArmed = false;
+  private herbs = new Map<string, Phaser.GameObjects.Sprite>();
+  private giverMark: Phaser.GameObjects.Text | null = null;
+  private telegraphFx: Phaser.GameObjects.Graphics | null = null;
   private readonly onFocusIn = (event: FocusEvent): void => {
     this.syncKeyCapture(blocksGameplayInput(event.target) || anyPanelOpen());
   };
@@ -113,6 +117,8 @@ export class WorldScene extends Phaser.Scene {
     for (const kind of ['wolf', 'boar', 'bandit', 'slime']) {
       this.load.image(kind, tileUrl(`${kind}.png`));
     }
+    this.load.image('dungeon-boss', tileUrl('boss.png'));
+    this.load.image('herb', tileUrl('herb.png'));
   }
 
   init(): void {
@@ -136,6 +142,9 @@ export class WorldScene extends Phaser.Scene {
     this.fx.setDepth(1_000_001);
     this.hitboxes = this.add.graphics();
     this.hitboxes.setDepth(999_998);
+    // Boss telegraphs sit on the floor: above ground tiles, below every actor.
+    this.telegraphFx = this.add.graphics();
+    this.telegraphFx.setDepth(0.5);
     const camera = this.cameras.main;
     camera.startFollow(this.player, true, 0.1, 0.1);
     camera.setZoom(1.8);
@@ -233,6 +242,9 @@ export class WorldScene extends Phaser.Scene {
     this.syncMonsters(state, alpha);
     this.syncShots(state, alpha);
     this.syncDrops(state);
+    this.syncHerbs(state);
+    this.paintTelegraphs(state);
+    this.paintGiverMark(state);
     this.paintFx(state);
     const showCollision = getDebugState().showCollision;
     if (zoneChanged || showCollision !== this.collisionShown) {
@@ -287,6 +299,7 @@ export class WorldScene extends Phaser.Scene {
       })),
       lootSig: lootSignature(state),
     });
+    setQuestState(questView(sim, state));
     const afterTick = this.game.registry.get('afterTick');
     if (typeof afterTick === 'function') afterTick();
     this.publishProbe(state);
@@ -307,6 +320,9 @@ export class WorldScene extends Phaser.Scene {
     if (!sim) return;
     for (const sprite of this.scenery) sprite.destroy();
     this.scenery = [];
+    for (const herb of this.herbs.values()) herb.destroy();
+    this.herbs.clear();
+    this.giverMark = null;
     const map = sim.getMap(zoneId);
     this.metrics = {
       tileWidth: map.tileWidth,
@@ -318,6 +334,32 @@ export class WorldScene extends Phaser.Scene {
     for (const tile of map.props) {
       const depth = footDepth(tile.x + 1, tile.y + 1, map.tileHeight);
       this.scenery.push(this.addTile(tile.x, tile.y, tile.tileId, depth));
+    }
+    const giver = sim.getQuestRules()?.giver;
+    if (giver && giver.zoneId === zoneId) {
+      const screen = isoProject(giver.x, giver.y, this.metrics);
+      const depth = footDepth(giver.x, giver.y, map.tileHeight) + 2;
+      const name = this.add.text(screen.x, screen.y - 58, giver.name, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '14px',
+        color: '#ffe7a3',
+        stroke: '#1a1208',
+        strokeThickness: 4,
+      });
+      name.setOrigin(0.5, 1);
+      name.setDepth(depth);
+      const mark = this.add.text(screen.x, screen.y - 76, '!', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '24px',
+        fontStyle: 'bold',
+        color: '#ffd23f',
+        stroke: '#1a1208',
+        strokeThickness: 5,
+      });
+      mark.setOrigin(0.5, 1);
+      mark.setDepth(depth);
+      this.giverMark = mark;
+      this.scenery.push(name, mark);
     }
     for (const marker of map.markers) {
       if (marker.kind !== 'monster-spawn') continue;
@@ -400,12 +442,15 @@ export class WorldScene extends Phaser.Scene {
       view.sprite.setPosition(screen.x, screen.y);
       const depth = footDepth(world.x, world.y, this.metrics.tileHeight) + 0.4;
       view.sprite.setDepth(depth);
-      if (monster.windupUntil > state.tick) view.sprite.setTint(0xffb15a);
+      if (monster.boss && monster.boss.roarUntil > state.tick) view.sprite.setTint(0xff7a2a);
+      else if (monster.boss?.casting) view.sprite.setTint(0xffb15a);
+      else if (monster.windupUntil > state.tick) view.sprite.setTint(0xffb15a);
       else if (state.tick <= monster.hurtUntil) view.sprite.setTint(0xff5a4a);
       else view.sprite.clearTint();
-      view.name.setPosition(screen.x, screen.y - 62);
+      const lift = monster.boss ? view.sprite.displayHeight + 6 : 62;
+      view.name.setPosition(screen.x, screen.y - lift);
       view.name.setDepth(depth + 1);
-      view.bar.setPosition(screen.x, screen.y - 50);
+      view.bar.setPosition(screen.x, screen.y - lift + 12);
       view.bar.setDepth(depth + 1);
       drawHpBar(view.bar, monster.hp, monster.maxHp);
     }
@@ -423,6 +468,7 @@ export class WorldScene extends Phaser.Scene {
     if (existing) return existing;
     const sprite = this.add.sprite(0, 0, monster.kind);
     sprite.setOrigin(0.5, 1);
+    if (monster.boss) sprite.setScale(1.3);
     const bar = this.add.graphics();
     const name = this.add
       .text(0, 0, monster.name, {
@@ -713,7 +759,96 @@ export class WorldScene extends Phaser.Scene {
           label: drop.showLabel,
         })),
       notices: state.notices.map((notice) => notice.text),
+      zoneId: state.zoneId,
+      alive: state.vitals.alive,
+      level: state.progress.level,
+      xp: state.vitals.xp,
+      gold: state.gold,
+      nearQuestGiver: state.nearQuestGiver,
+      quests: state.quests.map((quest) => ({ ...quest })),
+      world: { ...state.world },
+      herbs: state.herbs
+        .filter((herb) => herb.zoneId === state.zoneId)
+        .map((herb) => ({ id: herb.id, x: herb.x, y: herb.y, ready: herb.readyAt <= state.tick })),
+      telegraphs: state.telegraphs.map((telegraph) => ({
+        attack: telegraph.attack,
+        x: telegraph.x,
+        y: telegraph.y,
+        radius: telegraph.radius,
+        landTick: telegraph.landTick,
+      })),
+      boss: bossProbe(state),
     };
+  }
+
+  private syncHerbs(state: WorldState): void {
+    const gathering = state.quests.some(
+      (quest) =>
+        quest.status === 'active' &&
+        this.sim?.getQuestRules()?.quests.find((def) => def.id === quest.id)?.kind === 'collect',
+    );
+    for (const herb of state.herbs) {
+      if (herb.zoneId !== state.zoneId) continue;
+      let sprite = this.herbs.get(herb.id);
+      if (!sprite) {
+        const screen = isoProject(herb.x, herb.y, this.metrics);
+        sprite = this.add.sprite(screen.x, screen.y, 'herb');
+        sprite.setOrigin(0.5, 0.85);
+        sprite.setDepth(footDepth(herb.x, herb.y, this.metrics.tileHeight) + 0.2);
+        this.herbs.set(herb.id, sprite);
+      }
+      const ready = herb.readyAt <= state.tick;
+      sprite.setVisible(ready);
+      // Bright while the herb quest wants them, faint otherwise.
+      sprite.setAlpha(gathering ? 1 : 0.45);
+    }
+  }
+
+  private paintTelegraphs(state: WorldState): void {
+    const graphics = this.telegraphFx;
+    if (!graphics) return;
+    graphics.clear();
+    for (const telegraph of state.telegraphs) {
+      if (telegraph.zoneId !== state.zoneId) continue;
+      const span = Math.max(1, telegraph.landTick - telegraph.startTick);
+      const charge = Math.max(0, Math.min(1, (state.tick - telegraph.startTick) / span));
+      fillCircle(
+        graphics,
+        telegraph.x,
+        telegraph.y,
+        telegraph.radius,
+        this.metrics,
+        0xff3a2a,
+        0.18 + charge * 0.42,
+      );
+      fillCircle(
+        graphics,
+        telegraph.x,
+        telegraph.y,
+        telegraph.radius * charge,
+        this.metrics,
+        0xffb15a,
+        0.35,
+      );
+      strokeCircle(
+        graphics,
+        telegraph.x,
+        telegraph.y,
+        telegraph.radius,
+        this.metrics,
+        0xff5a3c,
+        0.95,
+      );
+    }
+  }
+
+  private paintGiverMark(state: WorldState): void {
+    const mark = this.giverMark;
+    if (!mark) return;
+    const ready = state.quests.some((quest) => quest.status === 'ready');
+    const offered = state.quests.some((quest) => quest.status === 'available');
+    mark.setText(ready ? '?' : '!');
+    mark.setVisible(ready || offered);
   }
 
   private syncDrops(state: WorldState): void {
@@ -836,6 +971,86 @@ function drawHpBar(graphics: Phaser.GameObjects.Graphics, hp: number, maxHp: num
   graphics.fillRect(-width / 2, 0, width, height);
   graphics.fillStyle(ratio > 0.35 ? 0x6fce73 : 0xd4544a, 1);
   graphics.fillRect(-width / 2, 0, width * ratio, height);
+}
+
+function bossProbe(state: WorldState): Record<string, unknown> | null {
+  const boss = state.monsters.find((monster) => monster.boss);
+  if (!boss?.boss) return null;
+  return {
+    id: boss.id,
+    zoneId: boss.zoneId,
+    x: boss.x,
+    y: boss.y,
+    hp: boss.hp,
+    maxHp: boss.maxHp,
+    alive: boss.alive,
+    phase: boss.boss.phase,
+    engaged: boss.boss.engaged,
+    casting: boss.boss.casting,
+  };
+}
+
+function questView(sim: Simulation, state: WorldState): Parameters<typeof setQuestState>[0] {
+  const rules = sim.getQuestRules();
+  const quests: QuestView[] = [];
+  for (const def of rules?.quests ?? []) {
+    const entry = state.quests.find((quest) => quest.id === def.id);
+    if (!entry) continue;
+    quests.push({
+      id: def.id,
+      kind: def.kind,
+      title: def.title,
+      summary: def.summary,
+      status: entry.status,
+      progress: entry.progress,
+      count: def.count,
+      rewards: {
+        xp: def.rewards.xp,
+        gold: def.rewards.gold,
+        item: { slot: def.rewards.item.slot, rarity: def.rewards.item.rarity },
+      },
+    });
+  }
+  const boss = state.monsters.find((monster) => monster.boss && monster.zoneId === state.zoneId);
+  return {
+    quests,
+    giverName: rules?.giver.name ?? '',
+    nearGiver: state.nearQuestGiver,
+    gold: state.gold,
+    bossDefeated: state.world.bossDefeated,
+    boss:
+      boss?.boss && state.vitals.alive
+        ? {
+            name: boss.name,
+            hp: Math.ceil(boss.hp),
+            maxHp: boss.maxHp,
+            phase: boss.boss.phase,
+            alive: boss.alive,
+            engaged: boss.boss.engaged,
+          }
+        : null,
+  };
+}
+
+function fillCircle(
+  graphics: Phaser.GameObjects.Graphics,
+  x: number,
+  y: number,
+  radius: number,
+  metrics: IsoMetrics,
+  color: number,
+  alpha: number,
+): void {
+  if (radius <= 0.01) return;
+  const steps = 20;
+  const points: Phaser.Math.Vector2[] = [];
+  for (let index = 0; index < steps; index += 1) {
+    const angle = (index / steps) * Math.PI * 2;
+    const point = isoProject(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, metrics);
+    points.push(new Phaser.Math.Vector2(point.x, point.y));
+  }
+  graphics.fillStyle(color, alpha);
+  graphics.fillPoints(points, true);
 }
 
 function strokeCircle(

@@ -6,6 +6,7 @@ import { Hud } from './Hud.tsx';
 import { InventoryRoot } from './Inventory.tsx';
 import { LootToasts } from './LootToasts.tsx';
 import { handleEscape } from './panelStore.ts';
+import { QuestGiverRoot, QuestHud, QuestLogRoot } from './QuestPanels.tsx';
 import { SaveBanner } from './SaveBanner.tsx';
 
 export function mountUi(
@@ -16,6 +17,9 @@ export function mountUi(
     onEquip: (instanceId: string) => void;
     onUnequip: (slot: string) => void;
     onDrop: (instanceId: string) => void;
+    onAcceptQuest: (questId: string) => void;
+    onTurnInQuest: (questId: string) => void;
+    onAbandonQuest: (questId: string) => void;
   },
 ): void {
   window.addEventListener(
@@ -31,6 +35,7 @@ export function mountUi(
   render(
     <>
       <Hud tickHz={actions.tickHz} onRespawn={actions.onRespawn} onSetStyle={actions.onSetStyle} />
+      <QuestHud />
       <LootToasts />
       <SaveBanner />
       <CharacterRoot
@@ -43,6 +48,8 @@ export function mountUi(
         onUnequip={actions.onUnequip}
         onDrop={actions.onDrop}
       />
+      <QuestLogRoot onAbandon={actions.onAbandonQuest} />
+      <QuestGiverRoot onAccept={actions.onAcceptQuest} onTurnIn={actions.onTurnInQuest} />
       <DebugRoot {...actions} />
     </>,
     parent,

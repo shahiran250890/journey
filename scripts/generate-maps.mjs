@@ -335,6 +335,59 @@ function drawSlime() {
   return img;
 }
 
+/** The dungeon boss: a hulking stone warden with glowing eyes. */
+function drawBoss() {
+  const img = createImage(112, 132);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 5, 40, 11, [0, 0, 0, 80]);
+  fillEllipse(img, footX - 18, footY - 14, 12, 12, paint.stoneDark);
+  fillEllipse(img, footX + 18, footY - 14, 12, 12, paint.stoneDark);
+  fillEllipse(img, footX, footY - 52, 34, 34, paint.stone);
+  fillEllipse(img, footX - 10, footY - 60, 20, 18, shade(paint.stone, 18));
+  fillEllipse(img, footX - 38, footY - 50, 12, 22, paint.stoneDark);
+  fillEllipse(img, footX + 38, footY - 50, 12, 22, paint.stoneDark);
+  fillEllipse(img, footX - 40, footY - 28, 11, 10, shade(paint.stone, -10));
+  fillEllipse(img, footX + 40, footY - 28, 11, 10, shade(paint.stone, -10));
+  fillEllipse(img, footX, footY - 96, 18, 15, shade(paint.stone, 8));
+  fillPolygon(
+    img,
+    [
+      { x: footX - 18, y: footY - 104 },
+      { x: footX - 26, y: footY - 124 },
+      { x: footX - 8, y: footY - 108 },
+    ],
+    paint.gold,
+  );
+  fillPolygon(
+    img,
+    [
+      { x: footX + 18, y: footY - 104 },
+      { x: footX + 26, y: footY - 124 },
+      { x: footX + 8, y: footY - 108 },
+    ],
+    paint.gold,
+  );
+  fillEllipse(img, footX - 7, footY - 96, 3.5, 2.5, [255, 96, 64, 255]);
+  fillEllipse(img, footX + 7, footY - 96, 3.5, 2.5, [255, 96, 64, 255]);
+  fillEllipse(img, footX, footY - 52, 7, 7, [255, 120, 72, 255]);
+  return img;
+}
+
+/** A quest herb: a small leafy sprig with a pale flower. */
+function drawHerb() {
+  const img = createImage(30, 30);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 2, 9, 3, [0, 0, 0, 60]);
+  fillEllipse(img, footX - 5, footY - 8, 5, 3, paint.leafDark);
+  fillEllipse(img, footX + 5, footY - 9, 5, 3, paint.leaf);
+  fillEllipse(img, footX, footY - 13, 3, 6, paint.leafLight);
+  fillEllipse(img, footX, footY - 21, 4, 4, [236, 226, 250, 255]);
+  fillEllipse(img, footX, footY - 21, 1.6, 1.6, paint.gold);
+  return img;
+}
+
 function drawPerson(robe, dark, quest) {
   const img = createImage(48, 86);
   const footX = img.w / 2;
@@ -541,6 +594,8 @@ writeFileSync(
   encodePng(drawPerson([90, 36, 36, 255], [42, 16, 18, 255], false).img),
 );
 writeFileSync(path.join(tileDir, 'slime.png'), encodePng(drawSlime()));
+writeFileSync(path.join(tileDir, 'boss.png'), encodePng(drawBoss()));
+writeFileSync(path.join(tileDir, 'herb.png'), encodePng(drawHerb()));
 
 const tileset = {
   columns: 0,
@@ -745,13 +800,19 @@ function town() {
     [5, 12, 'tree'],
     [18, 11, 'pine'],
     [4, 8, 'rock'],
-    [20, 18, 'rock'],
+    // Against the south border, so no 1-tile alley is left behind it.
+    [20, 19, 'rock'],
     [16, 17, 'bush'],
   ];
   for (const [x, y, name] of blocking) {
     props[y][x] = name;
     blocked[y][x] = true;
   }
+  // Close the 1-tile strips behind the houses and along the border. The
+  // plaza, the respawn, and the quest giver's surroundings stay open.
+  const townKeep = new Set();
+  protectRect(townKeep, 9, 8, 15, 13);
+  closeAllSqueezes(ground, props, blocked, townKeep);
   const map = buildMap('town', ground, props, blocked, (rows) => [
     {
       draworder: 'topdown',
@@ -774,7 +835,8 @@ function town() {
       id: 5,
       name: 'spawns',
       objects: [
-        pointObject('default', 'spawn', 12.5, 10.5, rows),
+        // Two tiles clear of the quest giver so the respawn path is 2+ tiles wide.
+        pointObject('default', 'spawn', 13, 11, rows),
         pointObject('from-overworld', 'spawn', 18.5, 15.5, rows),
       ],
       opacity: 1,
@@ -787,7 +849,11 @@ function town() {
       draworder: 'topdown',
       id: 6,
       name: 'markers',
-      objects: [pointObject('town-quest-npc', 'quest-npc', 11.5, 9.5, rows)],
+      objects: [
+        pointObject('town-quest-npc', 'quest-npc', 11.5, 9.5, rows, [
+          { name: 'label', type: 'string', value: 'Elder Maren' },
+        ]),
+      ],
       opacity: 1,
       type: 'objectgroup',
       visible: true,
@@ -925,6 +991,30 @@ function closeCampSqueezes(ground, props, blocked, zones, campTrails) {
   }
 }
 
+/** Plants every open 1-tile-wide land tile (blocked on both sides along x or
+ * along y) outside `keep`, repeating until nothing changes, so no dead-end
+ * alley or hole narrower than two tiles is left anywhere on the map. Path
+ * tiles are never planted. */
+function closeAllSqueezes(ground, props, blocked, keep) {
+  const height = ground.length;
+  const width = ground[0].length;
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        if (keep.has(`${x},${y}`) || ground[y][x] === 'path') continue;
+        if (landBlocked(ground, blocked, x, y)) continue;
+        const ns = landBlocked(ground, blocked, x - 1, y) && landBlocked(ground, blocked, x + 1, y);
+        const ew = landBlocked(ground, blocked, x, y - 1) && landBlocked(ground, blocked, x, y + 1);
+        if (!ns && !ew) continue;
+        plantBlocker(ground, props, blocked, x, y);
+        changed = true;
+      }
+    }
+  }
+}
+
 function fillUnreachableLand(ground, props, blocked, seeds) {
   const height = ground.length;
   const width = ground[0].length;
@@ -959,6 +1049,42 @@ function fillUnreachableLand(ground, props, blocked, seeds) {
       if (!blocked[y][x] && !reach.has(`${x},${y}`)) plantBlocker(ground, props, blocked, x, y);
     }
   }
+}
+
+/** Quest herbs grow on open grass off the road: every neighbour is open land,
+ * away from camps, and at least four tiles from each other. Deterministic. */
+function pickHerbSpots(ground, blocked, zones, count) {
+  const height = ground.length;
+  const width = ground[0].length;
+  const candidates = [];
+  for (let y = 1; y < height - 1; y += 1) {
+    for (let x = 1; x < width - 1; x += 1) {
+      if (ground[y][x] === 'path' || ground[y][x] === 'spawn') continue;
+      let open = true;
+      for (let dy = -1; dy <= 1 && open; dy += 1) {
+        for (let dx = -1; dx <= 1 && open; dx += 1) {
+          if (landBlocked(ground, blocked, x + dx, y + dy)) open = false;
+        }
+      }
+      if (!open) continue;
+      const nearCamp = zones.some(
+        (zone) =>
+          x >= zone.x - 3 && x < zone.x + zone.w + 3 && y >= zone.y - 3 && y < zone.y + zone.h + 3,
+      );
+      if (nearCamp || x < 4 || (x >= 31 && y <= 12)) continue;
+      candidates.push({ x, y, order: hash(x + 21, y + 13) });
+    }
+  }
+  candidates.sort((a, b) => a.order - b.order);
+  const picked = [];
+  for (const spot of candidates) {
+    if (picked.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) >= 4)) {
+      picked.push(spot);
+    }
+    if (picked.length === count) break;
+  }
+  if (picked.length < count) throw new Error(`only ${picked.length} herb spots`);
+  return picked.map(({ x, y }) => ({ x, y }));
 }
 
 function overworld() {
@@ -1070,12 +1196,30 @@ function overworld() {
   closeCampSqueezes(ground, props, blocked, zones, campTrails);
   // Unreachable empty forest clearings (south and east of the lake, and
   // scattered pockets in the trees) are planted over so they cannot trap you.
+  // Any other 1-tile hole or alley in the forest (QA found ones at
+  // (22.5, 9.5) and (24.5, 16.5)) is planted over too. Camps, their aprons and
+  // trails, and every spawn keep their ground.
+  const worldKeep = new Set();
+  for (const zone of zones) {
+    protectRect(worldKeep, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    protectTrail(worldKeep, campTrails[zone.name], trailRadius);
+  }
+  for (const [x, y] of [
+    [18, 14],
+    [5, 17],
+    [30, 11],
+    [33, 10],
+  ]) {
+    protectRect(worldKeep, x - 1, y - 1, x + 1, y + 1);
+  }
+  closeAllSqueezes(ground, props, blocked, worldKeep);
   fillUnreachableLand(ground, props, blocked, [
     [18, 14],
     [5, 17],
     [30, 11],
     [33, 10],
   ]);
+  const herbs = pickHerbSpots(ground, blocked, zones, 8);
   const map = buildMap('overworld', ground, props, blocked, (rows) => [
     {
       draworder: 'topdown',
@@ -1134,6 +1278,9 @@ function overworld() {
       name: 'markers',
       objects: [
         pointObject('dungeon-entrance', 'dungeon-entrance', 34.5, 6.8, rows),
+        ...herbs.map((spot, index) =>
+          pointObject(`herb-${index + 1}`, 'herb', spot.x + 0.5, spot.y + 0.5, rows),
+        ),
         ...zones.map((zone) =>
           polygonObject(
             zone.name,
@@ -1157,86 +1304,109 @@ function overworld() {
   writeFileSync(path.join(mapDir, 'overworld.tmj'), `${JSON.stringify(map, null, 2)}\n`);
 }
 
+/**
+ * Dungeon: an entrance hall with a slime camp, a four-tile corridor north,
+ * and the boss room. Every opening is at least four tiles wide.
+ */
 function dungeon() {
-  const width = 18;
-  const height = 14;
+  const width = 20;
+  const height = 28;
   const ground = blank(width, height, 'stone');
   const props = blank(width, height, null);
-  const blocked = blank(width, height, false);
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const edge = x === 0 || y === 0 || x === width - 1 || y === height - 1;
-      const mouth = y >= height - 2 && x >= 7 && x <= 10;
-      if (edge && !mouth) {
-        props[y][x] = 'wall';
-        blocked[y][x] = true;
+  const blocked = blank(width, height, true);
+  const open = (minX, minY, maxX, maxY, floor) => {
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        blocked[y][x] = false;
+        if (floor) ground[y][x] = floor;
       }
     }
+  };
+  open(3, 17, 16, 25);
+  open(8, 12, 11, 16);
+  open(2, 2, 17, 11, 'cobble');
+  open(8, 26, 11, 27);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (!blocked[y][x]) continue;
+      // Only walls that face open floor are drawn; the rest is solid rock.
+      let faces = false;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (inMap(blocked, x + dx, y + dy) && !blocked[y + dy][x + dx]) faces = true;
+        }
+      }
+      props[y][x] = faces ? 'wall' : null;
+      if (!faces) ground[y][x] = 'stone';
+    }
   }
-  stampBuilding(props, blocked, 7, 1, 2, 1, 'sealed');
   for (const [x, y] of [
-    [4, 5],
-    [13, 5],
-    [4, 8],
-    [13, 8],
+    [5, 19],
+    [14, 19],
+    [5, 23],
+    [14, 23],
+    [4, 4],
+    [15, 4],
+    [4, 9],
+    [15, 9],
   ]) {
     props[y][x] = 'pillar';
     blocked[y][x] = true;
   }
-  const map = buildMap(
-    'dungeon',
-    ground,
-    props,
-    blocked,
-    (rows) => [
-      {
-        draworder: 'topdown',
-        id: 4,
-        name: 'triggers',
-        objects: [
-          polygonObject('to-overworld', 'zone-exit', rectPoints(6.5, 11.3, 11.5, 14), rows, [
-            { name: 'targetZone', type: 'string', value: 'overworld' },
-            { name: 'targetSpawn', type: 'string', value: 'from-dungeon' },
-          ]),
-        ],
-        opacity: 1,
-        type: 'objectgroup',
-        visible: true,
-        x: 0,
-        y: 0,
-      },
-      {
-        draworder: 'topdown',
-        id: 5,
-        name: 'spawns',
-        objects: [pointObject('default', 'spawn', 8.5, 8.5, rows)],
-        opacity: 1,
-        type: 'objectgroup',
-        visible: true,
-        x: 0,
-        y: 0,
-      },
-      {
-        draworder: 'topdown',
-        id: 6,
-        name: 'markers',
-        objects: [
-          pointObject('sealed-door', 'sealed-door', 8.5, 1.8, rows, [
-            { name: 'continuesIn', type: 'string', value: 'M5' },
-          ]),
-        ],
-        opacity: 1,
-        type: 'objectgroup',
-        visible: true,
-        x: 0,
-        y: 0,
-      },
-    ],
-    [
-      { name: 'status', type: 'string', value: 'stub' },
-      { name: 'continuesIn', type: 'string', value: 'M5' },
-    ],
-  );
+  const map = buildMap('dungeon', ground, props, blocked, (rows) => [
+    {
+      draworder: 'topdown',
+      id: 4,
+      name: 'triggers',
+      objects: [
+        polygonObject('to-overworld', 'zone-exit', rectPoints(7.5, 26.4, 12.5, 28), rows, [
+          { name: 'targetZone', type: 'string', value: 'overworld' },
+          { name: 'targetSpawn', type: 'string', value: 'from-dungeon' },
+        ]),
+      ],
+      opacity: 1,
+      type: 'objectgroup',
+      visible: true,
+      x: 0,
+      y: 0,
+    },
+    {
+      draworder: 'topdown',
+      id: 5,
+      name: 'spawns',
+      objects: [
+        pointObject('default', 'spawn', 10, 23.5, rows),
+        pointObject('boss-room', 'spawn', 10, 11, rows),
+      ],
+      opacity: 1,
+      type: 'objectgroup',
+      visible: true,
+      x: 0,
+      y: 0,
+    },
+    {
+      draworder: 'topdown',
+      id: 6,
+      name: 'markers',
+      objects: [
+        polygonObject('cave-slimes', 'monster-spawn', rectPoints(12, 17.5, 16, 21), rows, [
+          { name: 'monster', type: 'string', value: 'slime' },
+          { name: 'label', type: 'string', value: 'Cave Slimes' },
+        ]),
+        polygonObject('boss-room', 'boss-room', rectPoints(2, 2, 18, 12), rows, [
+          { name: 'label', type: 'string', value: "Warden's Hall" },
+        ]),
+        pointObject('dungeon-boss', 'boss-spawn', 10, 5, rows, [
+          { name: 'boss', type: 'string', value: 'dungeon-boss' },
+        ]),
+      ],
+      opacity: 1,
+      type: 'objectgroup',
+      visible: true,
+      x: 0,
+      y: 0,
+    },
+  ]);
   writeFileSync(path.join(mapDir, 'dungeon.tmj'), `${JSON.stringify(map, null, 2)}\n`);
 }
 

@@ -19,6 +19,7 @@ describe('autosave triggers', () => {
     expect(autosaveTrigger(base, { ...base, unspent: 5 })).toBe('allocate');
     expect(autosaveTrigger(base, { ...base, allocated: '1,0,0,0,0,0' })).toBe('allocate');
     expect(autosaveTrigger(base, { ...base, level: 2, unspent: 5 })).toBe('level-up');
+    expect(autosaveTrigger(base, { ...base, quests: 'wolves:active|0' })).toBe('quest');
   });
 
   it('flushes on pagehide as well as beforeunload and a hidden tab', () => {

@@ -176,7 +176,32 @@ export class WorldScene extends Phaser.Scene {
       canvas.removeEventListener('pointerdown', this.onCanvasPointerDown, true);
       document.removeEventListener('focusin', this.onFocusIn);
       document.removeEventListener('focusout', this.onFocusOut);
+      const target = globalThis as { __journeyAdvance?: unknown };
+      delete target.__journeyAdvance;
     });
+    this.bindDebugAdvance();
+  }
+
+  /** Lets e2e tests step the sim if the Phaser loop stalls (CI can freeze rAF). */
+  private bindDebugAdvance(): void {
+    const target = globalThis as {
+      __journeyAdvance?: (x: number, y: number, steps?: number) => void;
+      __journeyProbe?: boolean;
+      location?: { search: string };
+    };
+    if (!simProbeEnabled(target.location?.search ?? '', target.__journeyProbe)) return;
+    target.__journeyAdvance = (x: number, y: number, steps = 1) => {
+      const sim = this.sim;
+      if (!sim) throw new Error('simulation is not ready');
+      const count = Math.max(1, Math.min(20, Math.floor(steps)));
+      for (let step = 0; step < count; step += 1) {
+        sim.enqueue({ type: 'move', x, y });
+        sim.tick();
+      }
+      const afterTick = this.game.registry.get('afterTick');
+      if (typeof afterTick === 'function') afterTick();
+      this.publishProbe(sim.getState());
+    };
   }
 
   override update(_time: number, delta: number): void {

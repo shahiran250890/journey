@@ -184,10 +184,31 @@ function slimeNorthExit(): { exitY: number; mouthY: number } {
   throw new Error(`no path tile due north of the slime camp on column ${column}`);
 }
 
-/** Hold keys after blurring debug fields. If y stalls, release and re-hold.
- * Playwright will not send a second keydown while it thinks a key is down,
- * so we always keyup first; a window blur mid-walk can have already
- * released the keys in the game. */
+function moveFromKeys(keys: string[]): { x: number; y: number } {
+  let x = 0;
+  let y = 0;
+  if (keys.includes('KeyW')) {
+    x -= 1;
+    y -= 1;
+  }
+  if (keys.includes('KeyS')) {
+    x += 1;
+    y += 1;
+  }
+  if (keys.includes('KeyA')) {
+    x -= 1;
+    y += 1;
+  }
+  if (keys.includes('KeyD')) {
+    x += 1;
+    y -= 1;
+  }
+  return { x, y };
+}
+
+/** Hold keys after blurring debug fields. If y or ticks stall, release and
+ * re-hold, then step the sim from the debug probe. CI has frozen Phaser's
+ * loop mid-walk (tick 44 across a 30s wait) even with forceSetTimeOut. */
 async function walkNorthUntil(
   page: Page,
   keys: string[],
@@ -201,23 +222,39 @@ async function walkNorthUntil(
     for (const key of keys) await page.keyboard.down(key);
   };
   await hold();
-  let lastY = (await probe(page)).y;
+  const direction = moveFromKeys(keys);
+  let last = await probe(page);
   let stalled = 0;
   try {
     await expect
       .poll(
         async () => {
-          const now = await probe(page);
-          if (now.y >= lastY - 0.02) {
+          let now = await probe(page);
+          if (now.y >= last.y - 0.02 || now.tick <= last.tick) {
             stalled += 1;
-            if (stalled >= 4) {
+            if (stalled >= 2) {
               await hold();
+              await page.evaluate(
+                ({ x, y, steps }) => {
+                  const advance = (
+                    window as unknown as {
+                      __journeyAdvance?: (x: number, y: number, steps?: number) => void;
+                    }
+                  ).__journeyAdvance;
+                  if (typeof advance !== 'function') {
+                    throw new Error('__journeyAdvance is not published');
+                  }
+                  advance(x, y, steps);
+                },
+                { x: direction.x, y: direction.y, steps: 5 },
+              );
+              now = await probe(page);
               stalled = 0;
             }
           } else {
             stalled = 0;
           }
-          lastY = now.y;
+          last = now;
           return now.y < yMax ? true : `${now.x.toFixed(3)},${now.y.toFixed(3)} tick ${now.tick}`;
         },
         { timeout: timeoutMs },

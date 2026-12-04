@@ -843,6 +843,124 @@ function carvePath(ground, props, blocked, points) {
   }
 }
 
+function clearArea(ground, props, blocked, minX, minY, maxX, maxY) {
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) {
+      if (!inMap(ground, x, y) || ground[y][x] === 'water') continue;
+      props[y][x] = null;
+      blocked[y][x] = false;
+    }
+  }
+}
+
+/** Clears a walkable trail along the points, without repainting ground.
+ * `radius` 1 is three tiles wide; 2 is five, so a slightly diagonal walk still fits. */
+function clearTrail(ground, props, blocked, points, radius = 1) {
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const [x0, y0] = points[index];
+    const [x1, y1] = points[index + 1];
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+    for (let step = 0; step <= steps; step += 1) {
+      const x = Math.round(x0 + ((x1 - x0) * step) / steps);
+      const y = Math.round(y0 + ((y1 - y0) * step) / steps);
+      clearArea(ground, props, blocked, x - radius, y - radius, x + radius, y + radius);
+    }
+  }
+}
+
+function landBlocked(ground, blocked, x, y) {
+  if (!inMap(ground, x, y)) return true;
+  if (ground[y][x] === 'water') return true;
+  return blocked[y][x];
+}
+
+function plantBlocker(ground, props, blocked, x, y) {
+  if (!inMap(ground, x, y) || ground[y][x] === 'water' || ground[y][x] === 'path') return;
+  blocked[y][x] = true;
+  if (props[y][x] == null) props[y][x] = hash(x + 3, y + 9) > 0.45 ? 'pine' : 'tree';
+}
+
+function protectRect(keep, minX, minY, maxX, maxY) {
+  for (let y = minY; y <= maxY; y += 1) {
+    for (let x = minX; x <= maxX; x += 1) keep.add(`${x},${y}`);
+  }
+}
+
+function protectTrail(keep, points, radius = 1) {
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const [x0, y0] = points[index];
+    const [x1, y1] = points[index + 1];
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+    for (let step = 0; step <= steps; step += 1) {
+      const x = Math.round(x0 + ((x1 - x0) * step) / steps);
+      const y = Math.round(y0 + ((y1 - y0) * step) / steps);
+      protectRect(keep, x - radius, y - radius, x + radius, y + radius);
+    }
+  }
+}
+
+/** Close 1-tile-wide holes in the trees around each camp. A gap is either a
+ * 2+ tile exit (the trail, which is protected) or it is planted over. */
+function closeCampSqueezes(ground, props, blocked, zones, campTrails) {
+  const keep = new Set();
+  for (const zone of zones) {
+    protectRect(keep, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    protectTrail(keep, campTrails[zone.name], 2);
+  }
+  const pad = 4;
+  for (const zone of zones) {
+    const minX = zone.x - pad;
+    const minY = zone.y - pad;
+    const maxX = zone.x + zone.w + pad - 1;
+    const maxY = zone.y + zone.h + pad - 1;
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        if (!inMap(ground, x, y) || keep.has(`${x},${y}`)) continue;
+        if (landBlocked(ground, blocked, x, y)) continue;
+        const ns = landBlocked(ground, blocked, x - 1, y) && landBlocked(ground, blocked, x + 1, y);
+        const ew = landBlocked(ground, blocked, x, y - 1) && landBlocked(ground, blocked, x, y + 1);
+        if (ns || ew) plantBlocker(ground, props, blocked, x, y);
+      }
+    }
+  }
+}
+
+function fillUnreachableLand(ground, props, blocked, seeds) {
+  const height = ground.length;
+  const width = ground[0].length;
+  const reach = new Set();
+  const queue = [];
+  for (const [x, y] of seeds) {
+    if (landBlocked(ground, blocked, x, y)) continue;
+    const id = `${x},${y}`;
+    if (reach.has(id)) continue;
+    reach.add(id);
+    queue.push([x, y]);
+  }
+  for (let index = 0; index < queue.length; index += 1) {
+    const [x, y] = queue[index];
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      const id = `${nx},${ny}`;
+      if (reach.has(id) || landBlocked(ground, blocked, nx, ny)) continue;
+      reach.add(id);
+      queue.push([nx, ny]);
+    }
+  }
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (ground[y][x] === 'water') continue;
+      if (!blocked[y][x] && !reach.has(`${x},${y}`)) plantBlocker(ground, props, blocked, x, y);
+    }
+  }
+}
+
 function overworld() {
   const width = 40;
   const height = 34;
@@ -906,6 +1024,34 @@ function overworld() {
     [32, 10],
     [34, 8],
   ]);
+  // Every camp gets a one-tile apron of open ground and a three-tile trail to
+  // the road, so no camp is boxed in by trees with only a one-tile gap.
+  const campTrails = {
+    wolves: [
+      [6, 21],
+      [6, 17],
+    ],
+    boars: [
+      [32, 17],
+      [32, 13],
+      [30, 11],
+    ],
+    bandits: [
+      [11, 9],
+      [11, 15],
+    ],
+    slimes: [
+      [18, 20],
+      [18, 14],
+    ],
+  };
+  // Trails are five tiles wide so a slightly diagonal walk (W or D alone)
+  // still leaves the camp; 1-tile holes off the trail stay closed.
+  const trailRadius = 2;
+  for (const zone of zones) {
+    clearArea(ground, props, blocked, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    clearTrail(ground, props, blocked, campTrails[zone.name], trailRadius);
+  }
   for (let y = 3; y <= 6; y += 1) {
     for (let x = 32; x <= 37; x += 1) {
       if (!inMap(ground, x, y)) continue;
@@ -919,6 +1065,17 @@ function overworld() {
     props[7][x] = null;
     blocked[7][x] = false;
   }
+  // Accidental 1-tile holes in the tree line around a camp are closed.
+  // Intended exits stay 3 tiles wide because the trail tiles are protected.
+  closeCampSqueezes(ground, props, blocked, zones, campTrails);
+  // Unreachable empty forest clearings (south and east of the lake, and
+  // scattered pockets in the trees) are planted over so they cannot trap you.
+  fillUnreachableLand(ground, props, blocked, [
+    [18, 14],
+    [5, 17],
+    [30, 11],
+    [33, 10],
+  ]);
   const map = buildMap('overworld', ground, props, blocked, (rows) => [
     {
       draworder: 'topdown',

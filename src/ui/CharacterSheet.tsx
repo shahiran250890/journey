@@ -10,6 +10,8 @@ import {
 } from '../core/progression.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
 import { getHudState, subscribeHud, type HudState } from './hudStore.ts';
+import { multiplierLabel, percent, sheetExtras, speedLabel } from './sheetStats.ts';
+import { closePanel, isPanelOpen, subscribePanels, togglePanel } from './panelStore.ts';
 
 const EQUIPPED_SLOTS = ['weapon', 'armour', 'helmet', 'boots', 'accessory', 'artifact'] as const;
 
@@ -18,23 +20,16 @@ export function CharacterRoot(props: {
   onAllocate: (points: Stats) => void;
   onUnequip: (slot: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(isPanelOpen('character'));
   const [hud, setHud] = useState<HudState>(getHudState());
-  const openRef = useRef(open);
-  openRef.current = open;
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
+  useEffect(() => subscribePanels(() => setOpen(isPanelOpen('character'))), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (event.code === 'Escape') {
-        if (!openRef.current) return;
-        event.preventDefault();
-        setOpen(false);
-        return;
-      }
       if (event.code !== 'KeyC' || isTextEntryTarget(event.target)) return;
       event.preventDefault();
-      setOpen((value) => !value);
+      togglePanel('character');
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -44,7 +39,7 @@ export function CharacterRoot(props: {
     <CharacterSheet
       hud={hud}
       rules={props.rules}
-      onClose={() => setOpen(false)}
+      onClose={() => closePanel('character')}
       onAllocate={props.onAllocate}
       onUnequip={props.onUnequip}
     />
@@ -69,7 +64,15 @@ function CharacterSheet(props: {
   const shown = addStats(props.hud.stats, pending);
   const effective = addStats(shown, props.hud.gearStats);
   const derived = derivedCombat(effective, props.rules);
-  const crit = derived.critChance + props.hud.critChanceBonus;
+  const extras = sheetExtras({
+    baseCritChance: derived.critChance,
+    critChanceBonus: props.hud.critChanceBonus,
+    critMultiplier: props.rules.critMultiplier ?? 1.5,
+    critMultiplierBonus: props.hud.critMultiplierBonus,
+    lifesteal: props.hud.lifesteal,
+    healOnKillBonus: props.hud.healOnKillBonus,
+    moveSpeedMultiplier: props.hud.moveSpeedMultiplier,
+  });
   const pendingCost = sumStats(pending);
   const xpLabel = props.hud.atCap ? 'MAX' : `${props.hud.xpIntoLevel} / ${props.hud.xpForNext}`;
   return (
@@ -161,7 +164,23 @@ function CharacterSheet(props: {
         </div>
         <div>
           <dt>Crit</dt>
-          <dd>{formatAmount(crit * 100)}%</dd>
+          <dd>{percent(extras.critChance)}</dd>
+        </div>
+        <div>
+          <dt>Crit damage</dt>
+          <dd>{multiplierLabel(extras.critDamage)}</dd>
+        </div>
+        <div>
+          <dt>Lifesteal</dt>
+          <dd>{percent(extras.lifesteal)}</dd>
+        </div>
+        <div>
+          <dt>Kill heal bonus</dt>
+          <dd>+{formatAmount(extras.healOnKillBonus)}</dd>
+        </div>
+        <div>
+          <dt>Move speed</dt>
+          <dd>{speedLabel(extras.moveSpeed)}</dd>
         </div>
         <div>
           <dt>Defence</dt>

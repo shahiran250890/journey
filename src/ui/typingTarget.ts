@@ -18,10 +18,6 @@ export interface TextEntryLike {
 }
 
 /**
- * True when WASD should be ignored because the player is typing.
- * Checkboxes, radios, ranges, and selects do not count.
- */
-/**
  * True when gameplay keys should be ignored: a text field, or any focused
  * control inside a character sheet (or another `[data-blocks-gameplay]` panel).
  */
@@ -42,4 +38,16 @@ export function isTextEntryTarget(target: object | null): boolean {
   const type =
     typeof element.type === 'string' && element.type !== '' ? element.type.toLowerCase() : 'text';
   return !NON_TEXT_INPUT_TYPES.has(type);
+}
+
+/**
+ * Blurs whatever has focus so gameplay keys reach the game again. The page
+ * body is left alone. Returns true when something was blurred.
+ */
+export function releaseFocus(active: object | null, body: object | null): boolean {
+  if (active === null || active === body) return false;
+  const element = active as { blur?: () => void };
+  if (typeof element.blur !== 'function') return false;
+  element.blur();
+  return true;
 }

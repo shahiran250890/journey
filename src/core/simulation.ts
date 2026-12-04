@@ -32,7 +32,13 @@ import {
   type Stats,
 } from './progression.ts';
 import type { CharacterSave } from './save/character.ts';
-import { circleHitsAny, circleHitsShape, resolveCircleMove } from './world/collision.ts';
+import {
+  circleHitsAny,
+  circleHitsShape,
+  clearReach,
+  nearestFree,
+  resolveCircleMove,
+} from './world/collision.ts';
 import type { Aabb, SpawnPoint, Vec, ZoneMap } from './world/types.ts';
 import { SeededRng } from './rng.ts';
 
@@ -177,6 +183,7 @@ export class Simulation {
     }
     this.session = options.combat ? new CombatSession(options.combat, this.rng) : null;
     this.loot = options.loot ? new LootSession(options.loot, this.rng) : null;
+    this.loot?.setPlacer((zone, from, to) => this.placeDrop(zone, from, to));
     this.progression = options.progression;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
@@ -619,6 +626,20 @@ export class Simulation {
     this.snapInterpolation = true;
     this.session?.clearTransient(this.slice());
     this.state.lastTransition = { fromZone, toZone: zoneId, spawnId, tick };
+  }
+
+  /**
+   * Drops land on open ground the player can walk to: the farthest clear point
+   * on the straight line from the dropper toward the wanted spot. A dropper
+   * standing inside a blocker first moves to the nearest open point.
+   */
+  private placeDrop(zoneId: string, from: Vec, to: Vec): Vec {
+    const zone = this.zoneMaps.get(zoneId);
+    if (!zone) return { x: to.x, y: to.y };
+    const bounds = { minX: 0, minY: 0, maxX: zone.width, maxY: zone.height };
+    const radius = this.bodyRadius;
+    const start = nearestFree(from, radius, zone.blockers, bounds) ?? { x: from.x, y: from.y };
+    return clearReach(start, to, radius, zone.blockers, bounds);
   }
 
   private standable(zoneId: string, point: Vec): boolean {

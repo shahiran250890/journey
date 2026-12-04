@@ -10,7 +10,12 @@
     "maxHpBase": 40,
     "maxHpPerVit": 8,
     "defencePerVit": 0.4,
-    "healOnKill": 14
+    "healOnKill": 14,
+    "gearHealCap": {
+      "status": "proposed",
+      "periodTicks": 20,
+      "maxHpFraction": 0.1
+    }
   },
   "attacks": {
     "melee": {

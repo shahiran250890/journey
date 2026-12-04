@@ -39,6 +39,8 @@ export class CombatSession {
   private shotSerial = 0;
   private feedbackSerial = 0;
   private debugSerial = 0;
+  private gearHealPeriodStart = Number.NEGATIVE_INFINITY;
+  private gearHealUsed = 0;
 
   constructor(options: CombatOptions, rng: SeededRng) {
     this.options = options;
@@ -506,11 +508,28 @@ export class CombatSession {
     if (!world.vitals.alive) return;
     if (killed) {
       world.vitals.xp += monster.xp;
-      this.healPlayer(world, tick, this.options.rules.healOnKill + this.gear.healOnKillBonus);
+      const bonus = this.capGearHeal(world, tick, this.gear.healOnKillBonus);
+      this.healPlayer(world, tick, this.options.rules.healOnKill + bonus);
     }
     if (dealt > 0 && this.gear.lifesteal > 0) {
-      this.healPlayer(world, tick, Math.floor(dealt * this.gear.lifesteal));
+      const stolen = Math.floor(dealt * this.gear.lifesteal);
+      this.healPlayer(world, tick, this.capGearHeal(world, tick, stolen));
     }
+  }
+
+  /** How much of a gear heal the per-period cap still allows. */
+  private capGearHeal(world: CombatSlice, tick: number, amount: number): number {
+    if (amount <= 0) return 0;
+    const cap = this.options.rules.gearHealCap;
+    if (!cap) return amount;
+    if (tick >= this.gearHealPeriodStart + cap.periodTicks) {
+      this.gearHealPeriodStart = tick;
+      this.gearHealUsed = 0;
+    }
+    const budget = Math.floor(world.vitals.maxHp * cap.maxHpFraction);
+    const allowed = Math.max(0, Math.min(amount, budget - this.gearHealUsed));
+    this.gearHealUsed += allowed;
+    return allowed;
   }
 
   private healPlayer(world: CombatSlice, tick: number, amount: number): void {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { rarityAtLeast, rarityLabel, type RarityId } from '../core/loot/types.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
 import { getHudState, subscribeHud, type HudItem, type HudState } from './hudStore.ts';
+import { closePanel, isPanelOpen, openPanel, subscribePanels } from './panelStore.ts';
 
 const CONFIRM_FROM = 'epic';
 
@@ -10,24 +11,19 @@ export function InventoryRoot(props: {
   onUnequip: (slot: string) => void;
   onDrop: (instanceId: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(isPanelOpen('inventory'));
   const [hud, setHud] = useState<HudState>(getHudState());
-  const openRef = useRef(open);
-  openRef.current = open;
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
+  useEffect(() => subscribePanels(() => setOpen(isPanelOpen('inventory'))), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.repeat) return;
-      if (event.code === 'Escape') {
-        if (!openRef.current) return;
-        event.preventDefault();
-        event.stopPropagation();
-        setOpen(false);
-        return;
-      }
       if (event.code !== 'KeyI' || isTextEntryTarget(event.target)) return;
       event.preventDefault();
-      setOpen((value) => !value);
+      if (isPanelOpen('inventory')) {
+        closePanel('drop-confirm');
+        closePanel('inventory');
+      } else openPanel('inventory');
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -36,7 +32,10 @@ export function InventoryRoot(props: {
   return (
     <InventoryPanel
       hud={hud}
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        closePanel('drop-confirm');
+        closePanel('inventory');
+      }}
       onEquip={props.onEquip}
       onUnequip={props.onUnequip}
       onDrop={props.onDrop}
@@ -54,9 +53,22 @@ function InventoryPanel(props: {
   const panelRef = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmId, setConfirmState] = useState<string | null>(null);
+  // The drop confirm is its own panel, so Esc cancels it before the bag closes.
+  const setConfirmId = (id: string | null) => {
+    setConfirmState(id);
+    if (id === null) closePanel('drop-confirm');
+    else openPanel('drop-confirm');
+  };
   useEffect(() => {
     panelRef.current?.focus();
+    const unsubscribe = subscribePanels(() => {
+      if (!isPanelOpen('drop-confirm')) setConfirmState(null);
+    });
+    return () => {
+      unsubscribe();
+      closePanel('drop-confirm');
+    };
   }, []);
   const bag = props.hud.items.filter((item) => !item.equipped);
   const selected = props.hud.items.find((item) => item.instanceId === selectedId) ?? null;

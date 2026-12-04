@@ -529,6 +529,13 @@ const combatSchema = z
         maxHpPerVit: positiveNumber,
         defencePerVit: nonnegativeNumber,
         healOnKill: nonnegativeNumber,
+        gearHealCap: z
+          .object({
+            status: z.literal('proposed'),
+            periodTicks: positiveInt,
+            maxHpFraction: z.number().positive().max(1),
+          })
+          .strict(),
       })
       .strict(),
     attacks: z

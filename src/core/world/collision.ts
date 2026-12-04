@@ -36,6 +36,68 @@ export function resolveCircleMove(
   return escape(position, delta, radius, shapes, limits);
 }
 
+/** True when a circle fits inside bounds (kept one radius in) without touching a blocker. */
+export function circleFits(
+  center: Vec,
+  radius: number,
+  shapes: readonly Shape[],
+  bounds?: Aabb,
+): boolean {
+  return free(center, radius, shapes, bounds ? inset(bounds, radius) : undefined);
+}
+
+/**
+ * The farthest point on the straight line from origin toward target that a
+ * circle can reach without touching a blocker. Every sample before it is free
+ * too, so a body standing at origin can walk there. A blocked origin stays put.
+ */
+export function clearReach(
+  origin: Vec,
+  target: Vec,
+  radius: number,
+  shapes: readonly Shape[],
+  bounds?: Aabb,
+): Vec {
+  if (!circleFits(origin, radius, shapes, bounds)) return { x: origin.x, y: origin.y };
+  const length = Math.hypot(target.x - origin.x, target.y - origin.y);
+  const steps = Math.max(1, Math.ceil(length / 0.05));
+  let best = { x: origin.x, y: origin.y };
+  for (let step = 1; step <= steps; step += 1) {
+    const t = step / steps;
+    const point = {
+      x: origin.x + (target.x - origin.x) * t,
+      y: origin.y + (target.y - origin.y) * t,
+    };
+    if (!circleFits(point, radius, shapes, bounds)) break;
+    best = point;
+  }
+  return best;
+}
+
+/**
+ * The closest point to center, searched in rings out to maxDistance, where the
+ * circle fits. Null when nothing nearby is open.
+ */
+export function nearestFree(
+  center: Vec,
+  radius: number,
+  shapes: readonly Shape[],
+  bounds?: Aabb,
+  maxDistance = 2,
+): Vec | null {
+  if (circleFits(center, radius, shapes, bounds)) return { x: center.x, y: center.y };
+  const ringStep = 0.1;
+  for (let ring = ringStep; ring <= maxDistance + 1e-9; ring += ringStep) {
+    const samples = Math.max(8, Math.ceil((2 * Math.PI * ring) / 0.1));
+    for (let index = 0; index < samples; index += 1) {
+      const angle = (index / samples) * Math.PI * 2;
+      const point = { x: center.x + Math.cos(angle) * ring, y: center.y + Math.sin(angle) * ring };
+      if (circleFits(point, radius, shapes, bounds)) return point;
+    }
+  }
+  return null;
+}
+
 /** Screen-space outline of a shape, in the same tile coordinates as the shape. */
 export function shapeOutline(shape: Shape): Vec[] {
   if (shape.kind === 'aabb') {

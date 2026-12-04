@@ -11,7 +11,8 @@ import { passiveText } from '../core/loot/roll.ts';
 import { simProbeEnabled } from '../ui/debugQuery.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
-import { blocksGameplayInput } from '../ui/typingTarget.ts';
+import { anyPanelOpen } from '../ui/panelStore.ts';
+import { blocksGameplayInput, releaseFocus } from '../ui/typingTarget.ts';
 import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
 import { tileUrl } from './tileImages.ts';
 import tilesetJson from '../../content/maps/journey-iso.tsj';
@@ -89,10 +90,13 @@ export class WorldScene extends Phaser.Scene {
   private attackPulse = false;
   private capturesArmed = false;
   private readonly onFocusIn = (event: FocusEvent): void => {
-    this.syncKeyCapture(blocksGameplayInput(event.target));
+    this.syncKeyCapture(blocksGameplayInput(event.target) || anyPanelOpen());
   };
   private readonly onFocusOut = (event: FocusEvent): void => {
-    this.syncKeyCapture(blocksGameplayInput(event.relatedTarget));
+    this.syncKeyCapture(blocksGameplayInput(event.relatedTarget) || anyPanelOpen());
+  };
+  private readonly onCanvasPointerDown = (): void => {
+    releaseFocus(document.activeElement, document.body);
   };
 
   constructor() {
@@ -164,17 +168,49 @@ export class WorldScene extends Phaser.Scene {
     this.placePlayer(1, true);
     document.addEventListener('focusin', this.onFocusIn);
     document.addEventListener('focusout', this.onFocusOut);
+    // Phaser cancels the canvas mousedown, so the browser never moves focus
+    // off a debug field. Clicking the game releases it by hand.
+    const canvas = this.game.canvas;
+    canvas.addEventListener('pointerdown', this.onCanvasPointerDown, true);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      canvas.removeEventListener('pointerdown', this.onCanvasPointerDown, true);
       document.removeEventListener('focusin', this.onFocusIn);
       document.removeEventListener('focusout', this.onFocusOut);
+      const target = globalThis as { __journeyAdvance?: unknown };
+      delete target.__journeyAdvance;
     });
+    this.bindDebugAdvance();
+  }
+
+  /** Lets e2e tests step the sim if the Phaser loop stalls (CI can freeze rAF). */
+  private bindDebugAdvance(): void {
+    const target = globalThis as {
+      __journeyAdvance?: (x: number, y: number, steps?: number) => void;
+      __journeyProbe?: boolean;
+      location?: { search: string };
+    };
+    if (!simProbeEnabled(target.location?.search ?? '', target.__journeyProbe)) return;
+    target.__journeyAdvance = (x: number, y: number, steps = 1) => {
+      const sim = this.sim;
+      if (!sim) throw new Error('simulation is not ready');
+      const count = Math.max(1, Math.min(20, Math.floor(steps)));
+      for (let step = 0; step < count; step += 1) {
+        sim.enqueue({ type: 'move', x, y });
+        sim.tick();
+      }
+      const afterTick = this.game.registry.get('afterTick');
+      if (typeof afterTick === 'function') afterTick();
+      this.publishProbe(sim.getState());
+    };
   }
 
   override update(_time: number, delta: number): void {
     const sim = this.sim;
     const clock = this.clock;
     if (!sim || !clock || !this.player) return;
-    const typing = blocksGameplayInput(document.activeElement);
+    // A focused text field or any open panel (sheet, bag, drop confirm) pauses
+    // gameplay keys and clicks, wherever focus happens to be.
+    const typing = blocksGameplayInput(document.activeElement) || anyPanelOpen();
     this.syncKeyCapture(typing);
     const before = sim.getState();
     if (!typing) this.readCombatKeys(sim, before.vitals.alive);
@@ -225,6 +261,9 @@ export class WorldScene extends Phaser.Scene {
       stats: state.progress.stats,
       gearStats: state.gear.stats,
       critChanceBonus: state.gear.critChanceBonus,
+      critMultiplierBonus: state.gear.critMultiplierBonus,
+      lifesteal: state.gear.lifesteal,
+      healOnKillBonus: state.gear.healOnKillBonus,
       moveSpeedMultiplier: state.gear.moveSpeedMultiplier,
       capacity: state.lootCapacity,
       items: state.items.map((item) => ({

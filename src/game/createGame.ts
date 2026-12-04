@@ -10,11 +10,17 @@ export function createGame(options: {
   playerRadius: number;
   afterTick?: () => void;
 }): Phaser.Game {
+  // Debug/e2e loads ?debug=1. Use setTimeout instead of rAF so a backgrounded
+  // or occluded tab cannot freeze the 20 Hz sim mid-walk (that is what CI
+  // saw when y stopped at 19.1 in a clear corridor).
+  const debugClock =
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug');
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent: options.parent,
     backgroundColor: '#3d8a48',
     banner: false,
+    fps: debugClock ? { forceSetTimeOut: true } : undefined,
     scale: {
       mode: Phaser.Scale.RESIZE,
       width: options.parent.clientWidth,

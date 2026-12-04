@@ -50,6 +50,7 @@ async function main(): Promise<void> {
       maxHpPerVit: content.combat.player.maxHpPerVit,
       defencePerVit: content.combat.player.defencePerVit,
       critChancePerLuk: content.combat.critChancePerLuk,
+      critMultiplier: content.combat.critMultiplier,
       meleeBase: content.combat.attacks.melee.baseDamage,
       meleeScale: content.combat.attacks.melee.statScale,
       rangedBase: content.combat.attacks.ranged.baseDamage,

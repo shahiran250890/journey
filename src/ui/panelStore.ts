@@ -1,7 +1,14 @@
 import { isTextEntryTarget } from './typingTarget.ts';
 
 /** Overlay panels that pause gameplay input while they are on screen. */
-export type PanelId = 'character' | 'inventory' | 'drop-confirm' | 'quest-log' | 'quest-giver';
+export type PanelId =
+  | 'character'
+  | 'inventory'
+  | 'drop-confirm'
+  | 'quest-log'
+  | 'quest-giver'
+  | 'class-choice'
+  | 'use-confirm';
 
 const listeners = new Set<() => void>();
 /** Open panels, oldest first. The last entry is the topmost panel. */

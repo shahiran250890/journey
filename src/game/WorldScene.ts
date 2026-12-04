@@ -12,6 +12,9 @@ import { simProbeEnabled } from '../ui/debugQuery.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
 import { setQuestState, type QuestView } from '../ui/questStore.ts';
+import { setClassState, type ClassState } from '../ui/classStore.ts';
+import { classBonusStats } from '../core/classes/rules.ts';
+import { STAT_IDS } from '../core/progression.ts';
 import { anyPanelOpen } from '../ui/panelStore.ts';
 import { blocksGameplayInput, releaseFocus } from '../ui/typingTarget.ts';
 import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
@@ -22,9 +25,9 @@ const tileset = parseTileset(tilesetJson);
 const artById = new Map<number, TilesetTile>(tileset.tiles.map((tile) => [tile.id, tile]));
 
 const ZONE_CAPTION: Record<string, string> = {
-  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · E talk · L quests · C character · I inventory · ` debug',
+  town: 'Starter town · WASD move · click attacks · 1–3 styles · Space dodge · Q F R skills · E talk · L quests · C character · I inventory · ` debug',
   overworld:
-    'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · L quests · C character · I inventory',
+    'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · Q F R skills · L quests · C character · I inventory',
   dungeon:
     "Dungeon · the Warden's Hall lies north · step out of red circles · Space dodge · L quests · C character · I inventory",
 };
@@ -51,6 +54,9 @@ interface MoveKeys {
   magic: Phaser.Input.Keyboard.Key;
   ranged: Phaser.Input.Keyboard.Key;
   dodge: Phaser.Input.Keyboard.Key;
+  skillOne: Phaser.Input.Keyboard.Key;
+  skillTwo: Phaser.Input.Keyboard.Key;
+  /** R: skill 3 while alive with a class, respawn on the death screen. */
   respawn: Phaser.Input.Keyboard.Key;
   god: Phaser.Input.Keyboard.Key;
   kill: Phaser.Input.Keyboard.Key;
@@ -162,6 +168,8 @@ export class WorldScene extends Phaser.Scene {
         magic: keyboard.addKey(code.TWO),
         ranged: keyboard.addKey(code.THREE),
         dodge: keyboard.addKey(code.SPACE),
+        skillOne: keyboard.addKey(code.Q),
+        skillTwo: keyboard.addKey(code.F),
         respawn: keyboard.addKey(code.R),
         god: keyboard.addKey(code.F7),
         kill: keyboard.addKey(code.F8),
@@ -300,6 +308,7 @@ export class WorldScene extends Phaser.Scene {
       lootSig: lootSignature(state),
     });
     setQuestState(questView(sim, state));
+    setClassState(classView(sim, state));
     const afterTick = this.game.registry.get('afterTick');
     if (typeof afterTick === 'function') afterTick();
     this.publishProbe(state);
@@ -418,10 +427,36 @@ export class WorldScene extends Phaser.Scene {
   private paintPlayer(state: WorldState): void {
     const player = this.player;
     if (!player) return;
+    const look = this.classLook(state);
     if (state.tick <= state.vitals.hurtUntil) player.setTint(0xff5a4a);
     else if (state.tick <= state.progress.levelUpUntil) player.setTint(0xffd56a);
+    else if (look) player.setTint(mixColor(0xffffff, look.classColor, look.tint));
     else player.clearTint();
     player.setAlpha(state.tick < state.vitals.iframesUntil ? 0.55 : 1);
+  }
+
+  /** Class cosmetics: tint toward the class colour, a rarity-coloured glow, and aura rings. */
+  private classLook(state: WorldState): {
+    classColor: number;
+    rarityColor: number;
+    tint: number;
+    glow: number;
+    aura: number;
+  } | null {
+    const sim = this.sim;
+    const current = state.characterClass;
+    const rules = sim?.getClassRules();
+    if (!sim || !current || !rules) return null;
+    const def = rules.classes.find((entry) => entry.id === current.id);
+    const look = rules.looks[current.rarity];
+    if (!def) return null;
+    return {
+      classColor: hexToNumber(def.color),
+      rarityColor: hexToNumber(sim.rarityColors()[current.rarity] ?? '#ffffff'),
+      tint: look.tint,
+      glow: look.glow,
+      aura: look.aura,
+    };
   }
 
   private syncMonsters(state: WorldState, alpha: number): void {
@@ -493,7 +528,13 @@ export class WorldScene extends Phaser.Scene {
       present.add(shot.id);
       let view = this.shots.get(shot.id);
       if (!view) {
-        view = this.add.circle(0, 0, 7, shot.style === 'magic' ? 0x7eb6ff : 0xf0c14a);
+        const size = shot.skillId === 'fireball' ? 11 : shot.skillId ? 6 : 7;
+        const color = shot.skillId
+          ? (SKILL_COLOR[shot.skillId] ?? 0xffffff)
+          : shot.style === 'magic'
+            ? 0x7eb6ff
+            : 0xf0c14a;
+        view = this.add.circle(0, 0, size, color);
         this.shots.set(shot.id, view);
       }
       const world = sim.interpolateActor(shot.id, alpha) ?? shot;
@@ -528,6 +569,72 @@ export class WorldScene extends Phaser.Scene {
         0xffd56a,
         0.95,
       );
+    }
+    const look = this.classLook(state);
+    if (look && state.vitals.alive) {
+      const pulse = 0.5 + 0.5 * Math.sin(state.tick / 5);
+      if (look.glow > 0) {
+        fillCircle(
+          graphics,
+          state.player.x,
+          state.player.y,
+          this.playerRadius + 0.12,
+          this.metrics,
+          look.rarityColor,
+          0.12 + look.glow * 0.25 * pulse,
+        );
+      }
+      for (let ring = 0; ring < look.aura; ring += 1) {
+        strokeCircle(
+          graphics,
+          state.player.x,
+          state.player.y,
+          this.playerRadius + 0.3 + ring * 0.16 + pulse * 0.05,
+          this.metrics,
+          look.rarityColor,
+          0.75 - ring * 0.18,
+        );
+      }
+    }
+    for (const fx of state.skillFx) {
+      if (fx.zoneId !== state.zoneId) continue;
+      const span = Math.max(1, fx.untilTick - fx.startTick);
+      const left = Math.max(0, Math.min(1, (fx.untilTick - state.tick) / span));
+      const color = SKILL_COLOR[fx.skillId] ?? 0xffffff;
+      fillCircle(graphics, fx.x, fx.y, fx.radius, this.metrics, color, 0.12 + 0.25 * left);
+      strokeCircle(graphics, fx.x, fx.y, fx.radius, this.metrics, color, 0.4 + 0.5 * left);
+    }
+    for (const effect of state.skillEffects) {
+      if (effect.zoneId !== state.zoneId || effect.followPlayer) continue;
+      const color = SKILL_COLOR[effect.skillId] ?? 0xffffff;
+      strokeCircle(graphics, effect.x, effect.y, effect.radius, this.metrics, color, 0.9);
+    }
+    for (const monster of state.monsters) {
+      if (!monster.alive || monster.zoneId !== state.zoneId) continue;
+      const stunned =
+        state.tick < (monster.boss ? monster.boss.stunnedUntil : (monster.stunnedUntil ?? 0));
+      if (stunned) {
+        strokeCircle(
+          graphics,
+          monster.x,
+          monster.y,
+          monster.bodyRadius + 0.15,
+          this.metrics,
+          0xfff07a,
+          0.95,
+        );
+      }
+      if (state.tick < (monster.slowUntil ?? 0)) {
+        strokeCircle(
+          graphics,
+          monster.x,
+          monster.y,
+          monster.bodyRadius + 0.08,
+          this.metrics,
+          0x9fe4ff,
+          0.95,
+        );
+      }
     }
     for (const monster of state.monsters) {
       if (!monster.alive || monster.zoneId !== state.zoneId || monster.windupUntil <= state.tick) {
@@ -693,15 +800,25 @@ export class WorldScene extends Phaser.Scene {
       if (style) sim.enqueue({ type: 'set-style', style });
       if (keys.dodge.isDown) sim.enqueue({ type: 'dodge' });
     }
+    const now = sim.getState();
+    const classed = now.characterClass !== null;
+    if (alive && classed) {
+      // Held keys retry every frame; the skill's own cooldown limits the casts.
+      if (keys.skillOne.isDown) sim.enqueue({ type: 'use-skill', slot: 0 });
+      if (keys.skillTwo.isDown) sim.enqueue({ type: 'use-skill', slot: 1 });
+    }
+    const rDown = just(keys.respawn);
+    if (alive && classed && rDown) sim.enqueue({ type: 'use-skill', slot: 2 });
     const commands = commandsForHotkeys({
       debugEnabled: getDebugState().visible,
       alive,
-      godMode: sim.getState().vitals.godMode,
+      skillOnR: classed,
+      godMode: now.vitals.godMode,
       edges: {
         god: just(keys.god),
         kill: just(keys.kill),
         spawn: just(keys.spawn),
-        respawn: just(keys.respawn),
+        respawn: rDown,
       },
     });
     for (const command of commands) {
@@ -778,6 +895,31 @@ export class WorldScene extends Phaser.Scene {
         landTick: telegraph.landTick,
       })),
       boss: bossProbe(state),
+      characterClass: state.characterClass ? { ...state.characterClass } : null,
+      classOffer: [...state.classOffer],
+      classChoicePending: state.classChoicePending,
+      lastSkill: state.lastSkill ? { ...state.lastSkill } : null,
+      skills: (this.sim?.skillView() ?? []).map((slot) => ({
+        id: slot.skill.id,
+        unlocked: slot.unlocked,
+        cooldownLeft: slot.cooldownLeft,
+      })),
+      skillEffects: state.skillEffects.length,
+      skillShots: state.projectiles.filter((shot) => shot.skillId).length,
+      iframesUntil: state.vitals.iframesUntil,
+      monsters: state.monsters
+        .filter((monster) => monster.zoneId === state.zoneId && monster.alive)
+        .map((monster) => ({
+          id: monster.id,
+          kind: monster.kind,
+          x: monster.x,
+          y: monster.y,
+          hp: monster.hp,
+          maxHp: monster.maxHp,
+          stunned:
+            state.tick < (monster.boss ? monster.boss.stunnedUntil : (monster.stunnedUntil ?? 0)),
+          slowed: state.tick < (monster.slowUntil ?? 0),
+        })),
     };
   }
 
@@ -925,6 +1067,8 @@ export class WorldScene extends Phaser.Scene {
       code.TWO,
       code.THREE,
       code.SPACE,
+      code.Q,
+      code.F,
       code.R,
       code.F7,
       code.F8,
@@ -1010,6 +1154,9 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     quests.push({
       id: def.id,
       kind: def.kind,
+      category: def.category,
+      oneTime: def.oneTime,
+      requiresClassless: def.requiresClassless,
       title: def.title,
       summary: def.summary,
       status: entry.status,
@@ -1018,7 +1165,11 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
       rewards: {
         xp: def.rewards.xp,
         gold: def.rewards.gold,
-        item: { slot: def.rewards.item.slot, rarity: def.rewards.item.rarity },
+        item: def.rewards.item
+          ? { slot: def.rewards.item.slot, rarity: def.rewards.item.rarity }
+          : null,
+        classChange: def.rewards.classChange,
+        classChoice: def.rewards.classChoice,
       },
     });
   }
@@ -1029,6 +1180,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     nearGiver: state.nearQuestGiver,
     gold: state.gold,
     bagFull: !sim.bagHasRoom(),
+    classed: state.characterClass !== null || state.classChoicePending,
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive
@@ -1084,4 +1236,68 @@ function strokeCircle(
     else graphics.lineTo(point.x, point.y);
   }
   graphics.strokePath();
+}
+
+const SKILL_COLOR: Record<string, number> = {
+  cleave: 0xff8a5c,
+  'shield-bash': 0xfff07a,
+  whirlwind: 0xff6a3c,
+  'multi-shot': 0xb6f06a,
+  'roll-back': 0xd7e7ff,
+  'arrow-rain': 0x8fe07a,
+  fireball: 0xff7a1a,
+  'frost-nova': 0x9fe4ff,
+  meteor: 0xff4a2a,
+};
+
+function hexToNumber(hex: string): number {
+  return Number.parseInt(hex.replace('#', ''), 16);
+}
+
+function mixColor(from: number, to: number, amount: number): number {
+  const t = Math.max(0, Math.min(1, amount));
+  const channel = (shift: number) => {
+    const a = (from >> shift) & 0xff;
+    const b = (to >> shift) & 0xff;
+    return Math.round(a + (b - a) * t) << shift;
+  };
+  return channel(16) | channel(8) | channel(0);
+}
+
+function classView(sim: Simulation, state: WorldState): ClassState {
+  const rules = sim.getClassRules();
+  const current = state.characterClass;
+  const def = current ? rules?.classes.find((entry) => entry.id === current.id) : undefined;
+  const keys = ['Q', 'F', 'R'];
+  return {
+    classId: current?.id ?? null,
+    className: def?.name ?? null,
+    rarity: current?.rarity ?? null,
+    rarityColor: current ? (sim.rarityColors()[current.rarity] ?? null) : null,
+    classColor: def?.color ?? null,
+    bonus: rules
+      ? classBonusStats(current, rules)
+      : { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+    skills: sim.skillView().map((slot) => ({
+      id: slot.skill.id,
+      name: slot.skill.name,
+      key: keys[slot.slot] ?? '?',
+      effect: slot.skill.effect,
+      tier: slot.skill.tier,
+      unlocked: slot.unlocked,
+      cooldownLeft: slot.cooldownLeft,
+      cooldownTicks: slot.cooldownTicks,
+    })),
+    offer: [...state.classOffer],
+    pending: state.classChoicePending,
+    options: (rules?.classes ?? []).map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      requirement: STAT_IDS.filter((id) => entry.thresholds[id] !== undefined)
+        .map((id) => `${id} ${entry.thresholds[id] ?? 0}`)
+        .join(' + '),
+      skills: entry.skills.map((skill) => skill.name),
+    })),
+    extraUnlocked: state.extraSkillsUnlocked,
+  };
 }

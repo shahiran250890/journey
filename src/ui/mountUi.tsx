@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import type { CombatStatRules, Stats } from '../core/progression.ts';
 import { CharacterRoot } from './CharacterSheet.tsx';
+import { ClassChoiceRoot, SkillBar } from './ClassPanels.tsx';
 import { DebugRoot, type DebugActions } from './DebugPanel.tsx';
 import { Hud } from './Hud.tsx';
 import { InventoryRoot } from './Inventory.tsx';
@@ -20,6 +21,10 @@ export function mountUi(
     onAcceptQuest: (questId: string) => void;
     onTurnInQuest: (questId: string) => void;
     onAbandonQuest: (questId: string) => void;
+    onUseItem: (itemId: string) => void;
+    onUseSkill: (slot: 0 | 1 | 2) => void;
+    onUnlockClass: (classId: string) => void;
+    onChooseClass: (classId: string) => void;
   },
 ): void {
   window.addEventListener(
@@ -35,10 +40,12 @@ export function mountUi(
   render(
     <>
       <Hud tickHz={actions.tickHz} onRespawn={actions.onRespawn} onSetStyle={actions.onSetStyle} />
+      <SkillBar tickHz={actions.tickHz} onUse={actions.onUseSkill} />
       <QuestHud />
       <LootToasts />
       <SaveBanner />
       <CharacterRoot
+        tickHz={actions.tickHz}
         rules={actions.rules}
         onAllocate={actions.onAllocate}
         onUnequip={actions.onUnequip}
@@ -47,7 +54,9 @@ export function mountUi(
         onEquip={actions.onEquip}
         onUnequip={actions.onUnequip}
         onDrop={actions.onDrop}
+        onUse={actions.onUseItem}
       />
+      <ClassChoiceRoot onUnlock={actions.onUnlockClass} onChoose={actions.onChooseClass} />
       <QuestLogRoot onAbandon={actions.onAbandonQuest} />
       <QuestGiverRoot onAccept={actions.onAcceptQuest} onTurnIn={actions.onTurnInQuest} />
       <DebugRoot {...actions} />

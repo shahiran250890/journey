@@ -776,3 +776,111 @@ body,
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* M6: class skills, class choice, cosmetics */
+.hud-class {
+  font-weight: 600;
+}
+
+.skill-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+.skill-slot {
+  position: relative;
+  width: 108px;
+  min-height: 62px;
+  padding: 6px 8px;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  gap: 2px;
+  text-align: left;
+  overflow: hidden;
+  border: 1px solid rgba(255, 236, 200, 0.5);
+  border-radius: 8px;
+  background: rgba(24, 18, 12, 0.82);
+  color: #fff6e4;
+  font: inherit;
+  font-size: 12px;
+}
+
+.skill-slot.skill-locked {
+  opacity: 0.55;
+}
+
+.skill-key {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #fff6e4;
+  color: #1a120c;
+  font-weight: 700;
+  text-align: center;
+}
+
+.skill-name {
+  font-weight: 600;
+}
+
+.skill-state {
+  opacity: 0.8;
+}
+
+.skill-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.class-choice .class-options {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 10px;
+}
+
+.class-choice .class-options li {
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 236, 200, 0.35);
+  border-radius: 8px;
+}
+
+.class-choice h2 {
+  margin: 0 0 4px;
+  font-size: 18px;
+}
+
+.sheet-class {
+  margin: 0 0 10px;
+}
+
+.sheet-class-name {
+  margin: 0 0 4px;
+  font-weight: 700;
+}
+
+.sheet-skills {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.quest-tag {
+  font-size: 11px;
+  opacity: 0.8;
+}

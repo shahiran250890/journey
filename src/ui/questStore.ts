@@ -1,12 +1,22 @@
 export interface QuestView {
   id: string;
   kind: 'kill' | 'collect' | 'dungeon';
+  /** standard, the special class quest, or the one-time Class Change town quest. */
+  category: 'standard' | 'class' | 'town';
+  oneTime: boolean;
+  requiresClassless: boolean;
   title: string;
   summary: string;
   status: 'available' | 'active' | 'ready' | 'done';
   progress: number;
   count: number;
-  rewards: { xp: number; gold: number; item: { slot: string; rarity: string } };
+  rewards: {
+    xp: number;
+    gold: number;
+    item: { slot: string; rarity: string } | null;
+    classChange: string | null;
+    classChoice: boolean;
+  };
 }
 
 export interface BossView {
@@ -25,6 +35,8 @@ export interface QuestState {
   gold: number;
   /** No free bag slot: a quest reward cannot be taken. */
   bagFull: boolean;
+  /** The player has a class (or a class choice waiting): the special class quest cannot be turned in. */
+  classed: boolean;
   bossDefeated: boolean;
   /** Shown while the player is in the boss's zone and the fight is on. */
   boss: BossView | null;
@@ -38,6 +50,7 @@ let state: QuestState = {
   nearGiver: false,
   gold: 0,
   bagFull: false,
+  classed: false,
   bossDefeated: false,
   boss: null,
 };
@@ -66,12 +79,27 @@ export function setQuestState(next: QuestState): void {
 export function questObjective(quest: QuestView): string {
   if (quest.kind === 'dungeon')
     return quest.progress >= quest.count ? 'Boss defeated' : 'Defeat the boss';
+  if (quest.category === 'town') return `${quest.progress}/${quest.count} bandits driven off`;
   const noun = quest.kind === 'collect' ? 'gathered' : 'slain';
   return `${quest.progress}/${quest.count} ${noun}`;
 }
 
 export function rewardText(quest: QuestView): string {
+  const parts: string[] = [];
+  if (quest.rewards.xp > 0) parts.push(`${quest.rewards.xp} XP`);
+  if (quest.rewards.gold > 0) parts.push(`${quest.rewards.gold} gold`);
   const item = quest.rewards.item;
-  const rarity = item.rarity.charAt(0).toUpperCase() + item.rarity.slice(1);
-  return `${quest.rewards.xp} XP · ${quest.rewards.gold} gold · ${rarity} ${item.slot}`;
+  if (item) parts.push(`${title(item.rarity)} ${item.slot}`);
+  if (quest.rewards.classChange) parts.push(`${title(quest.rewards.classChange)} Class Change`);
+  if (quest.rewards.classChoice) parts.push('a class of your choice, Legendary or above');
+  return parts.join(' · ');
+}
+
+/** A reward that needs a free bag slot (gear or the Class Change item). */
+export function rewardNeedsBag(quest: QuestView): boolean {
+  return quest.rewards.item !== null || quest.rewards.classChange !== null;
+}
+
+function title(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }

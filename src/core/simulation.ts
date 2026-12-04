@@ -334,6 +334,11 @@ export class Simulation {
     this.previous = structuredClone(this.state);
   }
 
+  /** Rarity colours (#rrggbb) from the loot content, for class cosmetics. */
+  rarityColors(): Readonly<Record<string, string>> {
+    return this.loot?.getRules().colors ?? {};
+  }
+
   /** Classes and skills, or undefined when classes are not configured. */
   getClassRules(): ClassRules | undefined {
     return this.classRules;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getHudState, subscribeHud, type HudState } from './hudStore.ts';
 import { getQuestState, subscribeQuests } from './questStore.ts';
+import { classLabel, getClassState, subscribeClass } from './classStore.ts';
 
 const STYLE_LABEL = { melee: 'Melee', magic: 'Magic', ranged: 'Ranged' } as const;
 
@@ -13,6 +14,16 @@ export function Hud(props: {
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
   const [gold, setGold] = useState(getQuestState().gold);
   useEffect(() => subscribeQuests(() => setGold(getQuestState().gold)), []);
+  const [classText, setClassText] = useState(classLabel(getClassState()));
+  const [classColor, setClassColor] = useState<string | null>(getClassState().rarityColor);
+  useEffect(
+    () =>
+      subscribeClass(() => {
+        setClassText(classLabel(getClassState()));
+        setClassColor(getClassState().rarityColor);
+      }),
+    [],
+  );
   const ratio = hud.maxHp > 0 ? Math.max(0, Math.min(1, hud.hp / hud.maxHp)) : 0;
   const xpRatio = hud.atCap
     ? 1
@@ -23,7 +34,12 @@ export function Hud(props: {
   return (
     <>
       <section className="hud" aria-label="Player">
-        <p className="hud-kicker">Level {hud.level} · Classless</p>
+        <p className="hud-kicker">
+          Level {hud.level} ·{' '}
+          <span className="hud-class" style={classColor ? { color: classColor } : undefined}>
+            {classText}
+          </span>
+        </p>
         <div className="hp-row">
           <div
             className="hp-track"
@@ -76,7 +92,7 @@ export function Hud(props: {
           <div className="death-card">
             <p className="hud-kicker">Defeated</p>
             <h1>You died</h1>
-            <p>You respawn in town at full health. Nothing you had is lost.</p>
+            <p>You respawn in town at full health. Nothing you had is lost, class included.</p>
             <button type="button" autoFocus onClick={props.onRespawn}>
               Respawn
             </button>

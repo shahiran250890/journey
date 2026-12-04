@@ -12,10 +12,13 @@ import { isTextEntryTarget } from './typingTarget.ts';
 import { getHudState, subscribeHud, type HudState } from './hudStore.ts';
 import { multiplierLabel, percent, sheetExtras, speedLabel } from './sheetStats.ts';
 import { closePanel, isPanelOpen, subscribePanels, togglePanel } from './panelStore.ts';
+import { ClassSection } from './ClassPanels.tsx';
+import { classLabel, getClassState, subscribeClass, type ClassState } from './classStore.ts';
 
 const EQUIPPED_SLOTS = ['weapon', 'armour', 'helmet', 'boots', 'accessory', 'artifact'] as const;
 
 export function CharacterRoot(props: {
+  tickHz: number;
   rules: CombatStatRules;
   onAllocate: (points: Stats) => void;
   onUnequip: (slot: string) => void;
@@ -23,6 +26,8 @@ export function CharacterRoot(props: {
   const [open, setOpen] = useState(isPanelOpen('character'));
   const [hud, setHud] = useState<HudState>(getHudState());
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
+  const [classView, setClassView] = useState<ClassState>(getClassState());
+  useEffect(() => subscribeClass(() => setClassView({ ...getClassState() })), []);
   useEffect(() => subscribePanels(() => setOpen(isPanelOpen('character'))), []);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -38,6 +43,8 @@ export function CharacterRoot(props: {
   return (
     <CharacterSheet
       hud={hud}
+      classView={classView}
+      tickHz={props.tickHz}
       rules={props.rules}
       onClose={() => closePanel('character')}
       onAllocate={props.onAllocate}
@@ -48,6 +55,8 @@ export function CharacterRoot(props: {
 
 function CharacterSheet(props: {
   hud: HudState;
+  classView: ClassState;
+  tickHz: number;
   rules: CombatStatRules;
   onClose: () => void;
   onAllocate: (points: Stats) => void;
@@ -62,7 +71,7 @@ function CharacterSheet(props: {
     if (sumStats(pending) > props.hud.unspent) setPending(zeroStats());
   }, [pending, props.hud.unspent]);
   const shown = addStats(props.hud.stats, pending);
-  const effective = addStats(shown, props.hud.gearStats);
+  const effective = addStats(addStats(shown, props.hud.gearStats), props.classView.bonus);
   const derived = derivedCombat(effective, props.rules);
   const extras = sheetExtras({
     baseCritChance: derived.critChance,
@@ -87,8 +96,11 @@ function CharacterSheet(props: {
       <header className="debug-heading">
         <p className="debug-kicker">Character</p>
         <h1>Level {props.hud.level}</h1>
-        <p className="debug-note">Classless. C toggles this sheet. Esc closes it.</p>
+        <p className="debug-note">
+          {classLabel(props.classView)}. C toggles this sheet. Esc closes it.
+        </p>
       </header>
+      <ClassSection tickHz={props.tickHz} />
       <p className="sheet-xp">
         XP {xpLabel}
         {props.hud.unspent > 0 ? ` · Unspent ${props.hud.unspent - pendingCost}` : ''}
@@ -121,6 +133,7 @@ function CharacterSheet(props: {
             <span className="sheet-pending">
               {pending[id] > 0 ? `+${pending[id]} pending` : ''}
               {props.hud.gearStats[id] > 0 ? ` gear +${props.hud.gearStats[id]}` : ''}
+              {props.classView.bonus[id] > 0 ? ` class +${props.classView.bonus[id]}` : ''}
             </span>
             <button
               type="button"

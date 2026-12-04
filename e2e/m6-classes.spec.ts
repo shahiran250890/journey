@@ -2,6 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { QUEST, debugButton, gameReady, readSlot, start, talk } from './m5.helpers.ts';
 import { CLASS_QUEST, aimAt, bossOf, castWithKey, probe6, setClass, step6 } from './m6.helpers.ts';
 
+// These flows walk several dialogs and a boss fight; at CI's low frame rate
+// they can pass 30 s, so they get more time (the assertions keep their own timeouts).
+test.describe.configure({ timeout: 90_000 });
+
 const giver = (page: Page) => page.getByRole('dialog', { name: 'Elder Maren' });
 const questItem = (page: Page, title: string) => giver(page).getByRole('listitem', { name: title });
 

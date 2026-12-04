@@ -64,3 +64,29 @@ test('captures the quest log, a boss telegraph, and boss loot', async ({ page })
   await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(resolve)));
   await page.screenshot({ path: path.join(outDir, 'm5-boss-loot.png') });
 });
+
+test('captures the brighter herbs and the full-bag turn-in message', async ({ page }) => {
+  await start(page);
+  for (let index = 0; index < 20; index += 1) await debugButton(page, 'Random loot roll');
+  await expect.poll(async () => (await step(page)).bag.length).toBe(20);
+  await talk(page);
+  await accept(page, 'Moonleaf for the Healer', QUEST.herbs);
+  await accept(page, 'Thin the Pack', QUEST.wolves);
+  await page.getByRole('button', { name: 'Complete Thin the Pack' }).click();
+  await expect(page.getByRole('alert')).toContainText('Your bag is full');
+  await hideDebug(page);
+  await page.screenshot({ path: path.join(outDir, 'm5-qa-bag-full.png') });
+  await page.keyboard.press('Escape');
+  await showDebug(page);
+  await debugButton(page, 'Overworld');
+  await expect.poll(async () => (await step(page)).zoneId).toBe('overworld');
+  const herb = (await step(page)).herbs[0];
+  if (!herb) throw new Error('no herbs');
+  await page.getByRole('textbox', { name: 'Teleport X' }).fill(String(herb.x + 1.5));
+  await page.getByRole('textbox', { name: 'Teleport Y' }).fill(String(herb.y + 1.5));
+  await page.getByRole('button', { name: 'Go', exact: true }).click();
+  await expect.poll(async () => Math.abs((await step(page)).x - (herb.x + 1.5)) < 0.05).toBe(true);
+  await hideDebug(page);
+  await page.waitForFunction(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+  await page.screenshot({ path: path.join(outDir, 'm5-qa-herb.png') });
+});

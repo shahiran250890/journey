@@ -246,4 +246,79 @@ Version 6 (M5 QA fix) adds `world.bossRespawnTicks`: ticks left before a dead bo
 
 Reload position: a save made inside the boss's leash (the Warden's Hall and the corridor) loads at the dungeon entrance spawn (10, 23.5), not beside the boss. A save anywhere else keeps its position.
 
-A save that cannot be read (bad shape, failed migration, duplicate quest ids, and so on) shows "Your save could not be read, so a new character was started. A copy of the old save was kept." It is copied to `slot-1-corrupt` before the new character's first save overwrites `slot-1`.
+A save that cannot be read (bad shape, failed migration, duplicate quest ids, and so on) shows "Your save could not be read, so a new character was started. A copy of the old save was kept." It is copied to `slot-1-corrupt` the moment it is detected, and `slot-1` is replaced with the fresh character straight away (M6 fix: before, the copy waited for the first autosave, so closing the tab first kept nothing).
+
+## Milestone 6: classes (all proposed)
+
+Everything below is `"status": "proposed"` in content and nothing is hard-coded: the class rules and skill numbers live in `content/classes.json` → `tuning`, the hotkeys in `content/controls.json` → `skillHotkeys`, the two class quests in `content/quests.json`, the Class Change item in `content/loot.json` → `classChange`, and the boss gap-closers in `content/boss.json`. Approved numbers (thresholds STR/AGI/INT 60 + VIT/DEX 40, rarity weights 5500/2800/1200/400/90/10, Class Change Epic+ at 5% from the boss and never from monsters, level cap 20, +2 stats and 5 points per level) are unchanged. Times are at 20 ticks per second.
+
+### Classes
+
+| Key                           | Value                                                                              | Why                                                                               |
+| ----------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Threshold stats               | the character's own allocated stats (gear does not count)                          | A sword with +20 STR should not make you a Warrior; points you spent should.      |
+| More than one class qualifies | the panel offers all of them and the player picks one                              | `multiThresholdChoice: "prompt"`, as signed off.                                  |
+| Path A rarity                 | rolled from the normal rarity weights                                              | Same odds as loot.                                                                |
+| Path B rarity                 | rolled among Legendary / Mythical / Unique, weights 400 / 90 / 10                  | The signed-off "Legendary or above" reward, keeping the normal relative odds.     |
+| Class bonus stats             | Warrior STR +6 VIT +4, Archer AGI +6 DEX +4, Mage INT +6 DEX +4                    | Small next to level-20 stats (48 each); the class mostly changes what you can do. |
+| Bonus multiplier by rarity    | Common ×1, Rare ×1.25, Epic ×1.5, Legendary ×2, Mythical ×2.5, Unique ×3 (rounded) | A Unique Warrior gets STR +18 VIT +12.                                            |
+| Third skill                   | needs Legendary or above                                                           | Signed off; the debug panel can unlock it at any rarity.                          |
+| Death                         | keeps the class                                                                    | Like level and gear.                                                              |
+| Class Change                  | returns to classless; keeps level, stats, points, gear, and quests                 | Signed off. Using it reopens The Calling if it was done.                          |
+
+### Skills (Q, F, R)
+
+Damage is `base + stat × scale` and then goes through the normal defence, crit and damage rules. There is no mana; each skill has its own cooldown. Q and F are the two base skills; R is the Legendary+ skill (R still respawns on the death screen).
+
+| Skill       | Class / key | Damage                  |   Cooldown | Shape and other numbers                                                                                |
+| ----------- | ----------- | ----------------------- | ---------: | ------------------------------------------------------------------------------------------------------ |
+| Cleave      | Warrior Q   | 9 + STR × 0.9           |   60 (3 s) | Arc in front: centre 0.9 tiles ahead, radius 1.3, every monster inside.                                |
+| Shield Bash | Warrior F   | 6 + STR × 0.5           |  120 (6 s) | Centre 0.7 ahead, radius 0.7; stuns 30 ticks (1.5 s), cancels a monster's windup.                      |
+| Whirlwind   | Warrior R   | 8 + STR × 0.7 per pulse | 200 (10 s) | 3 pulses 8 ticks apart, radius 2.0 around the player, follows you.                                     |
+| Multi-Shot  | Archer Q    | 4 + AGI × 0.5 per arrow | 50 (2.5 s) | 5 arrows over a 40° fan, 0.5 tiles/tick, range 9.                                                      |
+| Roll Back   | Archer F    | 6 + AGI × 0.8           |  120 (6 s) | Rolls 2.2 tiles away from the aim (walls stop it) with 10 ticks of iframes, then one arrow at the aim. |
+| Arrow Rain  | Archer R    | 5 + AGI × 0.5 per pulse | 240 (12 s) | At the aim (up to 8 tiles), radius 2.0, 4 pulses 8 ticks apart after a 10-tick delay.                  |
+| Fireball    | Mage Q      | 12 + INT × 1.0          | 50 (2.5 s) | Bolt at 0.32 tiles/tick, range 9; bursts on the first hit for the same damage in a 1.5 radius.         |
+| Frost Nova  | Mage F      | 5 + INT × 0.4           |  160 (8 s) | Radius 2.4 around the player; slows to half speed for 60 ticks (3 s).                                  |
+| Meteor      | Mage R      | 30 + INT × 1.8          | 300 (15 s) | At the aim (up to 8 tiles), lands after 24 ticks (1.2 s) in a 2.2 radius.                              |
+
+Stun and slow on the boss last half as long (`bossStatusMultiplier` 0.5) and a stun does not cancel a boss telegraph already on the floor. Skill markers are gold (Warrior), green (Archer), and blue/violet (Mage) so they never read as the red enemy telegraphs.
+
+### Looks by class rarity
+
+Class colours: Warrior `#e0533c`, Archer `#4fbf5a`, Mage `#4f86f0`. The player sprite is tinted toward the class colour; the rarity adds a glow and aura rings in the rarity colour.
+
+| Rarity    | Tint | Glow | Aura rings |
+| --------- | ---: | ---: | ---------: |
+| Common    | 0.30 |    0 |          0 |
+| Rare      | 0.40 | 0.35 |          0 |
+| Epic      | 0.50 | 0.60 |          0 |
+| Legendary | 0.55 | 0.70 |          1 |
+| Mythical  | 0.60 | 0.85 |          2 |
+| Unique    | 0.65 | 1.00 |          3 |
+
+### Class quests
+
+| Quest                                                  | Objective                   | Reward                                                     | Rules                                                                                                                                                                         |
+| ------------------------------------------------------ | --------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The Calling (`special-class-quest`)                    | defeat the Cave Warden once | XP 0, gold 0, choose Warrior / Archer / Mage at Legendary+ | Can be accepted any time; turn-in needs you classless. Reopened by a Class Change.                                                                                            |
+| The Unbinding Stone (`class-change-town-quest`, US-14) | drive off 6 bandits         | 80 XP, 20 gold, one Epic Class Change                      | One time only, saved, never offered again; "Reset quests" in the debug panel does not reset it (only "Reset class quests" or a new character). Turn-in needs a free bag slot. |
+
+### Boss gap-closers (M5 QA leftover a)
+
+Phase one only attacked inside 2.2 tiles at half the player's speed, so circling at 4.5–6.5 tiles and dodging on cue killed it with no hits taken (Laila's p9b probe). It now has two ranged answers, both telegraphed like the rest:
+
+| Attack         |                   Damage | Windup | Recover | Cooldown | Range       | Shape                                                                                                                           |
+| -------------- | -----------------------: | -----: | ------: | -------: | ----------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Charge         | 22, then an 18 shockwave |     16 |      12 |       90 | 3.5–9 tiles | Marks a 0.75-radius lane to 1 tile past where you will be (1 tile lead), rushes it, then a 2.2-radius shockwave 12 ticks later. |
+| Boulder volley |                  16 each |     16 |      10 |      110 | 3–9 tiles   | Three 1.2-radius circles 10 ticks apart, each aimed 0.7 tiles ahead of you.                                                     |
+
+p9b after the change (same probe, `/workspace/qa/m5-fix/probe/run.sh p9b`): 0 hitless kills in 48 runs over 6 seeds (2–7 hits taken each); re-run for the PR: 8 runs, 2–7 hits, 0 hitless, 0 deaths.
+
+### Herbs (M5 QA leftover b)
+
+herb-6 moved from (5.5, 32.5), behind a 1.43-tile gap, to open ground at (39, 15). The map test now walks to every herb from every overworld spawn with a 0.95 clearance circle, which only fits where the way in is about two tiles wide.
+
+## Save version 7
+
+Version 7 adds `class` (`{ id, rarity }` or null), `classChoicePending` (a Calling reward not yet picked), and `ground`: up to 64 items on the floor with their zone, position, and ticks left (clamped to 72,000), so boss drops survive a reload right after the kill. A version 6 save migrates classless with nothing on the ground. A consumable in the bag or on the ground must be a Class Change of Epic or above with no stat lines; duplicate ids or an id at or above the next serial reject the save. A timer of 1e308 or any value past 2^53 is clamped to its limit instead of rejecting the save (M5 QA leftover d).

@@ -2,6 +2,8 @@ import { z } from 'zod';
 import {
   EQUIP_SLOTS,
   GEAR_LIMITS,
+  RARITY_IDS,
+  rarityAtLeast,
   clampTo,
   emptyEquipment,
   type ItemInstance,
@@ -16,11 +18,12 @@ import {
   type Stats,
 } from '../progression.ts';
 import { QUEST_STATUSES } from '../quests/types.ts';
+import { CLASS_IDS } from '../classes/types.ts';
 import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 6;
+export const CHARACTER_SAVE_VERSION = 7;
 export const CHARACTER_SLOT = 'slot-1';
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
@@ -169,24 +172,31 @@ export const SAVE_LIMITS = {
   /** One hour at 20 ticks per second; the sim also caps it at the boss's own timer. */
   bossRespawnTicks: 72_000,
   quests: 32,
+  groundItems: 64,
+  /** One hour; the sim also caps it at the drop lifetime. */
+  groundTicksLeft: 72_000,
 } as const;
+
+/**
+ * A whole-number counter clamped into 0..limit. Any number is accepted,
+ * including fractions and values past 2^53 such as 1e308 (which `int()`
+ * would reject and so throw the whole save away): it is floored, then
+ * clamped. NaN and -Infinity load as 0. Only a non-number is corrupt.
+ */
+export function clampCounter(value: number, limit: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(limit, Math.max(0, Math.floor(value)));
+}
+
+const clampedInt = (limit: number) => z.number().transform((value) => clampCounter(value, limit));
 
 const questEntrySchema = z
   .object({
     id: z.string().min(1).max(64),
     status: z.enum(QUEST_STATUSES),
-    progress: z
-      .number()
-      .int()
-      .transform((value) => Math.min(SAVE_LIMITS.questProgress, Math.max(0, value))),
+    progress: clampedInt(SAVE_LIMITS.questProgress),
   })
   .strict();
-
-const clampedInt = (limit: number) =>
-  z
-    .number()
-    .int()
-    .transform((value) => Math.min(limit, Math.max(0, value)));
 
 const version5Fields = {
   ...version4Fields,
@@ -204,18 +214,55 @@ const characterSaveV5Schema = z
   })
   .strict();
 
-const characterSaveSchema = z
+const worldV6Schema = z
+  .object({
+    bossDefeated: z.boolean(),
+    bossKills: clampedInt(SAVE_LIMITS.bossKills),
+    /** Ticks until a dead boss may return; 0 means it is alive. */
+    bossRespawnTicks: clampedInt(SAVE_LIMITS.bossRespawnTicks),
+  })
+  .strict();
+
+const characterSaveV6Schema = z
   .object({
     revision: z.literal(6),
     ...version5Fields,
-    world: z
-      .object({
-        bossDefeated: z.boolean(),
-        bossKills: clampedInt(SAVE_LIMITS.bossKills),
-        /** Ticks until a dead boss may return; 0 means it is alive. */
-        bossRespawnTicks: clampedInt(SAVE_LIMITS.bossRespawnTicks),
-      })
-      .strict(),
+    world: worldV6Schema,
+  })
+  .strict();
+
+/** The Class Change item id (content locks it to this literal). */
+export const CLASS_CHANGE_ITEM_ID = 'class-change';
+
+/** Version 7 items may also be a consumable: the Class Change item. */
+const itemV7Schema = itemSchema.extend({ slot: z.enum([...EQUIP_SLOTS, 'consumable']) });
+
+const groundItemSchema = z
+  .object({
+    zoneId: z.string().min(1).max(64),
+    x: z.number().finite(),
+    y: z.number().finite(),
+    item: itemV7Schema,
+    /** Ticks before the drop would have expired. Clamped, never rejected. */
+    ticksLeft: clampedInt(SAVE_LIMITS.groundTicksLeft),
+  })
+  .strict();
+
+const characterSaveSchema = z
+  .object({
+    revision: z.literal(7),
+    ...version5Fields,
+    items: z.array(itemV7Schema).max(GEAR_LIMITS.savedItems),
+    world: worldV6Schema,
+    /** Null is classless. */
+    class: z
+      .object({ id: z.enum(CLASS_IDS), rarity: z.enum(RARITY_IDS) })
+      .strict()
+      .nullable(),
+    /** The special class quest was turned in and the player has not picked a class yet. */
+    classChoicePending: z.boolean(),
+    /** Items lying on the ground (boss drops included), so a reload keeps them. */
+    ground: z.array(groundItemSchema).max(SAVE_LIMITS.groundItems),
   })
   .strict();
 
@@ -226,7 +273,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 6,
+    revision: 7,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -245,6 +292,9 @@ export function freshCharacterSave(): CharacterSave {
     gold: 0,
     quests: [],
     world: { bossDefeated: false, bossKills: 0, bossRespawnTicks: 0 },
+    class: null,
+    classChoicePending: false,
+    ground: [],
   };
 }
 
@@ -293,10 +343,18 @@ export function parseCharacterSave(data: unknown, rules: ProgressionRules): Char
 
 function assertItems(save: CharacterSave): void {
   const ids = new Set<string>();
-  for (const item of save.items) {
+  for (const item of [...save.items, ...save.ground.map((drop) => drop.item)]) {
     if (ids.has(item.instanceId)) throw new Error('save has a duplicate item');
     ids.add(item.instanceId);
-    if (item.slot === 'artifact' && item.passive === null) {
+    if (item.slot === 'consumable' || item.baseId === CLASS_CHANGE_ITEM_ID) {
+      if (item.slot !== 'consumable' || item.baseId !== CLASS_CHANGE_ITEM_ID) {
+        throw new Error('save has an unknown consumable');
+      }
+      if (item.passive !== null || item.lines.length > 0) {
+        throw new Error('save Class Change cannot carry stats');
+      }
+      if (!rarityAtLeast(item.rarity, 'epic')) throw new Error('save Class Change is below Epic');
+    } else if (item.slot === 'artifact' && item.passive === null) {
       throw new Error('save artifact is missing its passive');
     }
     if (item.slot !== 'artifact' && item.passive !== null) {
@@ -379,6 +437,21 @@ export const characterMigrations: readonly Migration[] = [
         ...save,
         revision: 6 as const,
         world: { ...save.world, bossRespawnTicks: 0 },
+      };
+    },
+  },
+  {
+    fromVersion: 6,
+    toVersion: 7,
+    migrate(data) {
+      // Version 7 adds the class (a version 6 character is classless) and ground items.
+      const save = characterSaveV6Schema.parse(data);
+      return {
+        ...save,
+        revision: 7 as const,
+        class: null,
+        classChoicePending: false,
+        ground: [],
       };
     },
   },

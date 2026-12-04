@@ -115,12 +115,12 @@ test('a reload keeps a dead boss dead and loads outside the hall', async ({ page
 test('a save with duplicate quest ids shows the corrupt-save message', async ({ page }) => {
   await start(page);
   await debugButton(page, 'Save now');
-  await expect.poll(async () => (await readSlot(page))?.version).toBe(6);
+  await expect.poll(async () => (await readSlot(page))?.version).toBe(7);
   const stored = await readSlot(page);
   if (!stored) throw new Error('no save');
   await leaveGame(page);
   await writeSlot(page, {
-    version: 6,
+    version: 7,
     data: {
       ...stored.data,
       quests: [

@@ -55,4 +55,25 @@ describe('debug hotkeys', () => {
       }),
     ).toEqual(['respawn', 'kill-all']);
   });
+
+  it('leaves R to skill 3 for a living classed player, even with debug open', () => {
+    expect(
+      commandsForHotkeys({
+        debugEnabled: true,
+        alive: true,
+        godMode: false,
+        skillOnR: true,
+        edges: { ...none, respawn: true },
+      }),
+    ).toEqual([]);
+    expect(
+      commandsForHotkeys({
+        debugEnabled: true,
+        alive: false,
+        godMode: false,
+        skillOnR: true,
+        edges: { ...none, respawn: true },
+      }),
+    ).toEqual(['respawn']);
+  });
 });

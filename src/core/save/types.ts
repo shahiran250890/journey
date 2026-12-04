@@ -23,5 +23,11 @@ export interface SaveStore<T> {
    */
   loadChecked?(slotId: string): Promise<{ data: T; repaired: boolean } | null>;
   save(slotId: string, data: T): Promise<void>;
+  /**
+   * Copies the raw record in this slot to the corrupt-save backup key right
+   * away (when one is configured). For a record that parsed but could not be
+   * used. Resolves false when there is nothing to copy or no backup key.
+   */
+  quarantine?(slotId: string): Promise<boolean>;
   clear(slotId: string): Promise<void>;
 }

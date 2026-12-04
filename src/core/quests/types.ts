@@ -14,11 +14,27 @@ export type QuestKind = 'kill' | 'collect' | 'dungeon';
 export interface QuestReward {
   xp: number;
   gold: number;
-  item: { slot: GearSlot; rarity: RarityId };
+  /** A gear item. Null for the class quests. */
+  item: { slot: GearSlot; rarity: RarityId } | null;
+  /** The town quest's Class Change item, at this rarity. */
+  classChange: RarityId | null;
+  /** The special class quest: the player picks a class at Legendary or above. */
+  classChoice: boolean;
 }
+
+/**
+ * standard: kill, collect, dungeon. class: the special class quest (Path B).
+ * town: the one-time Class Change quest.
+ */
+export type QuestCategory = 'standard' | 'class' | 'town';
 
 export interface QuestDef {
   id: string;
+  category: QuestCategory;
+  /** Done is final: debug "Reset quests" and Class Change leave it done. */
+  oneTime: boolean;
+  /** The quest cannot be turned in while the player has a class. */
+  requiresClassless: boolean;
   kind: QuestKind;
   /** A monster id for kill, `herb` for collect, the boss id for dungeon. */
   target: string;

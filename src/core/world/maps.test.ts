@@ -507,4 +507,26 @@ describe('shipped isometric maps', () => {
       expect(pathBetween(overworld, from, herb), `${herb.id} unreachable`).not.toBeNull();
     }
   });
+
+  it('reaches every herb from every overworld spawn with two-tile clearance', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const herbs = overworld.markers.filter((marker) => marker.kind === 'herb');
+    expect(herbs).toHaveLength(8);
+    // As for the camps: a 0.95 circle at every tile center on the route fits
+    // only where the way in is about two tiles wide, so no herb sits behind a
+    // diagonal squeeze or a one-tile gap.
+    const clearance = 0.95;
+    for (const herb of herbs) {
+      expect(circleHitsAny(herb, clearance, overworld.blockers), `${herb.id} is hemmed in`).toBe(
+        false,
+      );
+      for (const spawn of overworld.spawns) {
+        expect(
+          pathBetween(overworld, spawn, herb, clearance),
+          `${spawn.id} cannot reach ${herb.id} with two-tile clearance`,
+        ).not.toBeNull();
+      }
+    }
+  });
 });

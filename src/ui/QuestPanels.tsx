@@ -10,6 +10,7 @@ import {
 import {
   getQuestState,
   questObjective,
+  rewardNeedsBag,
   rewardText,
   subscribeQuests,
   type QuestState,
@@ -135,6 +136,8 @@ export function QuestGiverRoot(props: {
           <li key={quest.id} data-status={quest.status} aria-label={quest.title}>
             <p className="quest-title">
               {quest.title} <span className="quest-status">{STATUS_LABEL[quest.status]}</span>
+              {quest.oneTime ? <span className="quest-tag"> One time only</span> : null}
+              {quest.category === 'class' ? <span className="quest-tag"> Class quest</span> : null}
             </p>
             <p className="quest-summary">{quest.summary}</p>
             {quest.status === 'active' ? (
@@ -146,7 +149,13 @@ export function QuestGiverRoot(props: {
                 Accept
               </button>
             ) : null}
-            {quest.status === 'ready' && quests.bagFull ? (
+            {quest.status === 'ready' && quest.requiresClassless && quests.classed ? (
+              <p className="quest-warning" role="alert">
+                You already have a class. Use a Class Change item to become classless, then turn
+                this in.
+              </p>
+            ) : null}
+            {quest.status === 'ready' && quests.bagFull && rewardNeedsBag(quest) ? (
               <p className="quest-warning" role="alert">
                 Your bag is full. Make room for the reward (I opens the bag), then turn this in.
               </p>
@@ -154,7 +163,10 @@ export function QuestGiverRoot(props: {
             {quest.status === 'ready' ? (
               <button
                 type="button"
-                disabled={quests.bagFull}
+                disabled={
+                  (quests.bagFull && rewardNeedsBag(quest)) ||
+                  (quest.requiresClassless && quests.classed)
+                }
                 onClick={() => props.onTurnIn(quest.id)}
               >
                 Turn in

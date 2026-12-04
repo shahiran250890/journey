@@ -15,11 +15,14 @@ import {
   type CombatOptions,
   type MonsterActor,
   type ProjectileActor,
+  type SkillEffect,
+  type SkillFx,
   type SwingState,
   type Telegraph,
   type Vitals,
 } from './types.ts';
 import { STAT_IDS, type Stats } from '../progression.ts';
+import type { SkillDef } from '../classes/types.ts';
 
 export interface CombatSlice {
   zoneId: string;
@@ -30,6 +33,10 @@ export interface CombatSlice {
   feedback: CombatFeedback[];
   swing: SwingState | null;
   telegraphs: Telegraph[];
+  skillEffects: SkillEffect[];
+  skillFx: SkillFx[];
+  /** The last point the player aimed at (Arrow Rain and Meteor land there). */
+  aim: Vec | null;
 }
 
 const SPAWN_GAP = 0.04;
@@ -40,6 +47,8 @@ export class CombatSession {
   private readonly rng: SeededRng;
   private stats: CombatOptions['stats'];
   private gear: GearMods = emptyGearMods();
+  private classStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
+  private skillSerial = 0;
   private shotSerial = 0;
   private feedbackSerial = 0;
   private debugSerial = 0;
@@ -80,9 +89,16 @@ export class CombatSession {
     world.vitals.hp = refill ? world.vitals.maxHp : Math.min(world.vitals.hp, world.vitals.maxHp);
   }
 
-  private combatStats(): Stats {
+  /** The class base-stat bonus. Max HP follows VIT; HP is not refilled. */
+  setClassStats(world: CombatSlice, stats: Stats): void {
+    this.classStats = { ...stats };
+    this.recomputeHp(world, false);
+  }
+
+  /** Character stats plus gear plus the class bonus: what combat reads. */
+  combatStats(): Stats {
     const stats = { ...this.stats };
-    for (const id of STAT_IDS) stats[id] += this.gear.stats[id];
+    for (const id of STAT_IDS) stats[id] += this.gear.stats[id] + this.classStats[id];
     return stats;
   }
 
@@ -106,6 +122,7 @@ export class CombatSession {
       iframesUntil: 0,
       hurtUntil: 0,
       cooldownUntil: { melee: 0, magic: 0, ranged: 0, dodge: 0 },
+      skillReadyAt: {},
     };
   }
 
@@ -122,6 +139,7 @@ export class CombatSession {
     if (length < 1e-6) return;
     world.vitals.facingX = dx / length;
     world.vitals.facingY = dy / length;
+    world.aim = { x, y };
   }
 
   setGodMode(world: CombatSlice, enabled: boolean): void {
@@ -144,6 +162,7 @@ export class CombatSession {
     world.vitals.iframesUntil = 0;
     world.vitals.hurtUntil = 0;
     world.vitals.cooldownUntil = { melee: 0, magic: 0, ranged: 0, dodge: 0 };
+    world.vitals.skillReadyAt = {};
     this.clearTransient(world);
   }
 
@@ -151,6 +170,8 @@ export class CombatSession {
     world.projectiles = [];
     world.swing = null;
     world.telegraphs = [];
+    world.skillEffects = [];
+    world.skillFx = [];
   }
 
   /** The live boss actor, alive or not, or null when no boss is configured. */
@@ -271,21 +292,9 @@ export class CombatSession {
     if (!vitals.alive || !cooldownReady(vitals.cooldownUntil[style], tick)) return;
     const rules = this.options.rules;
     const attack = rules.attacks[style];
-    const stats = this.combatStats();
     vitals.style = style;
     vitals.cooldownUntil[style] = armCooldown(tick, attack.cooldownTicks);
-    const critChance = Math.min(
-      1,
-      critChanceFor(rules.critChancePerLuk, stats.LUK) + this.gear.critChanceBonus,
-    );
-    const strike = rollStrike({
-      baseDamage: attack.baseDamage,
-      statValue: stats[attack.stat],
-      statScale: attack.statScale,
-      critChance,
-      critMultiplier: rules.critMultiplier + this.gear.critMultiplierBonus,
-      roll: this.rng.next(),
-    });
+    const strike = this.strike(attack);
     if (style === 'melee') {
       const melee = rules.attacks.melee;
       const origin = {
@@ -351,9 +360,345 @@ export class CombatSession {
     });
   }
 
+  private strike(numbers: { baseDamage: number; stat: keyof Stats; statScale: number }): {
+    scaled: number;
+    crit: boolean;
+  } {
+    const rules = this.options.rules;
+    const stats = this.combatStats();
+    const critChance = Math.min(
+      1,
+      critChanceFor(rules.critChancePerLuk, stats.LUK) + this.gear.critChanceBonus,
+    );
+    return rollStrike({
+      baseDamage: numbers.baseDamage,
+      statValue: stats[numbers.stat],
+      statScale: numbers.statScale,
+      critChance,
+      critMultiplier: rules.critMultiplier + this.gear.critMultiplierBonus,
+      roll: this.rng.next(),
+    });
+  }
+
+  /** Ticks until a skill is ready again (0 when ready). */
+  skillCooldownLeft(world: CombatSlice, skillId: string, tick: number): number {
+    return Math.max(0, (world.vitals.skillReadyAt[skillId] ?? 0) - tick);
+  }
+
+  clearSkillCooldowns(world: CombatSlice): void {
+    world.vitals.skillReadyAt = {};
+  }
+
+  /**
+   * Uses a class skill. Returns false (and spends nothing) while dead or on
+   * cooldown. Roll Back returns the player's new position through `move`.
+   */
+  useSkill(
+    world: CombatSlice,
+    skill: SkillDef,
+    tick: number,
+    bodyRadius: number,
+    blockers: readonly Shape[],
+    bounds: Aabb | undefined,
+    move: (next: Vec) => void,
+  ): boolean {
+    const vitals = world.vitals;
+    if (!vitals.alive) return false;
+    const tuning = skill.tuning;
+    if (!cooldownReady(vitals.skillReadyAt[skill.id] ?? 0, tick)) return false;
+    vitals.skillReadyAt[skill.id] = armCooldown(tick, tuning.cooldownTicks);
+    const strike = this.strike(tuning);
+    const flash = this.options.rules.hurtFlashTicks;
+    const facing = { x: vitals.facingX, y: vitals.facingY };
+    switch (tuning.kind) {
+      case 'melee-area': {
+        const origin = {
+          x: world.player.x + facing.x * tuning.reach,
+          y: world.player.y + facing.y * tuning.reach,
+        };
+        this.pushSkillFx(world, skill.id, origin, tuning.radius, tick, tick + flash + 2);
+        for (const target of this.monstersIn(world, world.zoneId, origin, tuning.radius)) {
+          if (tuning.stunTicks) this.applyStatus(target, tick, { stunTicks: tuning.stunTicks });
+          this.hurtMonster(
+            world,
+            target,
+            mitigate(strike.scaled, target.defence, this.options.rules.minDamage),
+            tick,
+            strike.crit,
+          );
+        }
+        return true;
+      }
+      case 'nova': {
+        this.pushSkillFx(world, skill.id, world.player, tuning.radius, tick, tick + flash + 4);
+        for (const target of this.monstersIn(world, world.zoneId, world.player, tuning.radius)) {
+          this.applyStatus(target, tick, {
+            slowTicks: tuning.slowTicks,
+            slowFactor: tuning.slowFactor,
+          });
+          this.hurtMonster(
+            world,
+            target,
+            mitigate(strike.scaled, target.defence, this.options.rules.minDamage),
+            tick,
+            strike.crit,
+          );
+        }
+        return true;
+      }
+      case 'pulses': {
+        const center = tuning.followPlayer
+          ? { ...world.player }
+          : this.aimPoint(world, tuning.range);
+        const last = tick + tuning.delayTicks + (tuning.pulses - 1) * tuning.intervalTicks;
+        this.pushSkillFx(world, skill.id, center, tuning.radius, tick, last + flash);
+        for (let index = 0; index < tuning.pulses; index += 1) {
+          this.skillSerial += 1;
+          world.skillEffects.push({
+            id: `skill-${this.skillSerial}`,
+            skillId: skill.id,
+            zoneId: world.zoneId,
+            x: center.x,
+            y: center.y,
+            radius: tuning.radius,
+            followPlayer: tuning.followPlayer,
+            landTick: tick + tuning.delayTicks + index * tuning.intervalTicks,
+            scaled: strike.scaled,
+            crit: strike.crit,
+          });
+        }
+        // A zero delay lands its first pulse on the tick it is used.
+        this.stepSkillEffects(world, tick);
+        return true;
+      }
+      case 'fan': {
+        const base = Math.atan2(facing.y, facing.x);
+        const spread = (tuning.spreadDegrees * Math.PI) / 180;
+        for (let index = 0; index < tuning.arrows; index += 1) {
+          const angle = base - spread / 2 + (spread * index) / (tuning.arrows - 1);
+          this.fireSkillShot(
+            world,
+            skill.id,
+            'ranged',
+            { x: Math.cos(angle), y: Math.sin(angle) },
+            {
+              ...tuning,
+              splashRadius: 0,
+            },
+            strike,
+            bodyRadius,
+            blockers,
+          );
+        }
+        world.swing = {
+          kind: 'ranged',
+          x: world.player.x,
+          y: world.player.y,
+          radius: 0.3,
+          untilTick: tick + flash,
+        };
+        return true;
+      }
+      case 'roll-shot': {
+        vitals.iframesUntil = Math.max(vitals.iframesUntil, tick + tuning.iframeTicks);
+        const delta = { x: -facing.x * tuning.distance, y: -facing.y * tuning.distance };
+        const next = bounds
+          ? resolveCircleMove(world.player, delta, bodyRadius, blockers, bounds)
+          : { x: world.player.x + delta.x, y: world.player.y + delta.y };
+        world.player = next;
+        move(next);
+        this.pushSkillFx(world, skill.id, next, bodyRadius + 0.2, tick, tick + flash + 2);
+        world.swing = {
+          kind: 'dodge',
+          x: next.x,
+          y: next.y,
+          radius: bodyRadius,
+          untilTick: tick + flash,
+        };
+        this.fireSkillShot(
+          world,
+          skill.id,
+          'ranged',
+          facing,
+          { ...tuning, splashRadius: 0 },
+          strike,
+          bodyRadius,
+          blockers,
+        );
+        return true;
+      }
+      case 'bolt': {
+        this.fireSkillShot(world, skill.id, 'magic', facing, tuning, strike, bodyRadius, blockers);
+        world.swing = {
+          kind: 'magic',
+          x: world.player.x,
+          y: world.player.y,
+          radius: tuning.radius,
+          untilTick: tick + flash,
+        };
+        return true;
+      }
+    }
+  }
+
+  private aimPoint(world: CombatSlice, range: number): Vec {
+    const aim = world.aim ?? {
+      x: world.player.x + world.vitals.facingX * range,
+      y: world.player.y + world.vitals.facingY * range,
+    };
+    const dx = aim.x - world.player.x;
+    const dy = aim.y - world.player.y;
+    const length = Math.hypot(dx, dy);
+    if (length <= range) return { x: aim.x, y: aim.y };
+    return { x: world.player.x + (dx / length) * range, y: world.player.y + (dy / length) * range };
+  }
+
+  private fireSkillShot(
+    world: CombatSlice,
+    skillId: string,
+    style: 'magic' | 'ranged',
+    direction: Vec,
+    bolt: {
+      speedPerTick: number;
+      radius: number;
+      splashRadius: number;
+      range: number;
+      lifetimeTicks: number;
+    },
+    strike: { scaled: number; crit: boolean },
+    bodyRadius: number,
+    blockers: readonly Shape[],
+  ): void {
+    const spawnDistance = bodyRadius + bolt.radius + SPAWN_GAP;
+    const x = world.player.x + direction.x * spawnDistance;
+    const y = world.player.y + direction.y * spawnDistance;
+    if (circleHitsAny({ x, y }, bolt.radius, blockers)) return;
+    this.shotSerial += 1;
+    world.projectiles.push({
+      id: `shot-${this.shotSerial}`,
+      zoneId: world.zoneId,
+      style,
+      x,
+      y,
+      vx: direction.x * bolt.speedPerTick,
+      vy: direction.y * bolt.speedPerTick,
+      radius: bolt.radius,
+      scaled: strike.scaled,
+      crit: strike.crit,
+      splashRadius: bolt.splashRadius,
+      range: bolt.range,
+      ttl: bolt.lifetimeTicks,
+      originX: x,
+      originY: y,
+      skillId,
+    });
+  }
+
+  private monstersIn(
+    world: CombatSlice,
+    zoneId: string,
+    center: Vec,
+    radius: number,
+  ): MonsterActor[] {
+    return world.monsters
+      .filter(
+        (monster) =>
+          monster.alive &&
+          monster.zoneId === zoneId &&
+          Math.hypot(monster.x - center.x, monster.y - center.y) <= radius + monster.bodyRadius,
+      )
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  /**
+   * Stun and slow. A stun cancels an ordinary monster's windup. The boss gets
+   * a shorter status, and a telegraph it already marked still lands.
+   */
+  private applyStatus(
+    monster: MonsterActor,
+    tick: number,
+    status: { stunTicks?: number; slowTicks?: number; slowFactor?: number },
+  ): void {
+    const share = monster.boss ? (this.options.bossStatusMultiplier ?? 1) : 1;
+    if (status.stunTicks) {
+      const until = tick + Math.max(1, Math.round(status.stunTicks * share));
+      if (monster.boss) {
+        monster.boss.stunnedUntil = Math.max(monster.boss.stunnedUntil, until);
+      } else {
+        monster.stunnedUntil = Math.max(monster.stunnedUntil ?? 0, until);
+        monster.windupUntil = 0;
+      }
+    }
+    if (status.slowTicks && status.slowFactor !== undefined) {
+      monster.slowUntil = Math.max(
+        monster.slowUntil ?? 0,
+        tick + Math.max(1, Math.round(status.slowTicks * share)),
+      );
+      monster.slowFactor = status.slowFactor;
+    }
+  }
+
+  private pushSkillFx(
+    world: CombatSlice,
+    skillId: string,
+    at: Vec,
+    radius: number,
+    startTick: number,
+    untilTick: number,
+  ): void {
+    this.skillSerial += 1;
+    world.skillFx.push({
+      id: `fx-${this.skillSerial}`,
+      skillId,
+      zoneId: world.zoneId,
+      x: at.x,
+      y: at.y,
+      radius,
+      startTick,
+      untilTick,
+    });
+  }
+
+  /** Lands every delayed skill hit whose tick has come. Effects in another zone fizzle. */
+  private stepSkillEffects(world: CombatSlice, tick: number): void {
+    const kept: SkillEffect[] = [];
+    for (const effect of world.skillEffects) {
+      if (effect.zoneId !== world.zoneId) continue;
+      if (effect.landTick > tick) {
+        kept.push(effect);
+        continue;
+      }
+      const center = effect.followPlayer ? world.player : effect;
+      if (effect.followPlayer) {
+        this.pushSkillFx(
+          world,
+          effect.skillId,
+          center,
+          effect.radius,
+          tick,
+          tick + this.options.rules.hurtFlashTicks,
+        );
+      }
+      for (const target of this.monstersIn(world, effect.zoneId, center, effect.radius)) {
+        this.hurtMonster(
+          world,
+          target,
+          mitigate(effect.scaled, target.defence, this.options.rules.minDamage),
+          tick,
+          effect.crit,
+        );
+      }
+    }
+    world.skillEffects = kept;
+  }
+
   step(world: CombatSlice, tick: number, zones: ReadonlyMap<string, ZoneMap>): void {
     this.stepMonsters(world, tick, zones);
     this.stepProjectiles(world, tick, zones);
+    this.stepSkillEffects(world, tick);
+    world.skillFx = world.skillFx.filter(
+      (fx) => fx.untilTick >= tick && fx.zoneId === world.zoneId,
+    );
     const keep = this.options.rules.feedbackTicks;
     world.feedback = world.feedback.filter((event) => tick - event.tick <= keep);
     if (world.swing && world.swing.untilTick < tick) world.swing = null;
@@ -391,6 +736,8 @@ export class CombatSession {
         monster.x = moved.x;
         monster.y = moved.y;
       }
+      if (tick < (monster.stunnedUntil ?? 0)) continue;
+      const slowed = tick < (monster.slowUntil ?? 0) ? (monster.slowFactor ?? 1) : 1;
       const distanceToPlayer = Math.hypot(world.player.x - monster.x, world.player.y - monster.y);
       const distanceToHome = Math.hypot(monster.homeX - monster.x, monster.homeY - monster.y);
       const previousAi = monster.ai;
@@ -415,7 +762,7 @@ export class CombatSession {
         const next = steerTowards(
           monster,
           target,
-          monster.moveSpeedPerTick,
+          monster.moveSpeedPerTick * slowed,
           monster.bodyRadius,
           zone.blockers,
           bounds,
@@ -670,6 +1017,8 @@ export class CombatSession {
     monster.y = monster.homeY;
     monster.respawnAt = 0;
     monster.hurtUntil = 0;
+    monster.stunnedUntil = 0;
+    monster.slowUntil = 0;
     monster.attackReadyAt = armCooldown(tick, monster.attackCooldownTicks);
   }
 

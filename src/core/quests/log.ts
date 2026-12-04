@@ -136,3 +136,45 @@ export function completeQuestObjective(
     entry.status === 'done' ? null : { ...entry, status: 'ready', progress: def.count },
   );
 }
+
+/**
+ * Debug "Reset quests": standard quests start over. The class quests keep
+ * their state (the town quest is one-time; it has its own debug reset).
+ */
+export function resetStandardQuests(
+  log: readonly QuestEntry[],
+  defs: readonly QuestDef[],
+): QuestEntry[] {
+  return log.map((entry) => {
+    const def = defs.find((candidate) => candidate.id === entry.id);
+    if (def && def.category !== 'standard') return { ...entry };
+    return { id: entry.id, status: 'available' as const, progress: 0 };
+  });
+}
+
+/** Debug: both class quests back to available, the one-time rule included. */
+export function resetClassQuests(
+  log: readonly QuestEntry[],
+  defs: readonly QuestDef[],
+): QuestEntry[] {
+  return log.map((entry) => {
+    const def = defs.find((candidate) => candidate.id === entry.id);
+    if (!def || def.category === 'standard') return { ...entry };
+    return { id: entry.id, status: 'available' as const, progress: 0 };
+  });
+}
+
+/**
+ * After a Class Change: a done special class quest is offered again so a
+ * classless player can earn a Legendary-or-above class. One-time quests stay done.
+ */
+export function reopenClassQuest(
+  log: readonly QuestEntry[],
+  defs: readonly QuestDef[],
+): QuestEntry[] {
+  return log.map((entry) => {
+    const def = defs.find((candidate) => candidate.id === entry.id);
+    if (def?.category !== 'class' || def.oneTime || entry.status !== 'done') return { ...entry };
+    return { id: entry.id, status: 'available' as const, progress: 0 };
+  });
+}

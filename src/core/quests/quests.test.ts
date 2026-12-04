@@ -22,21 +22,39 @@ import type { QuestDef } from './types.ts';
 const defs: QuestDef[] = [
   {
     id: 'wolves',
+    category: 'standard',
+    oneTime: false,
+    requiresClassless: false,
     kind: 'kill',
     target: 'wolf',
     count: 3,
     title: 'Wolves',
     summary: '',
-    rewards: { xp: 10, gold: 5, item: { slot: 'boots', rarity: 'rare' } },
+    rewards: {
+      xp: 10,
+      gold: 5,
+      item: { slot: 'boots', rarity: 'rare' },
+      classChange: null,
+      classChoice: false,
+    },
   },
   {
     id: 'herbs',
+    category: 'standard',
+    oneTime: false,
+    requiresClassless: false,
     kind: 'collect',
     target: 'herb',
     count: 2,
     title: 'Herbs',
     summary: '',
-    rewards: { xp: 8, gold: 3, item: { slot: 'accessory', rarity: 'rare' } },
+    rewards: {
+      xp: 8,
+      gold: 3,
+      item: { slot: 'accessory', rarity: 'rare' },
+      classChange: null,
+      classChoice: false,
+    },
   },
 ];
 
@@ -150,11 +168,17 @@ describe('quest log transitions', () => {
 });
 
 describe('quests in the simulation', () => {
-  it('builds the giver from the town marker and leaves the class quests out', () => {
+  it('builds the giver from the town marker, with the class quests after the standard ones', () => {
     const { quests } = shippedWorld();
     expect(quests.giver.name).toBe('Elder Maren');
     expect(quests.giver.zoneId).toBe('town');
-    expect(quests.quests.map((quest) => quest.kind)).toEqual(['kill', 'collect', 'dungeon']);
+    expect(quests.quests.map((quest) => [quest.category, quest.kind])).toEqual([
+      ['standard', 'kill'],
+      ['standard', 'collect'],
+      ['standard', 'dungeon'],
+      ['class', 'dungeon'],
+      ['town', 'kill'],
+    ]);
     expect(quests.herbs.spots).toHaveLength(8);
   });
 
@@ -206,8 +230,8 @@ describe('quests in the simulation', () => {
     expect(after.gold).toBe(before.gold + wolves.rewards.gold);
     expect(after.items).toHaveLength(itemsBefore + 1);
     const reward = after.items[after.items.length - 1];
-    expect(reward?.slot).toBe(wolves.rewards.item.slot);
-    expect(reward?.rarity).toBe(wolves.rewards.item.rarity);
+    expect(reward?.slot).toBe(wolves.rewards.item?.slot);
+    expect(reward?.rarity).toBe(wolves.rewards.item?.rarity);
 
     // A done quest cannot be taken again until a debug reset.
     sim.enqueue({ type: 'accept-quest', questId: wolves.id });
@@ -256,7 +280,7 @@ describe('quests in the simulation', () => {
     sim.enqueue({ type: 'kill-boss' });
     run(sim, 2);
     const save = sim.toSave();
-    expect(save.revision).toBe(6);
+    expect(save.revision).toBe(7);
     expect(save.gold).toBe(first.rewards.gold);
     expect(save.quests.find((quest) => quest.id === first.id)?.status).toBe('done');
     expect(save.world).toMatchObject({ bossDefeated: true, bossKills: 1 });

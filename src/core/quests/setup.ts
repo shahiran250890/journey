@@ -27,24 +27,51 @@ export function questRulesFromContent(
     }
   }
   if (!giver) throw new Error(`no ${content.quests.npc} marker on any map`);
-  const standard = content.quests.quests.filter(
-    (quest): quest is Extract<typeof quest, { kind: 'kill' | 'collect' | 'dungeon' }> =>
-      quest.kind === 'kill' || quest.kind === 'collect' || quest.kind === 'dungeon',
-  );
-  const quests: QuestDef[] = standard.map((quest) => ({
-    id: quest.id,
-    kind: quest.kind,
-    target: quest.target,
-    count: quest.count,
-    title: quest.title,
-    summary: quest.summary,
-    rewards: {
-      xp: quest.rewards.xp,
-      gold: quest.rewards.gold,
-      item: { slot: quest.rewards.item.slot, rarity: quest.rewards.item.rarity },
-    },
-  }));
-  const collect = quests.find((quest) => quest.kind === 'collect');
+  const quests: QuestDef[] = [];
+  for (const quest of content.quests.quests) {
+    if (quest.kind === 'kill' || quest.kind === 'collect' || quest.kind === 'dungeon') {
+      quests.push({
+        id: quest.id,
+        category: 'standard',
+        oneTime: false,
+        requiresClassless: false,
+        kind: quest.kind,
+        target: quest.target,
+        count: quest.count,
+        title: quest.title,
+        summary: quest.summary,
+        rewards: {
+          xp: quest.rewards.xp,
+          gold: quest.rewards.gold,
+          item: { slot: quest.rewards.item.slot, rarity: quest.rewards.item.rarity },
+          classChange: null,
+          classChoice: false,
+        },
+      });
+      continue;
+    }
+    if (!quest.enabled) continue;
+    const town = quest.kind === 'town';
+    quests.push({
+      id: quest.id,
+      category: town ? 'town' : 'class',
+      oneTime: town,
+      requiresClassless: !town,
+      kind: quest.objective.kind,
+      target: quest.objective.target,
+      count: quest.objective.count,
+      title: quest.title,
+      summary: quest.summary,
+      rewards: {
+        xp: quest.rewards.xp,
+        gold: quest.rewards.gold,
+        item: null,
+        classChange: 'itemRarity' in quest.rewards ? quest.rewards.itemRarity : null,
+        classChoice: !town,
+      },
+    });
+  }
+  const collect = quests.find((quest) => quest.kind === 'collect' && quest.target === 'herb');
   if (collect && spots.length < collect.count) {
     throw new Error(`only ${spots.length} herb spots for a ${collect.count}-herb quest`);
   }

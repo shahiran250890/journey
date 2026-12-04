@@ -16,6 +16,8 @@ export interface Vitals {
   iframesUntil: number;
   hurtUntil: number;
   cooldownUntil: { melee: number; magic: number; ranged: number; dodge: number };
+  /** Class skills: the tick each skill id may be used again. */
+  skillReadyAt: Record<string, number>;
 }
 
 export interface MonsterActor {
@@ -51,9 +53,44 @@ export interface MonsterActor {
   xp: number;
   /** Present only on the dungeon boss. Ordinary monsters use the camp AI. */
   boss?: BossState;
+  /** Shield Bash: no movement and no attack before this tick. */
+  stunnedUntil?: number;
+  /** Frost Nova: movement is multiplied by slowFactor before this tick. */
+  slowUntil?: number;
+  slowFactor?: number;
+}
+
+/** A delayed skill hit on an area (Whirlwind pulses, Arrow Rain, Meteor). */
+export interface SkillEffect {
+  id: string;
+  skillId: string;
+  zoneId: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** Whirlwind: the area is centred on the player when it lands. */
+  followPlayer: boolean;
+  landTick: number;
+  scaled: number;
+  crit: boolean;
+}
+
+/** What the renderer draws for a skill: a burst or a marked area that is about to land. */
+export interface SkillFx {
+  id: string;
+  skillId: string;
+  zoneId: string;
+  x: number;
+  y: number;
+  radius: number;
+  startTick: number;
+  untilTick: number;
 }
 
 export type BossAttackId = 'cleave' | 'slam' | 'spikes';
+
+/** What a telegraph marks: a pattern attack, or one half of the charge. */
+export type TelegraphKind = BossAttackId | 'charge' | 'shockwave' | 'boulder';
 
 export interface BossState {
   phase: 1 | 2;
@@ -61,13 +98,26 @@ export interface BossState {
   /** Index into the current phase's attack pattern. */
   patternIndex: number;
   /** The attack winding up now, or null. */
-  casting: BossAttackId | null;
+  casting: BossAttackId | 'charge' | 'volley' | null;
   /** No new attack starts before this tick. */
   nextActionAt: number;
   /** The phase-two roar: the boss stands still until this tick. */
   roarUntil: number;
   /** Set by any damage: the boss engages on its next step wherever the player is. */
   provoked: boolean;
+  /** No charge starts before this tick. */
+  chargeReadyAt: number;
+  /** Where a winding-up charge ends. The boss moves there when it lands. */
+  chargeTo: Vec | null;
+  /** The player's position on the previous boss step, for leading the charge. */
+  lastPlayer: Vec | null;
+  /** Shield Bash and similar: no movement and no new attack before this tick. */
+  stunnedUntil: number;
+  /** No boulder volley starts before this tick. */
+  volleyReadyAt: number;
+  /** Boulders still to throw in the current volley, and when the next one goes. */
+  volleyLeft: number;
+  volleyNextAt: number;
 }
 
 /** A marked area on the ground that deals damage when its windup ends. */
@@ -75,7 +125,9 @@ export interface Telegraph {
   id: string;
   zoneId: string;
   sourceId: string;
-  attack: BossAttackId;
+  attack: TelegraphKind;
+  /** Telegraphs that share a group hurt the player at most once (a charge's path). */
+  group: string;
   x: number;
   y: number;
   radius: number;
@@ -123,6 +175,49 @@ export interface BossDef {
     slam: BossAttackDef;
     spikes: BossAttackDef & { count: number; spread: number };
   };
+  /**
+   * The gap-closer, in both phases. When the player stands between minRange
+   * and maxRange, the boss marks a lane to where the player is heading and
+   * rushes down it when the windup ends, then a shockwave lands around the
+   * spot it stopped at. Its own cooldown; the attack pattern does not move.
+   */
+  charge: BossChargeDef;
+  /**
+   * The ranged attack, in both phases. Against a player between minRange and
+   * maxRange the boss stands and throws `count` boulders, one every
+   * `intervalTicks`, each marked where the player is heading and landing
+   * `windupTicks` later. One dodge covers one boulder, not the volley.
+   */
+  volley: BossVolleyDef;
+}
+
+export interface BossVolleyDef {
+  damage: number;
+  windupTicks: number;
+  intervalTicks: number;
+  count: number;
+  radius: number;
+  lead: number;
+  minRange: number;
+  maxRange: number;
+  cooldownTicks: number;
+  recoverTicks: number;
+}
+
+export interface BossChargeDef {
+  damage: number;
+  windupTicks: number;
+  recoverTicks: number;
+  cooldownTicks: number;
+  minRange: number;
+  maxRange: number;
+  /** Radius of each circle along the lane. */
+  laneRadius: number;
+  /** How far past the aimed point the rush carries on. */
+  overshoot: number;
+  /** Share of the player's current velocity, over the windup, added to the aim. */
+  lead: number;
+  shockwave: { damage: number; delayTicks: number; radius: number };
 }
 
 export interface ProjectileActor {
@@ -141,6 +236,8 @@ export interface ProjectileActor {
   ttl: number;
   originX: number;
   originY: number;
+  /** Set when a class skill fired it (Multi-Shot, Roll Back, Fireball). */
+  skillId?: string;
 }
 
 export interface CombatFeedback {
@@ -250,6 +347,8 @@ export interface CombatOptions {
   spawnSalt: number;
   spawnGridStep: number;
   boss?: BossDef;
+  /** Stun and slow on the boss last this share of their length. Default 1. */
+  bossStatusMultiplier?: number;
 }
 
 export function dormantVitals(): Vitals {
@@ -266,6 +365,7 @@ export function dormantVitals(): Vitals {
     iframesUntil: 0,
     hurtUntil: 0,
     cooldownUntil: { melee: 0, magic: 0, ranged: 0, dodge: 0 },
+    skillReadyAt: {},
   };
 }
 

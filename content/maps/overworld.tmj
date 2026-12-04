@@ -1957,8 +1957,8 @@
           "type": "herb",
           "visible": true,
           "width": 0,
-          "x": 224,
-          "y": 608
+          "x": 1248,
+          "y": 480
         },
         {
           "height": 0,
@@ -1970,8 +1970,8 @@
           "type": "herb",
           "visible": true,
           "width": 0,
-          "x": 1248,
-          "y": 480
+          "x": 1600,
+          "y": 592
         },
         {
           "height": 0,
@@ -1984,7 +1984,7 @@
           "visible": true,
           "width": 0,
           "x": 1600,
-          "y": 592
+          "y": 688
         },
         {
           "height": 0,

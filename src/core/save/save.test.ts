@@ -7,6 +7,7 @@ import {
   NEWER_SAVE_BACKUP_SLOT,
   SAVE_LIMITS,
   characterMigrations,
+  clampCounter,
   freshCharacterSave,
   parseCharacterSave,
   readCharacterSlot,
@@ -17,6 +18,18 @@ import { applyMigrations } from './migrate.ts';
 import { createSaveStore } from './store.ts';
 
 const content = loadShippedContent();
+
+/** A current save with the version 7 fields taken out. */
+function version6Fields(): Omit<
+  ReturnType<typeof freshCharacterSave>,
+  'class' | 'classChoicePending' | 'ground'
+> {
+  const save: Partial<ReturnType<typeof freshCharacterSave>> = freshCharacterSave();
+  delete save.class;
+  delete save.classChoicePending;
+  delete save.ground;
+  return save as ReturnType<typeof version6Fields>;
+}
 const rules = progressionRulesFromContent(content.progression, content.combat.feedbackTicks);
 
 const version = 1;
@@ -159,7 +172,7 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(7);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
   });
 
@@ -182,7 +195,7 @@ describe('character save', () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', { version: 3, data: v3 });
     const loaded = await characterStore(backend).load('slot-1');
-    expect(loaded?.revision).toBe(6);
+    expect(loaded?.revision).toBe(7);
     expect(loaded?.items).toEqual([]);
     expect(loaded?.gold).toBe(0);
     expect(loaded?.quests).toEqual([]);
@@ -249,7 +262,7 @@ describe('character save', () => {
   });
 });
 
-describe('character save versions 5 and 6', () => {
+describe('character save versions 5 to 7', () => {
   function store(backend = createMemoryKeyValueStore()) {
     return createSaveStore({
       backend,
@@ -265,11 +278,14 @@ describe('character save versions 5 and 6', () => {
     delete save.gold;
     delete save.quests;
     delete save.world;
+    delete save.class;
+    delete save.classChoicePending;
+    delete save.ground;
     return save;
   }
 
   it('migrates a version 4 character with no gold, no quests, and the boss unbeaten', async () => {
-    expect(CHARACTER_SAVE_VERSION).toBe(6);
+    expect(CHARACTER_SAVE_VERSION).toBe(7);
     const backend = createMemoryKeyValueStore();
     const old = v4Save();
     await backend.set('slot-1', { version: 4, data: old });
@@ -277,7 +293,7 @@ describe('character save versions 5 and 6', () => {
     expect(loaded.kind).toBe('ready');
     if (loaded.kind !== 'ready') return;
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(6);
+    expect(loaded.save.revision).toBe(7);
     expect(loaded.save.hp).toBe(37);
     expect(loaded.save.gold).toBe(0);
     expect(loaded.save.quests).toEqual([]);
@@ -289,7 +305,7 @@ describe('character save versions 5 and 6', () => {
   it('clamps out-of-range gold, quest progress, and boss kills and flags the repair', async () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', {
-      version: 6,
+      version: 7,
       data: {
         ...freshCharacterSave(),
         gold: -50,
@@ -306,7 +322,7 @@ describe('character save versions 5 and 6', () => {
     expect(loaded.save.world.bossRespawnTicks).toBe(SAVE_LIMITS.bossRespawnTicks);
 
     const clean = createMemoryKeyValueStore();
-    await clean.set('slot-1', { version: 6, data: freshCharacterSave() });
+    await clean.set('slot-1', { version: 7, data: freshCharacterSave() });
     const fine = await readCharacterSlot(store(clean), 'slot-1');
     if (fine.kind !== 'ready') throw new Error('expected ready');
     expect(fine.repaired).toBe(false);
@@ -314,8 +330,9 @@ describe('character save versions 5 and 6', () => {
 
   it('migrates a version 5 save with the boss alive and no respawn timer', async () => {
     const backend = createMemoryKeyValueStore();
+    const v6 = version6Fields();
     const v5 = {
-      ...freshCharacterSave(),
+      ...v6,
       revision: 5,
       gold: 12,
       world: { bossDefeated: true, bossKills: 3 },
@@ -324,7 +341,7 @@ describe('character save versions 5 and 6', () => {
     const loaded = await readCharacterSlot(store(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(6);
+    expect(loaded.save.revision).toBe(7);
     expect(loaded.save.gold).toBe(12);
     expect(loaded.save.world).toEqual({ bossDefeated: true, bossKills: 3, bossRespawnTicks: 0 });
   });
@@ -352,7 +369,7 @@ describe('character save versions 5 and 6', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const backend = createMemoryKeyValueStore();
     const record = {
-      version: 6,
+      version: 7,
       data: {
         ...freshCharacterSave(),
         quests: [
@@ -374,5 +391,147 @@ describe('character save versions 5 and 6', () => {
     expect(await backend.get(CORRUPT_SAVE_BACKUP_SLOT)).toEqual(record);
     expect(await backend.get('slot-1')).toEqual(record);
     warn.mockRestore();
+  });
+});
+
+describe('character save version 7', () => {
+  function store(backend = createMemoryKeyValueStore()) {
+    return createSaveStore({
+      backend,
+      version: CHARACTER_SAVE_VERSION,
+      migrations: characterMigrations,
+      parse: (data) => parseCharacterSave(data, rules),
+      backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
+      backupCorruptKey: CORRUPT_SAVE_BACKUP_SLOT,
+    });
+  }
+
+  const stone = {
+    instanceId: 'item-1',
+    baseId: 'class-change',
+    name: 'Class Change',
+    slot: 'consumable' as const,
+    rarity: 'epic' as const,
+    color: '#a35cff',
+    lines: [],
+    passive: null,
+  };
+
+  it('migrates a version 6 character to classless with no ground items', async () => {
+    const rest = version6Fields();
+    const v6 = { ...rest, revision: 6, gold: 40 };
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', { version: 6, data: v6 });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.repaired).toBe(true);
+    expect(loaded.save.revision).toBe(7);
+    expect(loaded.save.class).toBeNull();
+    expect(loaded.save.classChoicePending).toBe(false);
+    expect(loaded.save.ground).toEqual([]);
+    expect(loaded.save.gold).toBe(40);
+  });
+
+  it('round-trips a class, a pending choice, a Class Change item, and ground items', async () => {
+    const save = {
+      ...freshCharacterSave(),
+      class: { id: 'mage' as const, rarity: 'unique' as const },
+      items: [stone],
+      nextItemSerial: 3,
+      ground: [
+        {
+          zoneId: 'dungeon',
+          x: 4,
+          y: 5,
+          item: { ...stone, instanceId: 'item-2', rarity: 'legendary' as const },
+          ticksLeft: 900,
+        },
+      ],
+    };
+    const backend = createMemoryKeyValueStore();
+    await store(backend).save('slot-1', save);
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.repaired).toBe(false);
+    expect(loaded.save).toEqual(save);
+  });
+
+  it('rejects a Class Change below Epic, with stats, or an unknown consumable', () => {
+    const base = { ...freshCharacterSave(), nextItemSerial: 2 };
+    expect(() =>
+      parseCharacterSave({ ...base, items: [{ ...stone, rarity: 'rare' }] }, rules),
+    ).toThrow(/Epic/);
+    expect(() =>
+      parseCharacterSave(
+        { ...base, items: [{ ...stone, lines: [{ stat: 'STR', amount: 1, source: 'base' }] }] },
+        rules,
+      ),
+    ).toThrow(/stats/);
+    expect(() =>
+      parseCharacterSave({ ...base, items: [{ ...stone, baseId: 'elixir' }] }, rules),
+    ).toThrow(/consumable/);
+    expect(() =>
+      parseCharacterSave({ ...base, items: [{ ...stone, slot: 'weapon' }] }, rules),
+    ).toThrow(/consumable/);
+  });
+
+  it('rejects ground items whose ids collide with the bag or the next serial', () => {
+    const base = { ...freshCharacterSave(), items: [stone], nextItemSerial: 2 };
+    const drop = { zoneId: 'town', x: 1, y: 1, item: stone, ticksLeft: 10 };
+    expect(() => parseCharacterSave({ ...base, ground: [drop] }, rules)).toThrow(/duplicate/);
+    expect(() =>
+      parseCharacterSave(
+        { ...base, ground: [{ ...drop, item: { ...stone, instanceId: 'item-9' } }] },
+        rules,
+      ),
+    ).toThrow(/serial/);
+  });
+
+  it('clamps counters past 2^53 (1e308) instead of rejecting the save (QA leftover d)', async () => {
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', {
+      version: 7,
+      data: {
+        ...freshCharacterSave(),
+        gold: 1e308,
+        quests: [{ id: 'example-slay-wolves', status: 'active', progress: 1e308 }],
+        world: { bossDefeated: true, bossKills: 1e308, bossRespawnTicks: 1e308 },
+        ground: [
+          {
+            zoneId: 'town',
+            x: 1,
+            y: 1,
+            item: stone,
+            ticksLeft: 1e308,
+          },
+        ],
+        items: [],
+        nextItemSerial: 5,
+      },
+    });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.repaired).toBe(true);
+    expect(loaded.save.gold).toBe(SAVE_LIMITS.gold);
+    expect(loaded.save.quests[0]?.progress).toBe(SAVE_LIMITS.questProgress);
+    expect(loaded.save.world.bossKills).toBe(SAVE_LIMITS.bossKills);
+    expect(loaded.save.world.bossRespawnTicks).toBe(SAVE_LIMITS.bossRespawnTicks);
+    expect(loaded.save.ground[0]?.ticksLeft).toBe(SAVE_LIMITS.groundTicksLeft);
+    // Fractions and NaN-like junk are floored or zeroed too.
+    expect(clampCounter(1.5, 10)).toBe(1);
+    expect(clampCounter(Number.NaN, 10)).toBe(0);
+    expect(clampCounter(-Infinity, 10)).toBe(0);
+    expect(clampCounter(Infinity, 10)).toBe(10);
+  });
+
+  it('quarantine copies the raw record to the corrupt slot at once (QA leftover e)', async () => {
+    const backend = createMemoryKeyValueStore();
+    const record = { version: 7, data: { ...freshCharacterSave(), zoneId: 'nowhere' } };
+    await backend.set('slot-1', record);
+    const saves = store(backend);
+    expect(await saves.quarantine?.('slot-1')).toBe(true);
+    expect(await backend.get(CORRUPT_SAVE_BACKUP_SLOT)).toEqual(record);
+    expect(await backend.get('slot-1')).toEqual(record);
+    expect(await saves.quarantine?.('slot-2')).toBe(false);
   });
 });

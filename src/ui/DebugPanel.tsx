@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getDebugState, patchDebug, subscribeDebug, type DebugState } from './debugStore.ts';
 import { getQuestState, subscribeQuests, type QuestView } from './questStore.ts';
+import { classLabel, getClassState, subscribeClass, type ClassState } from './classStore.ts';
 import { DROP_RATE_MAX, DROP_RATE_MIN, parseDropRate } from './debugValues.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
 
@@ -36,6 +37,10 @@ export interface DebugActions {
   onSetBossPhase: (phase: 1 | 2) => void;
   onSetBossHp: (hp: number) => void;
   onKillBoss: () => void;
+  onSetClass: (classId: string | null, rarity: string) => void;
+  onResetClassQuests: () => void;
+  onSetExtraSkills: (enabled: boolean) => void;
+  onSpawnClassChange: (rarity: string) => void;
 }
 
 export function DebugRoot(props: DebugActions) {
@@ -115,6 +120,10 @@ function DebugPanel(
   const [bossHp, setBossHp] = useState('100');
   const [quests, setQuests] = useState<QuestView[]>(getQuestState().quests);
   useEffect(() => subscribeQuests(() => setQuests(getQuestState().quests)), []);
+  const [classView, setClassView] = useState<ClassState>(getClassState());
+  useEffect(() => subscribeClass(() => setClassView({ ...getClassState() })), []);
+  const [debugClass, setDebugClass] = useState('warrior');
+  const [classRarity, setClassRarity] = useState('legendary');
 
   return (
     <aside
@@ -273,6 +282,61 @@ function DebugPanel(
             Kill boss
           </button>
         </div>
+        <p className="debug-note">Class · now {classLabel(classView)}</p>
+        <label>
+          Set class
+          <span className="debug-row">
+            <select
+              aria-label="Debug class"
+              value={debugClass}
+              onChange={(event) => setDebugClass(event.currentTarget.value)}
+            >
+              <option value="warrior">Warrior</option>
+              <option value="archer">Archer</option>
+              <option value="mage">Mage</option>
+            </select>
+            <select
+              aria-label="Debug class rarity"
+              value={classRarity}
+              onChange={(event) => setClassRarity(event.currentTarget.value)}
+            >
+              {props.rarities.map((entry) => (
+                <option key={entry} value={entry}>
+                  {entry}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => props.onSetClass(debugClass, classRarity)}>
+              Set class
+            </button>
+          </span>
+        </label>
+        <div className="debug-presets">
+          <button type="button" onClick={() => props.onSetClass(null, classRarity)}>
+            Make classless
+          </button>
+          <button type="button" onClick={props.onResetClassQuests}>
+            Reset class quests
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onSpawnClassChange(
+                ['legendary', 'mythical', 'unique'].includes(classRarity) ? classRarity : 'epic',
+              )
+            }
+          >
+            Spawn Class Change
+          </button>
+        </div>
+        <label className="debug-check">
+          <input
+            type="checkbox"
+            checked={classView.extraUnlocked}
+            onChange={(event) => props.onSetExtraSkills(event.currentTarget.checked)}
+          />
+          Unlock Legendary+ skills at any rarity
+        </label>
         <label>
           Set boss HP
           <span className="debug-row">

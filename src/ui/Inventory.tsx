@@ -3,6 +3,7 @@ import { rarityAtLeast, rarityLabel, type RarityId } from '../core/loot/types.ts
 import { isTextEntryTarget } from './typingTarget.ts';
 import { getHudState, subscribeHud, type HudItem, type HudState } from './hudStore.ts';
 import { closePanel, isPanelOpen, openPanel, subscribePanels } from './panelStore.ts';
+import { classLabel, getClassState, subscribeClass, type ClassState } from './classStore.ts';
 
 const CONFIRM_FROM = 'epic';
 
@@ -10,7 +11,10 @@ export function InventoryRoot(props: {
   onEquip: (instanceId: string) => void;
   onUnequip: (slot: string) => void;
   onDrop: (instanceId: string) => void;
+  onUse: (instanceId: string) => void;
 }) {
+  const [classView, setClassView] = useState<ClassState>(getClassState());
+  useEffect(() => subscribeClass(() => setClassView({ ...getClassState() })), []);
   const [open, setOpen] = useState(isPanelOpen('inventory'));
   const [hud, setHud] = useState<HudState>(getHudState());
   useEffect(() => subscribeHud(() => setHud({ ...getHudState() })), []);
@@ -22,6 +26,7 @@ export function InventoryRoot(props: {
       event.preventDefault();
       if (isPanelOpen('inventory')) {
         closePanel('drop-confirm');
+        closePanel('use-confirm');
         closePanel('inventory');
       } else openPanel('inventory');
     };
@@ -34,11 +39,14 @@ export function InventoryRoot(props: {
       hud={hud}
       onClose={() => {
         closePanel('drop-confirm');
+        closePanel('use-confirm');
         closePanel('inventory');
       }}
       onEquip={props.onEquip}
       onUnequip={props.onUnequip}
       onDrop={props.onDrop}
+      onUse={props.onUse}
+      classView={classView}
     />
   );
 }
@@ -49,8 +57,17 @@ function InventoryPanel(props: {
   onEquip: (instanceId: string) => void;
   onUnequip: (slot: string) => void;
   onDrop: (instanceId: string) => void;
+  onUse: (instanceId: string) => void;
+  classView: ClassState;
 }) {
   const panelRef = useRef<HTMLElement>(null);
+  const [useId, setUseState] = useState<string | null>(null);
+  // The use confirm is its own panel too: Esc cancels it before the bag closes.
+  const setUseId = (id: string | null) => {
+    setUseState(id);
+    if (id === null) closePanel('use-confirm');
+    else openPanel('use-confirm');
+  };
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [confirmId, setConfirmState] = useState<string | null>(null);
@@ -64,10 +81,12 @@ function InventoryPanel(props: {
     panelRef.current?.focus();
     const unsubscribe = subscribePanels(() => {
       if (!isPanelOpen('drop-confirm')) setConfirmState(null);
+      if (!isPanelOpen('use-confirm')) setUseState(null);
     });
     return () => {
       unsubscribe();
       closePanel('drop-confirm');
+      closePanel('use-confirm');
     };
   }, []);
   const bag = props.hud.items.filter((item) => !item.equipped);
@@ -140,6 +159,8 @@ function InventoryPanel(props: {
             <ItemDetail
               item={selected}
               equipped={equipped(selected.slot)}
+              classed={props.classView.classId !== null}
+              onUse={() => setUseId(selected.instanceId)}
               onEquip={() => props.onEquip(selected.instanceId)}
               onDrop={() => {
                 if (rarityAtLeast(selected.rarity as RarityId, CONFIRM_FROM)) {
@@ -156,6 +177,30 @@ function InventoryPanel(props: {
         </div>
       </div>
       {hovered ? <ItemTooltip item={hovered} equipped={equipped(hovered.slot)} /> : null}
+      {useId ? (
+        <div className="confirm" role="alertdialog" aria-label="Confirm Class Change">
+          <p>
+            Use the Class Change item? You stop being a {classLabel(props.classView)} and become
+            classless. The item is used up. You keep your level, stats, gear, gold, and quests, and
+            you can unlock a class again with a new rarity.
+          </p>
+          <div className="sheet-actions">
+            <button
+              type="button"
+              onClick={() => {
+                props.onUse(useId);
+                setUseId(null);
+                setSelectedId(null);
+              }}
+            >
+              Become classless
+            </button>
+            <button type="button" onClick={() => setUseId(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       {confirmId ? (
         <div className="confirm" role="alertdialog" aria-label="Confirm drop">
           <p>
@@ -190,19 +235,31 @@ function InventoryPanel(props: {
 function ItemDetail(props: {
   item: HudItem;
   equipped: HudItem | null;
+  classed: boolean;
+  onUse: () => void;
   onEquip: () => void;
   onDrop: () => void;
 }) {
+  const consumable = props.item.slot === 'consumable';
   return (
     <div className="item-detail">
       <p style={{ color: props.item.color }}>
         {rarityLabel(props.item.rarity as RarityId)} {props.item.name}
       </p>
       <ItemStats item={props.item} equipped={props.equipped} />
+      {consumable && !props.classed ? (
+        <p className="debug-note">You are classless, so there is no class to change yet.</p>
+      ) : null}
       <div className="sheet-actions">
-        <button type="button" onClick={props.onEquip}>
-          Equip
-        </button>
+        {consumable ? (
+          <button type="button" disabled={!props.classed} onClick={props.onUse}>
+            Use
+          </button>
+        ) : (
+          <button type="button" onClick={props.onEquip}>
+            Equip
+          </button>
+        )}
         <button type="button" onClick={props.onDrop}>
           Drop
         </button>
@@ -223,6 +280,13 @@ function ItemTooltip(props: { item: HudItem; equipped: HudItem | null }) {
 }
 
 function ItemStats(props: { item: HudItem; equipped: HudItem | null }) {
+  if (props.item.slot === 'consumable') {
+    return (
+      <p className="debug-note">
+        Use it to return to classless (keeps level, stats, gear, and quests). Used once.
+      </p>
+    );
+  }
   const worn = props.equipped;
   const same = worn?.instanceId === props.item.instanceId;
   return (

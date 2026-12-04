@@ -27,12 +27,14 @@ const progressionSchema = z
 
 function classEntry<Thresholds extends z.ZodType, Skills extends z.ZodType>(
   id: 'warrior' | 'archer' | 'mage',
+  name: 'Warrior' | 'Archer' | 'Mage',
   thresholds: Thresholds,
   skills: Skills,
 ) {
   return z
     .object({
       id: z.literal(id),
+      name: z.literal(name),
       thresholds,
       baseSkillCount: z.literal(2),
       extraSkillMinRarity: z.literal('legendary'),
@@ -93,6 +95,190 @@ function extraSkill(id: string, name: string) {
     .strict();
 }
 
+const rarityRecord = <T extends z.ZodType>(value: T) =>
+  z
+    .object({
+      common: value,
+      rare: value,
+      epic: value,
+      legendary: value,
+      mythical: value,
+      unique: value,
+    })
+    .strict();
+
+const skillBase = {
+  baseDamage: z.number().positive(),
+  stat: z.enum(['STR', 'AGI', 'INT']),
+  statScale: z.number().nonnegative(),
+  cooldownTicks: z.number().int().positive(),
+};
+
+const skillTuningSchema = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('melee-area'),
+      ...skillBase,
+      reach: z.number().nonnegative(),
+      radius: z.number().positive(),
+      stunTicks: z.number().int().positive().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('pulses'),
+      ...skillBase,
+      radius: z.number().positive(),
+      pulses: z.number().int().positive().max(10),
+      intervalTicks: z.number().int().positive(),
+      delayTicks: z.number().int().nonnegative(),
+      range: z.number().nonnegative(),
+      followPlayer: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('fan'),
+      ...skillBase,
+      arrows: z.number().int().min(2).max(9),
+      spreadDegrees: z.number().positive().max(120),
+      speedPerTick: z.number().positive(),
+      radius: z.number().positive(),
+      range: z.number().positive(),
+      lifetimeTicks: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('roll-shot'),
+      ...skillBase,
+      distance: z.number().positive(),
+      iframeTicks: z.number().int().nonnegative(),
+      speedPerTick: z.number().positive(),
+      radius: z.number().positive(),
+      range: z.number().positive(),
+      lifetimeTicks: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('bolt'),
+      ...skillBase,
+      speedPerTick: z.number().positive(),
+      radius: z.number().positive(),
+      splashRadius: z.number().nonnegative(),
+      range: z.number().positive(),
+      lifetimeTicks: z.number().int().positive(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('nova'),
+      ...skillBase,
+      radius: z.number().positive(),
+      slowTicks: z.number().int().positive(),
+      slowFactor: z.number().gt(0).lt(1),
+    })
+    .strict(),
+]);
+
+const classStatBonus = z
+  .object({
+    STR: z.number().int().nonnegative().optional(),
+    AGI: z.number().int().nonnegative().optional(),
+    INT: z.number().int().nonnegative().optional(),
+    VIT: z.number().int().nonnegative().optional(),
+    DEX: z.number().int().nonnegative().optional(),
+    LUK: z.number().int().nonnegative().optional(),
+  })
+  .strict();
+
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+/** Proposed M6 numbers: skills, class base-stat bonus, rarity cosmetics, hotkeys. */
+const classTuningSchema = z
+  .object({
+    status: z.literal('proposed'),
+    hotkeys: z.tuple([z.literal('KeyQ'), z.literal('KeyF'), z.literal('KeyR')]),
+    /** Thresholds read the character's own stats: level growth plus spent points, not gear. */
+    thresholdStats: z.literal('character'),
+    classBonus: z
+      .object({ warrior: classStatBonus, archer: classStatBonus, mage: classStatBonus })
+      .strict(),
+    rarityBonusMultipliers: rarityRecord(z.number().positive()),
+    cosmetics: z
+      .object({
+        classColors: z.object({ warrior: hexColor, archer: hexColor, mage: hexColor }).strict(),
+        tiers: rarityRecord(
+          z
+            .object({
+              tint: z.number().min(0).max(1),
+              glow: z.number().min(0).max(1),
+              aura: z.number().int().min(0).max(3),
+            })
+            .strict(),
+        ),
+      })
+      .strict(),
+    /** Stun and slow on the boss last this share of their normal length. */
+    bossStatusMultiplier: z.number().min(0).max(1),
+    skills: z
+      .object({
+        cleave: skillTuningSchema,
+        'shield-bash': skillTuningSchema,
+        whirlwind: skillTuningSchema,
+        'multi-shot': skillTuningSchema,
+        'roll-back': skillTuningSchema,
+        'arrow-rain': skillTuningSchema,
+        fireball: skillTuningSchema,
+        'frost-nova': skillTuningSchema,
+        meteor: skillTuningSchema,
+      })
+      .strict(),
+  })
+  .strict()
+  .superRefine((tuning, context) => {
+    const kinds: Record<string, string> = {
+      cleave: 'melee-area',
+      'shield-bash': 'melee-area',
+      whirlwind: 'pulses',
+      'multi-shot': 'fan',
+      'roll-back': 'roll-shot',
+      'arrow-rain': 'pulses',
+      fireball: 'bolt',
+      'frost-nova': 'nova',
+      meteor: 'pulses',
+    };
+    for (const [id, skill] of Object.entries(tuning.skills)) {
+      if (kinds[id] !== skill.kind) {
+        context.addIssue({ code: 'custom', message: `${id} must be a ${kinds[id] ?? '?'} skill` });
+      }
+    }
+    const bash = tuning.skills['shield-bash'];
+    if (bash.kind !== 'melee-area' || bash.stunTicks === undefined) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Shield Bash needs stunTicks (its effect is stun)',
+      });
+    }
+    const order = ['common', 'rare', 'epic', 'legendary', 'mythical', 'unique'] as const;
+    for (let index = 1; index < order.length; index += 1) {
+      const now = order[index] as (typeof order)[number];
+      const before = order[index - 1] as (typeof order)[number];
+      if (tuning.rarityBonusMultipliers[now] <= tuning.rarityBonusMultipliers[before]) {
+        context.addIssue({
+          code: 'custom',
+          message: 'class rarity multipliers must rise with each tier',
+        });
+      }
+      const look = tuning.cosmetics.tiers[now];
+      const below = tuning.cosmetics.tiers[before];
+      if (look.tint + look.glow + look.aura <= below.tint + below.glow + below.aura) {
+        context.addIssue({ code: 'custom', message: `${now} must look better than ${before}` });
+      }
+    }
+  });
+
 const classesSchema = z
   .object({
     multiThresholdChoice: z.literal('prompt'),
@@ -101,8 +287,8 @@ const classesSchema = z
       z.literal('mythical'),
       z.literal('unique'),
     ]),
-    // Damage and cooldown are intentionally absent until those numbers are signed off.
-    skillNumbers: z.literal('unagreed'),
+    // Skill numbers are proposed (M6) and live under `tuning.skills`.
+    skillNumbers: z.literal('proposed'),
     classlessSkills: z.tuple([
       classlessAttack('basic-melee-attack', 'Basic melee attack', 'melee'),
       classlessAttack('basic-ranged-attack', 'Basic ranged attack', 'ranged'),
@@ -112,6 +298,7 @@ const classesSchema = z
     classes: z.tuple([
       classEntry(
         'warrior',
+        'Warrior',
         z.object({ STR: z.literal(60), VIT: z.literal(40) }).strict(),
         z.tuple([
           baseSkill('cleave', 'Cleave', 'AoE'),
@@ -121,6 +308,7 @@ const classesSchema = z
       ),
       classEntry(
         'archer',
+        'Archer',
         z.object({ AGI: z.literal(60), DEX: z.literal(40) }).strict(),
         z.tuple([
           baseSkill('multi-shot', 'Multi-Shot'),
@@ -130,6 +318,7 @@ const classesSchema = z
       ),
       classEntry(
         'mage',
+        'Mage',
         z.object({ INT: z.literal(60), DEX: z.literal(40) }).strict(),
         z.tuple([
           baseSkill('fireball', 'Fireball'),
@@ -138,6 +327,7 @@ const classesSchema = z
         ]),
       ),
     ]),
+    tuning: classTuningSchema,
   })
   .strict();
 
@@ -254,6 +444,14 @@ const questText = {
   rewards: questRewardsSchema,
 };
 
+const questObjectiveSchema = z
+  .object({
+    kind: z.enum(['kill', 'collect', 'dungeon']),
+    target: z.string().min(1),
+    count: z.number().int().positive().max(100),
+  })
+  .strict();
+
 const questsSchema = z
   .object({
     npc: z.literal('town-quest-npc'),
@@ -317,8 +515,14 @@ const questsSchema = z
             z.literal('mythical'),
             z.literal('unique'),
           ]),
-          enabled: z.literal(false),
-          continuesIn: z.literal('M6'),
+          enabled: z.literal(true),
+          status: z.literal('proposed'),
+          objective: questObjectiveSchema,
+          title: z.string().min(1),
+          summary: z.string().min(1),
+          rewards: z
+            .object({ xp: z.number().int().nonnegative(), gold: z.number().int().nonnegative() })
+            .strict(),
         })
         .strict(),
       z
@@ -327,8 +531,19 @@ const questsSchema = z
           kind: z.literal('town'),
           oneTime: z.literal(true),
           guaranteedReward: z.literal('class-change'),
-          enabled: z.literal(false),
-          continuesIn: z.literal('M6'),
+          enabled: z.literal(true),
+          status: z.literal('proposed'),
+          objective: questObjectiveSchema,
+          title: z.string().min(1),
+          summary: z.string().min(1),
+          rewards: z
+            .object({
+              xp: z.number().int().nonnegative(),
+              gold: z.number().int().nonnegative(),
+              /** The Class Change item's rarity. The approved floor is Epic. */
+              itemRarity: z.enum(['epic', 'legendary', 'mythical', 'unique']),
+            })
+            .strict(),
         })
         .strict(),
     ]),
@@ -391,6 +606,46 @@ const bossSchema = z
           .strict(),
       })
       .strict(),
+    charge: z
+      .object({
+        damage: z.number().positive(),
+        windupTicks: z.number().int().positive(),
+        recoverTicks: z.number().int().nonnegative(),
+        cooldownTicks: z.number().int().positive(),
+        minRange: z.number().positive(),
+        maxRange: z.number().positive(),
+        laneRadius: z.number().positive(),
+        overshoot: z.number().nonnegative(),
+        lead: z.number().min(0).max(1.5),
+        shockwave: z
+          .object({
+            damage: z.number().positive(),
+            delayTicks: z.number().int().positive(),
+            radius: z.number().positive(),
+          })
+          .strict(),
+      })
+      .strict()
+      .refine((charge) => charge.maxRange > charge.minRange, {
+        message: 'charge maxRange must be above minRange',
+      }),
+    volley: z
+      .object({
+        damage: z.number().positive(),
+        windupTicks: z.number().int().positive(),
+        intervalTicks: z.number().int().positive(),
+        count: z.number().int().positive().max(8),
+        radius: z.number().positive(),
+        lead: z.number().min(0).max(1.5),
+        minRange: z.number().positive(),
+        maxRange: z.number().positive(),
+        cooldownTicks: z.number().int().positive(),
+        recoverTicks: z.number().int().nonnegative(),
+      })
+      .strict()
+      .refine((volley) => volley.maxRange > volley.minRange, {
+        message: 'volley maxRange must be above minRange',
+      }),
   })
   .strict();
 
@@ -577,8 +832,11 @@ const lootSchema = z
     classChange: z
       .object({
         id: z.literal('class-change'),
-        enabled: z.literal(false),
+        name: z.string().min(1),
+        enabled: z.literal(true),
         minRarity: z.literal('epic'),
+        /** Approved exclusion: ordinary monsters never drop it. */
+        monsterDrops: z.literal(false),
         note: z.string().min(1),
       })
       .strict(),
@@ -596,7 +854,12 @@ const controlsSchema = z
     questLog: z.literal('KeyL'),
     interact: z.literal('KeyE'),
     close: z.literal('Escape'),
-    skillHotkeys: z.literal('unspecified'),
+    skillHotkeys: z
+      .object({
+        status: z.literal('proposed'),
+        keys: z.tuple([z.literal('KeyQ'), z.literal('KeyF'), z.literal('KeyR')]),
+      })
+      .strict(),
   })
   .strict();
 
@@ -925,6 +1188,20 @@ export const contentSchema = z
         code: 'custom',
         message: 'the catalog needs a heal-on-kill passive',
       });
+    }
+    const monsterIds = new Set<string>(content.monsters.types.map((monster) => monster.id));
+    for (const quest of content.quests.quests) {
+      if (quest.kind !== 'class' && quest.kind !== 'town') continue;
+      const { kind, target } = quest.objective;
+      const known =
+        kind === 'kill'
+          ? monsterIds.has(target)
+          : kind === 'dungeon'
+            ? target === content.boss.id
+            : target === 'herb';
+      if (!known) {
+        context.addIssue({ code: 'custom', message: `${quest.id} targets unknown ${target}` });
+      }
     }
   });
 

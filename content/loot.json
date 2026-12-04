@@ -38,32 +38,83 @@
     "unique": "#3ee0c5"
   },
   "bases": [
-    { "id": "iron-sword", "name": "Iron Sword", "slot": "weapon", "stats": { "STR": 4 } },
-    { "id": "oak-bow", "name": "Oak Bow", "slot": "weapon", "stats": { "AGI": 4 } },
-    { "id": "ash-staff", "name": "Ash Staff", "slot": "weapon", "stats": { "INT": 4 } },
-    { "id": "leather-coat", "name": "Leather Coat", "slot": "armour", "stats": { "VIT": 3 } },
-    { "id": "iron-helm", "name": "Iron Helm", "slot": "helmet", "stats": { "VIT": 2, "INT": 1 } },
+    {
+      "id": "iron-sword",
+      "name": "Iron Sword",
+      "slot": "weapon",
+      "stats": {
+        "STR": 4
+      }
+    },
+    {
+      "id": "oak-bow",
+      "name": "Oak Bow",
+      "slot": "weapon",
+      "stats": {
+        "AGI": 4
+      }
+    },
+    {
+      "id": "ash-staff",
+      "name": "Ash Staff",
+      "slot": "weapon",
+      "stats": {
+        "INT": 4
+      }
+    },
+    {
+      "id": "leather-coat",
+      "name": "Leather Coat",
+      "slot": "armour",
+      "stats": {
+        "VIT": 3
+      }
+    },
+    {
+      "id": "iron-helm",
+      "name": "Iron Helm",
+      "slot": "helmet",
+      "stats": {
+        "VIT": 2,
+        "INT": 1
+      }
+    },
     {
       "id": "trail-boots",
       "name": "Trail Boots",
       "slot": "boots",
-      "stats": { "AGI": 2, "DEX": 1 }
+      "stats": {
+        "AGI": 2,
+        "DEX": 1
+      }
     },
     {
       "id": "lucky-charm",
       "name": "Lucky Charm",
       "slot": "accessory",
-      "stats": { "LUK": 2, "DEX": 1 }
+      "stats": {
+        "LUK": 2,
+        "DEX": 1
+      }
     }
   ],
   "drops": {
-    "wolf": { "chance": 0.35, "bases": ["iron-sword", "trail-boots", "lucky-charm"] },
-    "boar": { "chance": 0.45, "bases": ["leather-coat", "iron-helm", "oak-bow"] },
+    "wolf": {
+      "chance": 0.35,
+      "bases": ["iron-sword", "trail-boots", "lucky-charm"]
+    },
+    "boar": {
+      "chance": 0.45,
+      "bases": ["leather-coat", "iron-helm", "oak-bow"]
+    },
     "bandit": {
       "chance": 0.55,
       "bases": ["ash-staff", "iron-sword", "leather-coat", "lucky-charm"]
     },
-    "slime": { "chance": 0.22, "bases": ["iron-helm", "trail-boots", "lucky-charm"] }
+    "slime": {
+      "chance": 0.22,
+      "bases": ["iron-helm", "trail-boots", "lucky-charm"]
+    }
   },
   "bossLoot": {
     "status": "proposed",
@@ -84,8 +135,10 @@
   },
   "classChange": {
     "id": "class-change",
-    "enabled": false,
+    "name": "Class Change",
+    "enabled": true,
     "minRarity": "epic",
-    "note": "M6. Not rolled into monster drops. The boss chance stays in content/rules.json."
+    "monsterDrops": false,
+    "note": "M6. A consumable. Never a monster drop, gear base, or artifact. Comes from the boss (content/rules.json, 5%) and the one-time town quest."
   }
 }

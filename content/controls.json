@@ -8,5 +8,8 @@
   "questLog": "KeyL",
   "interact": "KeyE",
   "close": "Escape",
-  "skillHotkeys": "unspecified"
+  "skillHotkeys": {
+    "status": "proposed",
+    "keys": ["KeyQ", "KeyF", "KeyR"]
+  }
 }

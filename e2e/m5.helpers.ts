@@ -31,6 +31,7 @@ export interface M5Probe {
     alive: boolean;
     phase: 1 | 2;
     engaged: boolean;
+    provoked: boolean;
     casting: string | null;
   } | null;
 }

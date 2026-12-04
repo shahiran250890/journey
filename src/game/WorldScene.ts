@@ -988,6 +988,7 @@ function bossProbe(state: WorldState): Record<string, unknown> | null {
     alive: boss.alive,
     phase: boss.boss.phase,
     engaged: boss.boss.engaged,
+    provoked: boss.boss.provoked,
     casting: boss.boss.casting,
   };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { STAT_IDS } from '../core/progression.ts';
 import { classLabel, getClassState, subscribeClass, type ClassState } from './classStore.ts';
-import { closePanel, isPanelOpen, openPanel, subscribePanels } from './panelStore.ts';
+import { anyPanelOpen, closePanel, isPanelOpen, openPanel, subscribePanels } from './panelStore.ts';
 
 function useClassState(): ClassState {
   const [view, setView] = useState<ClassState>(getClassState());
@@ -9,10 +9,15 @@ function useClassState(): ClassState {
   return view;
 }
 
-/** Q, F, R: the class skills and their cooldowns. Hidden while classless. */
+/**
+ * Q, F, R: the class skills and their cooldowns. Hidden while classless, and
+ * while a panel is open (skills are paused then, and the bar would cover it).
+ */
 export function SkillBar(props: { tickHz: number; onUse: (slot: 0 | 1 | 2) => void }) {
   const view = useClassState();
-  if (!view.classId) return null;
+  const [covered, setCovered] = useState(anyPanelOpen());
+  useEffect(() => subscribePanels(() => setCovered(anyPanelOpen())), []);
+  if (!view.classId || covered) return null;
   return (
     <section className="skill-bar" aria-label="Class skills">
       {view.skills.map((skill, index) => {

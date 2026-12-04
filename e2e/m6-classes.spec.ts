@@ -74,9 +74,13 @@ test('Path A: reaching the stat threshold offers a class and the choice is saved
   expect(['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythical', 'unique']).toContain(
     classed.characterClass?.rarity,
   );
+  await expect(choice).toBeHidden();
+  // The skill bar hides while a panel (here the character sheet) is open.
+  await expect(page.getByRole('region', { name: 'Class skills' })).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Character sheet' })).toBeHidden();
   await expect(page.getByRole('region', { name: 'Class skills' })).toContainText('Cleave');
   await expect(page.getByRole('region', { name: 'Class skills' })).toContainText('Shield Bash');
-  await page.keyboard.press('Escape');
 
   await debugButton(page, 'Save now');
   await expect

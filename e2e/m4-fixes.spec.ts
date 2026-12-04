@@ -223,38 +223,27 @@ async function walkNorthUntil(
   };
   await hold();
   const direction = moveFromKeys(keys);
-  let last = await probe(page);
-  let stalled = 0;
   try {
     await expect
       .poll(
         async () => {
-          let now = await probe(page);
-          if (now.y >= last.y - 0.02 || now.tick <= last.tick) {
-            stalled += 1;
-            if (stalled >= 2) {
-              await hold();
-              await page.evaluate(
-                ({ x, y, steps }) => {
-                  const advance = (
-                    window as unknown as {
-                      __journeyAdvance?: (x: number, y: number, steps?: number) => void;
-                    }
-                  ).__journeyAdvance;
-                  if (typeof advance !== 'function') {
-                    throw new Error('__journeyAdvance is not published');
-                  }
-                  advance(x, y, steps);
-                },
-                { x: direction.x, y: direction.y, steps: 5 },
-              );
-              now = await probe(page);
-              stalled = 0;
-            }
-          } else {
-            stalled = 0;
-          }
-          last = now;
+          // Do not click the canvas here: a mid-walk click hung CI after a
+          // single 5-tick advance (16.7, tick 49). Step from the probe only.
+          await page.evaluate(
+            ({ x, y, steps }) => {
+              const advance = (
+                window as unknown as {
+                  __journeyAdvance?: (x: number, y: number, steps?: number) => void;
+                }
+              ).__journeyAdvance;
+              if (typeof advance !== 'function') {
+                throw new Error('__journeyAdvance is not published');
+              }
+              advance(x, y, steps);
+            },
+            { x: direction.x, y: direction.y, steps: 5 },
+          );
+          const now = await probe(page);
           return now.y < yMax ? true : `${now.x.toFixed(3)},${now.y.toFixed(3)} tick ${now.tick}`;
         },
         { timeout: timeoutMs },

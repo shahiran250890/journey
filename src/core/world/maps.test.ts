@@ -365,4 +365,59 @@ describe('shipped isometric maps', () => {
     const fromGap = run({ x: 19, y: 20.3 }, { x: 0, y: -1 }, 40);
     expect(fromGap.y).toBeLessThan(16);
   });
+
+  it('reaches every camp from every overworld spawn with two-tile clearance', () => {
+    const overworld = byId.get('overworld');
+    const town = byId.get('town');
+    if (!overworld || !town) throw new Error('missing zone');
+    const camps = overworld.markers.filter((marker) => marker.kind === 'monster-spawn');
+    expect(camps).toHaveLength(4);
+    expect(overworld.spawns.map((spawn) => spawn.id).sort()).toEqual(
+      ['default', 'dungeon-entrance', 'from-dungeon', 'from-town'].sort(),
+    );
+    const clearance = 0.95;
+    for (const spawn of overworld.spawns) {
+      for (const camp of camps) {
+        const route = pathBetween(overworld, spawn, camp, clearance);
+        expect(
+          route,
+          `${spawn.id} cannot reach the ${String(camp.properties.monster)} camp with two-tile clearance`,
+        ).not.toBeNull();
+      }
+    }
+    // Town respawn is in town; the player walks to the overworld exit and
+    // arrives at from-town, which already reaches every camp above.
+    const leaveTown = town.triggers.find((trigger) => trigger.targetZone === 'overworld');
+    if (!leaveTown) throw new Error('missing town exit');
+    const townSpawn = town.spawns.find((spawn) => spawn.id === 'default');
+    if (!townSpawn) throw new Error('missing town respawn');
+    expect(pathBetween(town, townSpawn, triggerPoint(town, leaveTown), RADIUS)).not.toBeNull();
+  });
+
+  it('closes or widens the 1-tile camp gaps from the path audit', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const closed = [
+      { x: 21.5, y: 19.5 },
+      { x: 18.5, y: 26.5 },
+    ];
+    for (const point of closed) {
+      expect(
+        circleHitsAny(point, RADIUS, overworld.blockers),
+        `${point.x},${point.y} still open`,
+      ).toBe(true);
+    }
+    const wide = [
+      { x: 18.5, y: 19.5 },
+      { x: 12, y: 11.5 },
+      { x: 6, y: 20.5 },
+      { x: 33, y: 17.5 },
+    ];
+    for (const point of wide) {
+      expect(
+        circleHitsAny(point, 0.95, overworld.blockers),
+        `${point.x},${point.y} is narrower than 2 tiles`,
+      ).toBe(false);
+    }
+  });
 });

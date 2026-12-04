@@ -252,12 +252,15 @@ describe('quests in the simulation', () => {
     sim.enqueue({ type: 'kill-boss' });
     run(sim, 2);
     const save = sim.toSave();
-    expect(save.revision).toBe(5);
+    expect(save.revision).toBe(6);
     expect(save.gold).toBe(first.rewards.gold);
     expect(save.quests.find((quest) => quest.id === first.id)?.status).toBe('done');
-    expect(save.world).toEqual({ bossDefeated: true, bossKills: 1 });
+    expect(save.world).toMatchObject({ bossDefeated: true, bossKills: 1 });
+    // The boss died two ticks ago: almost its whole timer is left.
+    expect(save.world.bossRespawnTicks).toBeGreaterThan(1000);
     const next = shippedWorld().sim;
     next.restore(save);
+    expect(next.getState().monsters.find((monster) => monster.boss)?.alive).toBe(false);
     expect(next.getState().gold).toBe(first.rewards.gold);
     expect(next.getState().quests).toEqual(sim.getState().quests);
     expect(next.getState().world).toEqual({ bossDefeated: true, bossKills: 1 });

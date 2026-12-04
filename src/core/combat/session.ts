@@ -10,6 +10,7 @@ import { critChanceFor, defenceFor, healOnKill, maxHpFor, mitigate, rollStrike }
 import { steerTowards } from './steer.ts';
 import {
   actorFromDef,
+  type BossDef,
   type CombatFeedback,
   type CombatOptions,
   type MonsterActor,
@@ -157,6 +158,36 @@ export class CombatSession {
     const def = this.options.boss;
     if (!def) return null;
     return world.monsters.find((monster) => monster.id === def.id) ?? null;
+  }
+
+  bossDef(): BossDef | undefined {
+    return this.options.boss;
+  }
+
+  /** Ticks until a dead boss may return (at least 1 while dead), or 0 when it is alive. */
+  bossRespawnRemaining(world: CombatSlice, tick: number): number {
+    const boss = this.bossActor(world);
+    if (!boss || boss.alive) return 0;
+    return Math.max(1, boss.respawnAt - tick);
+  }
+
+  /**
+   * Loads the boss from a save: dead with this many ticks left on its timer,
+   * or (0) alive, fresh, and idle at home.
+   */
+  restoreBoss(world: CombatSlice, remainingTicks: number, tick: number): void {
+    const boss = this.bossActor(world);
+    if (!boss) return;
+    world.telegraphs = resetBoss(boss, world.telegraphs);
+    boss.hurtUntil = 0;
+    if (remainingTicks > 0) {
+      boss.alive = false;
+      boss.hp = 0;
+      boss.respawnAt = tick + Math.min(remainingTicks, boss.respawnTicks);
+      return;
+    }
+    boss.alive = true;
+    boss.respawnAt = 0;
   }
 
   /** Debug: force the boss into phase 1 (full HP) or phase 2. */

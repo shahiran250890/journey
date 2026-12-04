@@ -799,8 +799,10 @@ export class WorldScene extends Phaser.Scene {
       }
       const ready = herb.readyAt <= state.tick;
       sprite.setVisible(ready);
-      // Bright while the herb quest wants them, faint otherwise.
-      sprite.setAlpha(gathering ? 1 : 0.45);
+      // Bright and gently pulsing while the herb quest wants them, dimmer otherwise.
+      const pulse = 1 + Math.sin(state.tick / 6) * 0.06;
+      sprite.setScale(gathering ? 1.15 * pulse : 1);
+      sprite.setAlpha(gathering ? 1 : 0.6);
     }
   }
 

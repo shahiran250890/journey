@@ -23,7 +23,7 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 7;
+export const CHARACTER_SAVE_VERSION = 8;
 export const CHARACTER_SLOT = 'slot-1';
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
@@ -172,9 +172,16 @@ export const SAVE_LIMITS = {
   /** One hour at 20 ticks per second; the sim also caps it at the boss's own timer. */
   bossRespawnTicks: 72_000,
   quests: 32,
+  /** More are trimmed (the newest are kept), not rejected. */
   groundItems: 64,
-  /** One hour; the sim also caps it at the drop lifetime. */
+  /** One hour; the sim then caps it at the drop lifetime (2,400 ticks today). */
   groundTicksLeft: 72_000,
+  /** Mana; the sim then caps it at the character's max mana. */
+  mana: 100_000,
+  /** Five minutes; longer than any skill cooldown. */
+  skillCooldownTicks: 6_000,
+  /** Saved skill cooldowns beyond this many are dropped. */
+  skillCooldowns: 16,
 } as const;
 
 /**
@@ -248,21 +255,49 @@ const groundItemSchema = z
   })
   .strict();
 
+/** An oversized ground list is trimmed to the newest SAVE_LIMITS.groundItems, never rejected. */
+const groundListSchema = z
+  .array(groundItemSchema)
+  .transform((ground) => ground.slice(-SAVE_LIMITS.groundItems));
+
+const version7Fields = {
+  ...version5Fields,
+  items: z.array(itemV7Schema).max(GEAR_LIMITS.savedItems),
+  world: worldV6Schema,
+  /** Null is classless. */
+  class: z
+    .object({ id: z.enum(CLASS_IDS), rarity: z.enum(RARITY_IDS) })
+    .strict()
+    .nullable(),
+  /** The special class quest was turned in and the player has not picked a class yet. */
+  classChoicePending: z.boolean(),
+  /** Items lying on the ground (boss drops included), so a reload keeps them. */
+  ground: groundListSchema,
+};
+
+const characterSaveV7Schema = z.object({ revision: z.literal(7), ...version7Fields }).strict();
+
 const characterSaveSchema = z
   .object({
-    revision: z.literal(7),
-    ...version5Fields,
-    items: z.array(itemV7Schema).max(GEAR_LIMITS.savedItems),
-    world: worldV6Schema,
-    /** Null is classless. */
-    class: z
-      .object({ id: z.enum(CLASS_IDS), rarity: z.enum(RARITY_IDS) })
-      .strict()
-      .nullable(),
-    /** The special class quest was turned in and the player has not picked a class yet. */
-    classChoicePending: z.boolean(),
-    /** Items lying on the ground (boss drops included), so a reload keeps them. */
-    ground: z.array(groundItemSchema).max(SAVE_LIMITS.groundItems),
+    revision: z.literal(8),
+    ...version7Fields,
+    /** Current mana. Any number is clamped (non-finite reads as 0). */
+    mana: z
+      .number()
+      .or(z.nan())
+      .transform((value) =>
+        Number.isFinite(value) ? Math.min(SAVE_LIMITS.mana, Math.max(0, value)) : 0,
+      ),
+    /** Ticks left on each class skill's cooldown, by skill id. */
+    skillCooldowns: z
+      .record(z.string().min(1).max(64), clampedInt(SAVE_LIMITS.skillCooldownTicks))
+      .transform((cooldowns) =>
+        Object.fromEntries(
+          Object.entries(cooldowns)
+            .filter(([, left]) => left > 0)
+            .slice(0, SAVE_LIMITS.skillCooldowns),
+        ),
+      ),
   })
   .strict();
 
@@ -273,7 +308,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 7,
+    revision: 8,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -295,6 +330,9 @@ export function freshCharacterSave(): CharacterSave {
     class: null,
     classChoicePending: false,
     ground: [],
+    // Loads as a full bar: the sim caps mana at the character's maximum.
+    mana: SAVE_LIMITS.mana,
+    skillCooldowns: {},
   };
 }
 
@@ -453,6 +491,16 @@ export const characterMigrations: readonly Migration[] = [
         classChoicePending: false,
         ground: [],
       };
+    },
+  },
+  {
+    fromVersion: 7,
+    toVersion: 8,
+    migrate(data) {
+      // Version 8 adds mana (a version 7 character loads with a full bar) and
+      // the time left on each skill cooldown (none).
+      const save = characterSaveV7Schema.parse(data);
+      return { ...save, revision: 8 as const, mana: SAVE_LIMITS.mana, skillCooldowns: {} };
     },
   },
 ];

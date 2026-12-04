@@ -55,6 +55,12 @@ export function combatOptionsFromContent(
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,
     bossStatusMultiplier: content.classes.tuning.bossStatusMultiplier,
+    mana: {
+      base: content.combat.player.mana.base,
+      perInt: content.combat.player.mana.perInt,
+      regenPerTick: content.combat.player.mana.regenPerSecond / content.progression.tickHz,
+      regenPerIntPerTick: content.combat.player.mana.regenPerIntPerSecond / content.progression.tickHz,
+    },
     ...bossFromContent(content, maps),
   };
 }

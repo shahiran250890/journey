@@ -18,6 +18,9 @@ export interface Vitals {
   cooldownUntil: { melee: number; magic: number; ranged: number; dodge: number };
   /** Class skills: the tick each skill id may be used again. */
   skillReadyAt: Record<string, number>;
+  /** Mana for class skills. Fractional while it regenerates. */
+  mana: number;
+  maxMana: number;
 }
 
 export interface MonsterActor {
@@ -349,6 +352,23 @@ export interface CombatOptions {
   boss?: BossDef;
   /** Stun and slow on the boss last this share of their length. Default 1. */
   bossStatusMultiplier?: number;
+  /** Mana from INT, per tick. Without it there is no mana and skills cost nothing. */
+  mana?: ManaRules;
+}
+
+export interface ManaRules {
+  base: number;
+  perInt: number;
+  regenPerTick: number;
+  regenPerIntPerTick: number;
+}
+
+export function maxManaFor(rules: ManaRules, int: number): number {
+  return Math.max(0, Math.round(rules.base + Math.max(0, int) * rules.perInt));
+}
+
+export function manaRegenPerTick(rules: ManaRules, int: number): number {
+  return rules.regenPerTick + Math.max(0, int) * rules.regenPerIntPerTick;
 }
 
 export function dormantVitals(): Vitals {
@@ -366,6 +386,8 @@ export function dormantVitals(): Vitals {
     hurtUntil: 0,
     cooldownUntil: { melee: 0, magic: 0, ranged: 0, dodge: 0 },
     skillReadyAt: {},
+    mana: 0,
+    maxMana: 0,
   };
 }
 

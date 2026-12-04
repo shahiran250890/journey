@@ -280,7 +280,7 @@ describe('quests in the simulation', () => {
     sim.enqueue({ type: 'kill-boss' });
     run(sim, 2);
     const save = sim.toSave();
-    expect(save.revision).toBe(7);
+    expect(save.revision).toBe(8);
     expect(save.gold).toBe(first.rewards.gold);
     expect(save.quests.find((quest) => quest.id === first.id)?.status).toBe('done');
     expect(save.world).toMatchObject({ bossDefeated: true, bossKills: 1 });

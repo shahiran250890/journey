@@ -65,6 +65,10 @@ function arena(classId: ClassId, rarity: RarityId, monsters: MonsterActor[]) {
 }
 
 function use(setup: ReturnType<typeof arena>, which: SkillDef, tick: number): boolean {
+  return useResult(setup, which, tick) === 'used';
+}
+
+function useResult(setup: ReturnType<typeof arena>, which: SkillDef, tick: number): string {
   return setup.session.useSkill(
     setup.world,
     which,
@@ -314,8 +318,16 @@ describe('skills in the simulation', () => {
     run(sim);
     expect(sim.getState().lastSkill?.skillId).toBe('whirlwind');
     expect(sim.skillView()[2]?.cooldownLeft).toBeGreaterThan(0);
+    // A level-1 Warrior (INT 10) has 40 mana: Whirlwind's 30 leaves too little for Cleave's 12.
     sim.enqueue({ type: 'use-skill', slot: 0 });
-    run(sim);
+    run(sim, 1);
+    expect(sim.getState().lastSkill?.skillId).toBe('whirlwind');
+    expect(sim.getState().notices.map((notice) => notice.text)).toContain(
+      'Not enough mana: Cleave needs 12 (you have 10)',
+    );
+    sim.enqueue({ type: 'refill-mana' });
+    sim.enqueue({ type: 'use-skill', slot: 0 });
+    run(sim, 1);
     expect(sim.getState().lastSkill?.skillId).toBe('cleave');
   });
 

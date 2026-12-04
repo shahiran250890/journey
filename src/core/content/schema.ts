@@ -112,6 +112,8 @@ const skillBase = {
   stat: z.enum(['STR', 'AGI', 'INT']),
   statScale: z.number().nonnegative(),
   cooldownTicks: z.number().int().positive(),
+  /** Proposed. Paid from mana when the skill fires. */
+  manaCost: z.number().int().nonnegative(),
 };
 
 const skillTuningSchema = z.discriminatedUnion('kind', [
@@ -916,6 +918,16 @@ const combatSchema = z
             status: z.literal('proposed'),
             periodTicks: positiveInt,
             maxHpFraction: z.number().positive().max(1),
+          })
+          .strict(),
+        /** Mana from INT (spec: "INT: magic damage and mana"). Proposed. */
+        mana: z
+          .object({
+            status: z.literal('proposed'),
+            base: nonnegativeNumber,
+            perInt: positiveNumber,
+            regenPerSecond: nonnegativeNumber,
+            regenPerIntPerSecond: nonnegativeNumber,
           })
           .strict(),
       })

@@ -16,6 +16,7 @@ interface SkillNumbers {
   stat: StatId;
   statScale: number;
   cooldownTicks: number;
+  manaCost: number;
 }
 
 /** How a skill resolves. The numbers are proposed, in content/classes.json `tuning.skills`. */

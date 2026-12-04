@@ -77,8 +77,9 @@ describe('rarity distribution', () => {
 });
 
 describe('drop tables', () => {
-  it('uses each monster chance and never rolls the class-change hook', () => {
-    expect(rules.classChangeEnabled).toBe(false);
+  it('uses each monster chance and never drops Class Change from a monster', () => {
+    expect(rules.classChangeEnabled).toBe(true);
+    expect(content.loot.classChange.monsterDrops).toBe(false);
     expect(content.loot.classChange.id).toBe('class-change');
     const rng = new SeededRng(11);
     const trials = 8_000;
@@ -286,7 +287,7 @@ describe('gear and artifacts', () => {
     expect(sim.getState().vitals.alive).toBe(true);
     expect(sim.getState().equipment.weapon).toBe(sword);
     const save = sim.toSave();
-    expect(save.revision).toBe(6);
+    expect(save.revision).toBe(7);
     expect(parseCharacterSave(save, progression)).toEqual(save);
     const next = arena();
     next.restore(save);

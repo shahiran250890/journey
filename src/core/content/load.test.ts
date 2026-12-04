@@ -31,7 +31,8 @@ describe('content schema', () => {
       ['mage', { INT: 60, DEX: 40 }],
     ]);
     expect(content.classes.classes.every((entry) => entry.baseSkillCount === 2)).toBe(true);
-    expect(content.classes.skillNumbers).toBe('unagreed');
+    expect(content.classes.skillNumbers).toBe('proposed');
+    expect(content.classes.tuning.status).toBe('proposed');
     expect(content.classes.classlessSkills.map((skill) => skill.name)).toEqual([
       'Basic melee attack',
       'Basic ranged attack',

@@ -14,6 +14,9 @@ export type EquipSlot = (typeof EQUIP_SLOTS)[number];
 
 export type Equipment = Record<EquipSlot, string | null>;
 
+/** Bag items: gear and artifacts are worn; a consumable (Class Change) is used. */
+export type ItemSlot = EquipSlot | 'consumable';
+
 export interface ItemStatLine {
   stat: StatId;
   amount: number;
@@ -31,7 +34,7 @@ export interface ItemInstance {
   instanceId: string;
   baseId: string;
   name: string;
-  slot: EquipSlot;
+  slot: ItemSlot;
   rarity: RarityId;
   color: string;
   lines: ItemStatLine[];
@@ -99,7 +102,12 @@ export interface LootRules {
   artifacts: readonly ArtifactDef[];
   rarityTiers: readonly { id: RarityId; weight: number }[];
   classChangeId: string;
+  classChangeName: string;
   classChangeEnabled: boolean;
+  /** Approved: Class Change is never Common or Rare. */
+  classChangeMinRarity: RarityId;
+  /** Approved boss-drop chance, out of 10000 (500 = 5%). */
+  classChangeBossChance: number;
   /** Guaranteed boss drops, keyed by boss id. Ordinary drop chances do not apply. */
   bossLoot: Readonly<Record<string, BossLootTable>>;
 }

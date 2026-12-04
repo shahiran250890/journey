@@ -50,7 +50,10 @@ export function lootRulesFromContent(content: ContentBundle): LootRules {
       weight: tier.weight,
     })),
     classChangeId: loot.classChange.id,
+    classChangeName: loot.classChange.name,
     classChangeEnabled: loot.classChange.enabled,
+    classChangeMinRarity: loot.classChange.minRarity,
+    classChangeBossChance: content.rules.classChange.bossDropChanceOutOf10000,
     bossLoot: {
       'dungeon-boss': {
         items: loot.bossLoot['dungeon-boss'].items,
@@ -235,13 +238,10 @@ export interface DropRollInput {
   guarantee?: boolean;
 }
 
-/** One kill's loot roll. Class Change is never produced while its hook is disabled. */
+/** One kill's loot roll. Ordinary monsters never drop Class Change (approved). */
 export function rollDrop(input: DropRollInput): ItemInstance | null {
   const entry = input.rules.drops[input.monsterId];
   if (!entry) return null;
-  if (input.rules.classChangeEnabled) {
-    throw new Error('class change drops are not implemented');
-  }
   if (!input.guarantee) {
     const chance = dropChanceFor(input.rules, input.monsterId, input.luk, input.multiplier);
     if (input.rng.next() >= chance) return null;
@@ -273,7 +273,8 @@ export function rollDrop(input: DropRollInput): ItemInstance | null {
 /**
  * A boss kill: `items` guaranteed drops. Each rolls the approved rarity
  * weights (with the LUK shift) and is raised to the table's floor. A forced
- * debug rarity wins. Class Change stays out while its hook is disabled.
+ * debug rarity wins. Then Class Change has its approved chance (5%), at
+ * Epic or above: the rarity roll is raised to Epic and a forced rarity is too.
  */
 export function rollBossLoot(input: {
   rules: LootRules;
@@ -285,9 +286,6 @@ export function rollBossLoot(input: {
 }): ItemInstance[] {
   const table = input.rules.bossLoot[input.bossId];
   if (!table) return [];
-  if (input.rules.classChangeEnabled) {
-    throw new Error('class change drops are not implemented');
-  }
   const items: ItemInstance[] = [];
   for (let index = 0; index < table.items; index += 1) {
     const rolled = input.forcedRarity ?? rollLootRarity(input.rules, input.rng, input.luk);
@@ -314,7 +312,47 @@ export function rollBossLoot(input: {
       }),
     );
   }
+  if (
+    input.rules.classChangeEnabled &&
+    input.rng.nextInt(0, 10000) < input.rules.classChangeBossChance
+  ) {
+    const rolled = input.forcedRarity ?? rollLootRarity(input.rules, input.rng, input.luk);
+    items.push(
+      createClassChangeItem(
+        input.rules,
+        input.nextId(),
+        rarityAtLeast(rolled, input.rules.classChangeMinRarity)
+          ? rolled
+          : input.rules.classChangeMinRarity,
+      ),
+    );
+  }
   return items;
+}
+
+/** The Class Change consumable: no stat lines, no passive, never worn. */
+export function createClassChangeItem(
+  rules: LootRules,
+  instanceId: string,
+  rarity: RarityId,
+): ItemInstance {
+  const floored = rarityAtLeast(rarity, rules.classChangeMinRarity)
+    ? rarity
+    : rules.classChangeMinRarity;
+  return {
+    instanceId,
+    baseId: rules.classChangeId,
+    name: rules.classChangeName,
+    slot: 'consumable',
+    rarity: floored,
+    color: rules.colors[floored],
+    lines: [],
+    passive: null,
+  };
+}
+
+export function isClassChangeItem(rules: LootRules, item: ItemInstance): boolean {
+  return item.slot === 'consumable' && item.baseId === rules.classChangeId;
 }
 
 export function rollLootRarity(rules: LootRules, rng: SeededRng, luk: number): RarityId {

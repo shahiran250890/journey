@@ -237,7 +237,9 @@ export function stepBoss(boss: MonsterActor, def: BossDef, world: BossWorld): Te
     return telegraphs;
   }
   boss.ai = 'chase';
-  const speed = boss.moveSpeedPerTick * (state.phase === 2 ? def.phaseTwo.speedMultiplier : 1);
+  const slowed = tick < (boss.slowUntil ?? 0) ? (boss.slowFactor ?? 1) : 1;
+  const speed =
+    boss.moveSpeedPerTick * (state.phase === 2 ? def.phaseTwo.speedMultiplier : 1) * slowed;
   const step = steerTowards(
     boss,
     world.player,

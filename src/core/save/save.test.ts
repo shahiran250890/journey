@@ -159,7 +159,7 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(6);
+    expect(migrated.version).toBe(7);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
   });
 
@@ -182,7 +182,7 @@ describe('character save', () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', { version: 3, data: v3 });
     const loaded = await characterStore(backend).load('slot-1');
-    expect(loaded?.revision).toBe(6);
+    expect(loaded?.revision).toBe(7);
     expect(loaded?.items).toEqual([]);
     expect(loaded?.gold).toBe(0);
     expect(loaded?.quests).toEqual([]);
@@ -249,7 +249,7 @@ describe('character save', () => {
   });
 });
 
-describe('character save versions 5 and 6', () => {
+describe('character save versions 5 to 7', () => {
   function store(backend = createMemoryKeyValueStore()) {
     return createSaveStore({
       backend,
@@ -265,11 +265,14 @@ describe('character save versions 5 and 6', () => {
     delete save.gold;
     delete save.quests;
     delete save.world;
+    delete save.class;
+    delete save.classChoicePending;
+    delete save.ground;
     return save;
   }
 
   it('migrates a version 4 character with no gold, no quests, and the boss unbeaten', async () => {
-    expect(CHARACTER_SAVE_VERSION).toBe(6);
+    expect(CHARACTER_SAVE_VERSION).toBe(7);
     const backend = createMemoryKeyValueStore();
     const old = v4Save();
     await backend.set('slot-1', { version: 4, data: old });
@@ -277,7 +280,7 @@ describe('character save versions 5 and 6', () => {
     expect(loaded.kind).toBe('ready');
     if (loaded.kind !== 'ready') return;
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(6);
+    expect(loaded.save.revision).toBe(7);
     expect(loaded.save.hp).toBe(37);
     expect(loaded.save.gold).toBe(0);
     expect(loaded.save.quests).toEqual([]);
@@ -289,7 +292,7 @@ describe('character save versions 5 and 6', () => {
   it('clamps out-of-range gold, quest progress, and boss kills and flags the repair', async () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', {
-      version: 6,
+      version: 7,
       data: {
         ...freshCharacterSave(),
         gold: -50,
@@ -306,7 +309,7 @@ describe('character save versions 5 and 6', () => {
     expect(loaded.save.world.bossRespawnTicks).toBe(SAVE_LIMITS.bossRespawnTicks);
 
     const clean = createMemoryKeyValueStore();
-    await clean.set('slot-1', { version: 6, data: freshCharacterSave() });
+    await clean.set('slot-1', { version: 7, data: freshCharacterSave() });
     const fine = await readCharacterSlot(store(clean), 'slot-1');
     if (fine.kind !== 'ready') throw new Error('expected ready');
     expect(fine.repaired).toBe(false);
@@ -314,8 +317,14 @@ describe('character save versions 5 and 6', () => {
 
   it('migrates a version 5 save with the boss alive and no respawn timer', async () => {
     const backend = createMemoryKeyValueStore();
+    const {
+      class: _class,
+      classChoicePending: _pending,
+      ground: _ground,
+      ...v6
+    } = freshCharacterSave();
     const v5 = {
-      ...freshCharacterSave(),
+      ...v6,
       revision: 5,
       gold: 12,
       world: { bossDefeated: true, bossKills: 3 },
@@ -324,7 +333,7 @@ describe('character save versions 5 and 6', () => {
     const loaded = await readCharacterSlot(store(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(6);
+    expect(loaded.save.revision).toBe(7);
     expect(loaded.save.gold).toBe(12);
     expect(loaded.save.world).toEqual({ bossDefeated: true, bossKills: 3, bossRespawnTicks: 0 });
   });

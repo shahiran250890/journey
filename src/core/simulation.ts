@@ -16,14 +16,27 @@ import {
   type ItemInstance,
   type LootNotice,
   type LootRules,
+  rarityLabel,
 } from './loot/types.ts';
 import { createBossActor } from './combat/boss.ts';
+import {
+  classBonusStats,
+  classDef,
+  eligibleClasses,
+  isClassId,
+  rollClassRarity,
+  skillSlots,
+} from './classes/rules.ts';
+import type { CharacterClass, ClassId, ClassRules, SkillSlot } from './classes/types.ts';
+import { isClassChangeItem } from './loot/roll.ts';
 import { spawnCampMonsters } from './combat/spawn.ts';
 import { dormantVitals, type CombatOptions } from './combat/types.ts';
 import type {
   CombatFeedback,
   MonsterActor,
   ProjectileActor,
+  SkillEffect,
+  SkillFx,
   SwingState,
   Telegraph,
   Vitals,
@@ -35,6 +48,9 @@ import {
   freshQuestLog,
   normalizeQuestLog,
   recordProgress,
+  reopenClassQuest,
+  resetClassQuests,
+  resetStandardQuests,
   turnInQuest,
   wantsProgress,
 } from './quests/log.ts';
@@ -76,6 +92,13 @@ export type AttackStyle = (typeof ATTACK_STYLES)[number];
 export const BAG_FULL_TURN_IN =
   'Your bag is full. Make room for the reward, then turn the quest in.';
 
+/** Shown when a classed player tries to turn in the special class quest. */
+export const CLASSED_TURN_IN =
+  'You already have a class. Use a Class Change item to become classless, then turn this in.';
+
+/** Shown when a Class Change item is used while classless. */
+export const CLASSLESS_CLASS_CHANGE = 'You have no class to change. The item is kept.';
+
 export type Command =
   | { type: 'move'; x: number; y: number }
   | { type: 'aim'; x: number; y: number }
@@ -108,7 +131,14 @@ export type Command =
   | { type: 'reset-quests' }
   | { type: 'set-boss-phase'; phase: 1 | 2 }
   | { type: 'set-boss-hp'; hp: number }
-  | { type: 'kill-boss' };
+  | { type: 'kill-boss' }
+  | { type: 'use-skill'; slot: 0 | 1 | 2 }
+  | { type: 'unlock-class'; classId: string }
+  | { type: 'choose-class'; classId: string }
+  | { type: 'set-class'; classId: string | null; rarity?: string }
+  | { type: 'reset-class-quests' }
+  | { type: 'set-extra-skill-unlock'; enabled: boolean }
+  | { type: 'spawn-class-change'; rarity: string };
 
 export interface ZoneTransition {
   fromZone: string;
@@ -156,6 +186,18 @@ export interface WorldState {
   world: WorldProgress;
   /** True while the player stands close enough to talk to the quest giver. */
   nearQuestGiver: boolean;
+  skillEffects: SkillEffect[];
+  skillFx: SkillFx[];
+  aim: Vec | null;
+  /** Null is classless. */
+  characterClass: CharacterClass | null;
+  /** The special class quest was turned in; the player still has to pick a class. */
+  classChoicePending: boolean;
+  /** Path A: classes the classless character's own stats qualify for now. */
+  classOffer: ClassId[];
+  /** Debug: the Legendary+ skill is usable at any rarity. */
+  extraSkillsUnlocked: boolean;
+  lastSkill: { skillId: string; tick: number } | null;
 }
 
 export interface SimulationOptions {
@@ -172,6 +214,7 @@ export interface SimulationOptions {
   progression?: ProgressionRules;
   loot?: LootRules;
   quests?: QuestRules;
+  classes?: ClassRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -196,6 +239,7 @@ export class Simulation {
   private readonly loot: LootSession | null;
   private readonly progression: ProgressionRules | undefined;
   private readonly questRules: QuestRules | undefined;
+  private readonly classRules: ClassRules | undefined;
   private state: WorldState;
   private previous: WorldState;
   private pendingMove: { x: number; y: number } | null = null;
@@ -233,6 +277,7 @@ export class Simulation {
     this.loot?.setPlacer((zone, from, to) => this.placeDrop(zone, from, to));
     this.progression = options.progression;
     this.questRules = options.quests;
+    this.classRules = options.classes;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
       AGI: 10,
@@ -276,9 +321,36 @@ export class Simulation {
         : [],
       world: freshWorldProgress(),
       nearQuestGiver: false,
+      skillEffects: [],
+      skillFx: [],
+      aim: null,
+      characterClass: null,
+      classChoicePending: false,
+      classOffer: [],
+      extraSkillsUnlocked: false,
+      lastSkill: null,
     };
     this.state.nearQuestGiver = this.computeNearGiver();
     this.previous = structuredClone(this.state);
+  }
+
+  /** Classes and skills, or undefined when classes are not configured. */
+  getClassRules(): ClassRules | undefined {
+    return this.classRules;
+  }
+
+  /** The class's three skill slots with ticks left on each cooldown. Empty while classless. */
+  skillView(): (SkillSlot & { cooldownLeft: number; cooldownTicks: number })[] {
+    const rules = this.classRules;
+    if (!rules || !this.session) return [];
+    return skillSlots(this.state.characterClass, rules, this.state.extraSkillsUnlocked).map(
+      (slot) => ({
+        ...slot,
+        cooldownLeft:
+          this.session?.skillCooldownLeft(this.state, slot.skill.id, this.state.tick) ?? 0,
+        cooldownTicks: slot.skill.tuning.cooldownTicks,
+      }),
+    );
   }
 
   /** Quest definitions and giver, or undefined when quests are not configured. */
@@ -441,6 +513,50 @@ export class Simulation {
       this.queue.push({ type: 'kill-boss' });
       return;
     }
+    if (command.type === 'use-skill') {
+      if (!this.classRules || !this.session) throw new Error('classes are not configured');
+      if (command.slot !== 0 && command.slot !== 1 && command.slot !== 2) {
+        throw new Error('skill slot must be 0, 1, or 2');
+      }
+      this.queue.push({ type: 'use-skill', slot: command.slot });
+      return;
+    }
+    if (command.type === 'unlock-class' || command.type === 'choose-class') {
+      if (!this.classRules) throw new Error('classes are not configured');
+      if (!isClassId(command.classId)) throw new Error(`unknown class ${command.classId}`);
+      this.queue.push({ type: command.type, classId: command.classId });
+      return;
+    }
+    if (command.type === 'set-class') {
+      if (!this.classRules) throw new Error('classes are not configured');
+      if (command.classId !== null && !isClassId(command.classId)) {
+        throw new Error(`unknown class ${command.classId}`);
+      }
+      if (command.rarity !== undefined && !isRarityId(command.rarity)) {
+        throw new Error('unknown rarity');
+      }
+      this.queue.push(
+        command.rarity === undefined
+          ? { type: 'set-class', classId: command.classId }
+          : { type: 'set-class', classId: command.classId, rarity: command.rarity },
+      );
+      return;
+    }
+    if (command.type === 'reset-class-quests') {
+      if (!this.questRules) throw new Error('quests are not configured');
+      this.queue.push({ type: 'reset-class-quests' });
+      return;
+    }
+    if (command.type === 'set-extra-skill-unlock') {
+      this.queue.push({ type: 'set-extra-skill-unlock', enabled: command.enabled === true });
+      return;
+    }
+    if (command.type === 'spawn-class-change') {
+      if (!this.loot) throw new Error('loot is not configured');
+      if (!isRarityId(command.rarity)) throw new Error('unknown rarity');
+      this.queue.push({ type: 'spawn-class-change', rarity: command.rarity });
+      return;
+    }
     if (command.type === 'grant-loot' || command.type === 'clear-inventory') {
       if (!this.loot) throw new Error('loot is not configured');
       this.queue.push(command);
@@ -468,6 +584,7 @@ export class Simulation {
     this.resolveQuests(resolvedTick, kills);
     this.noteBossChanges(resolvedTick);
     this.resolveLevels(resolvedTick);
+    this.resolveClassOffer(resolvedTick);
     this.state.tick = resolvedTick;
     if (this.zoneMaps.size > 0 && this.state.vitals.alive) this.refreshZone(resolvedTick);
     this.state.nearQuestGiver = this.computeNearGiver();
@@ -493,7 +610,7 @@ export class Simulation {
 
   toSave(): CharacterSave {
     return {
-      revision: 6,
+      revision: 7,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -516,6 +633,9 @@ export class Simulation {
         bossKills: this.state.world.bossKills,
         bossRespawnTicks: this.session?.bossRespawnRemaining(this.slice(), this.state.tick) ?? 0,
       },
+      class: this.state.characterClass ? { ...this.state.characterClass } : null,
+      classChoicePending: this.state.classChoicePending,
+      ground: this.loot?.groundForSave(this.lootSlice(), this.state.tick) ?? [],
     };
   }
 
@@ -546,7 +666,18 @@ export class Simulation {
       equipment: save.equipment,
       nextItemSerial: save.nextItemSerial,
     });
+    // Boss drops and other ground items come back with the time they had left.
+    this.loot?.restoreGround(
+      this.lootSlice(),
+      save.ground.filter((drop) => this.zoneMaps.size === 0 || this.zoneMaps.has(drop.zoneId)),
+      this.state.tick,
+    );
     this.session?.setGear(this.slice(), this.state.gear);
+    this.state.characterClass = this.classRules && save.class ? { ...save.class } : null;
+    this.state.classChoicePending = save.classChoicePending && this.state.characterClass === null;
+    this.state.extraSkillsUnlocked = false;
+    this.session?.clearSkillCooldowns(this.slice());
+    this.syncClassStats();
     this.session?.applyStats(this.slice(), built.stats, false);
     this.state.gold = save.gold;
     this.state.world = {
@@ -602,12 +733,19 @@ export class Simulation {
       });
       this.session?.setGear(this.slice(), this.state.gear);
     }
+    this.state.characterClass = null;
+    this.state.classChoicePending = false;
+    this.state.classOffer = [];
+    this.state.extraSkillsUnlocked = false;
+    this.session?.clearSkillCooldowns(this.slice());
+    this.syncClassStats();
     this.session?.applyStats(this.slice(), this.state.progress.stats, true);
     this.syncXpBar();
     this.state.gold = 0;
     this.state.world = freshWorldProgress();
     this.session?.restoreBoss(this.slice(), 0, this.state.tick);
     if (this.questRules) this.state.quests = freshQuestLog(this.questRules.quests);
+    this.loot?.restoreGround(this.lootSlice(), [], this.state.tick);
     if (this.zoneMaps.size > 0) {
       this.enterZone(this.homeZone, this.spawnId(this.homeZone), this.state.tick);
     }
@@ -655,8 +793,10 @@ export class Simulation {
     }
     if (command.type === 'use-item') {
       this.state.lastItemUse = { itemId: command.itemId, tick };
+      this.useItem(command.itemId, tick);
       return;
     }
+    if (this.applyClassCommand(command, tick)) return;
     if (command.type === 'teleport') {
       if (!this.state.vitals.alive) return;
       this.applyTeleport(command);
@@ -955,9 +1095,16 @@ export class Simulation {
     const rules = this.questRules;
     if (!rules) return false;
     if (command.type === 'reset-quests') {
-      this.state.quests = freshQuestLog(rules.quests);
+      // The class quests are left alone: the town quest is one-time.
+      this.state.quests = resetStandardQuests(this.state.quests, rules.quests);
       for (const herb of this.state.herbs) herb.readyAt = 0;
       this.notify(tick, 'Quests reset');
+      return true;
+    }
+    if (command.type === 'reset-class-quests') {
+      this.state.quests = resetClassQuests(this.state.quests, rules.quests);
+      this.state.classChoicePending = false;
+      this.notify(tick, 'Class quests reset');
       return true;
     }
     if (command.type === 'complete-quest') {
@@ -989,9 +1136,15 @@ export class Simulation {
       if (!this.canTalk()) return true;
       const ready = this.state.quests.find((quest) => quest.id === command.questId);
       if (ready?.status !== 'ready') return true;
-      // Ground drops are not saved, so a reward never goes to the floor:
-      // the turn-in waits until the bag has a free slot.
-      if (!this.bagHasRoom()) {
+      const def = rules.quests.find((quest) => quest.id === command.questId);
+      // The special class quest is only completable while classless.
+      if (def?.requiresClassless && (this.state.characterClass || this.state.classChoicePending)) {
+        this.notify(tick, CLASSED_TURN_IN);
+        return true;
+      }
+      // A reward never goes to the floor: the turn-in waits for a free bag slot.
+      const needsBag = def ? def.rewards.item !== null || def.rewards.classChange !== null : true;
+      if (needsBag && !this.bagHasRoom()) {
         this.notify(tick, BAG_FULL_TURN_IN);
         return true;
       }
@@ -1005,13 +1158,22 @@ export class Simulation {
         tick,
         `Quest complete: ${this.questTitle(command.questId)} (+${rewards.xp} XP, +${rewards.gold} gold)`,
       );
-      this.loot?.grantRewardItem(
-        this.lootSlice(),
-        tick,
-        this.state.player,
-        rewards.item.rarity,
-        rewards.item.slot,
-      );
+      if (rewards.item) {
+        this.loot?.grantRewardItem(
+          this.lootSlice(),
+          tick,
+          this.state.player,
+          rewards.item.rarity,
+          rewards.item.slot,
+        );
+      }
+      if (rewards.classChange) {
+        this.loot?.grantClassChange(this.lootSlice(), tick, this.state.player, rewards.classChange);
+      }
+      if (rewards.classChoice) {
+        this.state.classChoicePending = true;
+        this.notify(tick, 'Choose your class: Warrior, Archer, or Mage');
+      }
       return true;
     }
     return false;
@@ -1076,6 +1238,152 @@ export class Simulation {
     if (before.boss.phase === 1 && boss.boss.phase === 2) {
       this.notify(tick, `${boss.name} is enraged!`);
     }
+  }
+
+  /** Path A offer: refreshed each tick from the character's own stats. */
+  private resolveClassOffer(tick: number): void {
+    const rules = this.classRules;
+    if (!rules) return;
+    const before = this.state.classOffer;
+    const offer = this.state.classChoicePending
+      ? []
+      : eligibleClasses(this.state.progress.stats, this.state.characterClass, rules);
+    const grew = offer.some((id) => !before.includes(id));
+    this.state.classOffer = offer;
+    if (grew) {
+      const names = offer.map((id) => classDef(rules, id).name).join(', ');
+      this.notify(
+        tick,
+        offer.length > 1 ? `Classes unlocked: choose one (${names})` : `Class unlocked: ${names}`,
+      );
+    }
+  }
+
+  private applyClassCommand(command: Queued, tick: number): boolean {
+    const rules = this.classRules;
+    if (command.type === 'use-skill') {
+      this.useSkill(command.slot, tick);
+      return true;
+    }
+    if (command.type === 'set-extra-skill-unlock') {
+      this.state.extraSkillsUnlocked = command.enabled;
+      return true;
+    }
+    if (command.type === 'spawn-class-change') {
+      if (isRarityId(command.rarity)) {
+        this.loot?.spawnClassChange(this.lootSlice(), tick, this.state.player, command.rarity);
+      }
+      return true;
+    }
+    if (!rules) return false;
+    if (command.type === 'unlock-class') {
+      if (!isClassId(command.classId) || this.state.characterClass) return true;
+      if (this.state.classChoicePending) return true;
+      const offer = eligibleClasses(this.state.progress.stats, null, rules);
+      if (!offer.includes(command.classId)) return true;
+      const rarity = rollClassRarity(this.rng, rules, null, this.loot?.forcedRarity ?? null);
+      this.setClass({ id: command.classId, rarity }, tick);
+      return true;
+    }
+    if (command.type === 'choose-class') {
+      if (!isClassId(command.classId) || this.state.characterClass) return true;
+      if (!this.state.classChoicePending) return true;
+      const rarity = rollClassRarity(
+        this.rng,
+        rules,
+        rules.questRarities,
+        this.loot?.forcedRarity ?? null,
+      );
+      this.state.classChoicePending = false;
+      this.setClass({ id: command.classId, rarity }, tick);
+      return true;
+    }
+    if (command.type === 'set-class') {
+      if (command.classId === null || !isClassId(command.classId)) {
+        this.setClass(null, tick);
+        return true;
+      }
+      const rarity =
+        command.rarity !== undefined && isRarityId(command.rarity)
+          ? command.rarity
+          : rollClassRarity(this.rng, rules, null, this.loot?.forcedRarity ?? null);
+      this.state.classChoicePending = false;
+      this.setClass({ id: command.classId, rarity }, tick);
+      return true;
+    }
+    return false;
+  }
+
+  private setClass(next: CharacterClass | null, tick: number): void {
+    const rules = this.classRules;
+    this.state.characterClass = next;
+    this.session?.clearSkillCooldowns(this.slice());
+    this.syncClassStats();
+    this.state.classOffer = [];
+    if (next && rules) {
+      this.notify(
+        tick,
+        `You are now a ${rarityLabel(next.rarity)} ${classDef(rules, next.id).name}`,
+      );
+    } else {
+      this.notify(tick, 'You are classless');
+    }
+  }
+
+  private syncClassStats(): void {
+    const rules = this.classRules;
+    if (!rules || !this.session) return;
+    this.session.setClassStats(this.slice(), classBonusStats(this.state.characterClass, rules));
+  }
+
+  private useSkill(slotIndex: 0 | 1 | 2, tick: number): void {
+    const rules = this.classRules;
+    const session = this.session;
+    if (!rules || !session || !this.state.vitals.alive) return;
+    const slot = skillSlots(this.state.characterClass, rules, this.state.extraSkillsUnlocked)[
+      slotIndex
+    ];
+    if (!slot) return;
+    if (!slot.unlocked) {
+      this.notify(tick, `${slot.skill.name} needs a Legendary or higher class`);
+      return;
+    }
+    const used = session.useSkill(
+      this.slice(),
+      slot.skill,
+      tick,
+      this.bodyRadius,
+      this.currentBlockers(),
+      this.currentBounds(),
+      (next) => {
+        this.state.player = next;
+      },
+    );
+    if (used) this.state.lastSkill = { skillId: slot.skill.id, tick };
+  }
+
+  /** Bag items that can be used. Today that is only the Class Change item. */
+  private useItem(itemId: string, tick: number): void {
+    const loot = this.loot;
+    const lootRules = this.lootRules();
+    if (!loot || !lootRules || !this.state.vitals.alive) return;
+    const item = this.state.items.find((candidate) => candidate.instanceId === itemId);
+    if (!item || !isClassChangeItem(lootRules, item)) return;
+    if (!this.state.characterClass) {
+      this.notify(tick, CLASSLESS_CLASS_CHANGE);
+      return;
+    }
+    loot.consume(this.lootSlice(), item.instanceId);
+    // Level, stats, gear, and quest progress stay. The special class quest
+    // reopens if it was done, so a classless player can earn it again.
+    if (this.questRules) {
+      this.state.quests = reopenClassQuest(this.state.quests, this.questRules.quests);
+    }
+    this.setClass(null, tick);
+  }
+
+  private lootRules(): LootRules | undefined {
+    return this.loot?.getRules();
   }
 
   private notify(tick: number, text: string): void {

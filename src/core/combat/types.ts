@@ -16,6 +16,8 @@ export interface Vitals {
   iframesUntil: number;
   hurtUntil: number;
   cooldownUntil: { melee: number; magic: number; ranged: number; dodge: number };
+  /** Class skills: the tick each skill id may be used again. */
+  skillReadyAt: Record<string, number>;
 }
 
 export interface MonsterActor {
@@ -51,6 +53,38 @@ export interface MonsterActor {
   xp: number;
   /** Present only on the dungeon boss. Ordinary monsters use the camp AI. */
   boss?: BossState;
+  /** Shield Bash: no movement and no attack before this tick. */
+  stunnedUntil?: number;
+  /** Frost Nova: movement is multiplied by slowFactor before this tick. */
+  slowUntil?: number;
+  slowFactor?: number;
+}
+
+/** A delayed skill hit on an area (Whirlwind pulses, Arrow Rain, Meteor). */
+export interface SkillEffect {
+  id: string;
+  skillId: string;
+  zoneId: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** Whirlwind: the area is centred on the player when it lands. */
+  followPlayer: boolean;
+  landTick: number;
+  scaled: number;
+  crit: boolean;
+}
+
+/** What the renderer draws for a skill: a burst or a marked area that is about to land. */
+export interface SkillFx {
+  id: string;
+  skillId: string;
+  zoneId: string;
+  x: number;
+  y: number;
+  radius: number;
+  startTick: number;
+  untilTick: number;
 }
 
 export type BossAttackId = 'cleave' | 'slam' | 'spikes';
@@ -202,6 +236,8 @@ export interface ProjectileActor {
   ttl: number;
   originX: number;
   originY: number;
+  /** Set when a class skill fired it (Multi-Shot, Roll Back, Fireball). */
+  skillId?: string;
 }
 
 export interface CombatFeedback {
@@ -311,6 +347,8 @@ export interface CombatOptions {
   spawnSalt: number;
   spawnGridStep: number;
   boss?: BossDef;
+  /** Stun and slow on the boss last this share of their length. Default 1. */
+  bossStatusMultiplier?: number;
 }
 
 export function dormantVitals(): Vitals {
@@ -327,6 +365,7 @@ export function dormantVitals(): Vitals {
     iframesUntil: 0,
     hurtUntil: 0,
     cooldownUntil: { melee: 0, magic: 0, ranged: 0, dodge: 0 },
+    skillReadyAt: {},
   };
 }
 

@@ -1189,6 +1189,20 @@ export const contentSchema = z
         message: 'the catalog needs a heal-on-kill passive',
       });
     }
+    const monsterIds = new Set<string>(content.monsters.types.map((monster) => monster.id));
+    for (const quest of content.quests.quests) {
+      if (quest.kind !== 'class' && quest.kind !== 'town') continue;
+      const { kind, target } = quest.objective;
+      const known =
+        kind === 'kill'
+          ? monsterIds.has(target)
+          : kind === 'dungeon'
+            ? target === content.boss.id
+            : target === 'herb';
+      if (!known) {
+        context.addIssue({ code: 'custom', message: `${quest.id} targets unknown ${target}` });
+      }
+    }
   });
 
 export type ContentFileBundle = z.infer<typeof contentSchema>;

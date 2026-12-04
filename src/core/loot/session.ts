@@ -2,6 +2,7 @@ import type { Vec } from '../world/types.ts';
 import { addItem, bagCount, equipItem, removeItem, unequipItem } from './inventory.ts';
 import {
   colorHexToNumber,
+  createClassChangeItem,
   dropAnnouncement,
   emptyGearMods,
   gearModsFrom,
@@ -25,6 +26,18 @@ import {
 import type { SeededRng } from '../rng.ts';
 
 const BOSS_DROP_SPREAD = 1.1;
+
+/** Ground items kept in a save. Older ones beyond this are left out. */
+export const SAVED_GROUND_LIMIT = 64;
+
+/** A ground item as it is saved: where it lies and how long it has left. */
+export interface SavedGroundItem {
+  zoneId: string;
+  x: number;
+  y: number;
+  item: ItemInstance;
+  ticksLeft: number;
+}
 
 export interface LootSlice {
   zoneId: string;
@@ -64,6 +77,10 @@ export class LootSession {
   constructor(rules: LootRules, rng: SeededRng) {
     this.rules = rules;
     this.rng = rng;
+  }
+
+  getRules(): LootRules {
+    return this.rules;
   }
 
   setPlacer(placer: DropPlacer | null): void {
@@ -150,6 +167,52 @@ export class LootSession {
       nextId: () => this.nextItemId(),
     });
     this.giveOrDrop(slice, tick, player, item, 'Quest reward');
+  }
+
+  /** The town quest's Class Change: into the bag (the turn-in already checked for room). */
+  grantClassChange(slice: LootSlice, tick: number, player: Vec, rarity: RarityId): void {
+    const item = createClassChangeItem(this.rules, this.nextItemId(), rarity);
+    this.giveOrDrop(slice, tick, player, item, 'Quest reward');
+  }
+
+  /** Debug: a Class Change item on the ground at the player's feet. */
+  spawnClassChange(slice: LootSlice, tick: number, player: Vec, rarity: RarityId): void {
+    const item = createClassChangeItem(this.rules, this.nextItemId(), rarity);
+    this.placeGround(slice, tick, slice.zoneId, this.place(slice.zoneId, player, player), item);
+  }
+
+  /** Removes a used consumable from the bag. */
+  consume(slice: LootSlice, instanceId: string): void {
+    const next = removeItem({ items: slice.items, equipment: slice.equipment }, instanceId);
+    slice.items = next.items;
+    slice.equipment = next.equipment;
+  }
+
+  /** Ground items for a save, newest last, each with its remaining lifetime. */
+  groundForSave(slice: LootSlice, tick: number): SavedGroundItem[] {
+    const life = this.rules.dropLifetimeTicks;
+    return slice.ground
+      .map((drop) => ({
+        zoneId: drop.zoneId,
+        x: drop.x,
+        y: drop.y,
+        item: structuredClone(drop.item),
+        ticksLeft: Math.max(0, life - (tick - drop.spawnedTick)),
+      }))
+      .filter((drop) => drop.ticksLeft > 0)
+      .slice(-SAVED_GROUND_LIMIT);
+  }
+
+  /**
+   * Puts saved ground items back with the lifetime they had left. Call after
+   * restore(): ids are taken from the restored item serial.
+   */
+  restoreGround(slice: LootSlice, saved: readonly SavedGroundItem[], tick: number): void {
+    const life = this.rules.dropLifetimeTicks;
+    for (const drop of saved.slice(-SAVED_GROUND_LIMIT)) {
+      const left = Math.min(life, Math.max(1, Math.floor(drop.ticksLeft)));
+      this.placeGround(slice, tick - (life - left), drop.zoneId, drop, structuredClone(drop.item));
+    }
   }
 
   /** An info toast (quest progress, boss phase). */

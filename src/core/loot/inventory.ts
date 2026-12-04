@@ -30,6 +30,8 @@ export function addItem(
 export function equipItem(state: InventoryState, instanceId: string): InventoryState {
   const item = state.items.find((candidate) => candidate.instanceId === instanceId);
   if (!item) throw new Error('unknown item');
+  // A consumable (Class Change) is used, never worn.
+  if (item.slot === 'consumable') return state;
   return {
     items: state.items,
     equipment: { ...state.equipment, [item.slot]: item.instanceId },

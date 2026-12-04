@@ -258,8 +258,10 @@ describe('dungeon boss', () => {
     expect(boss(sim.getState()).hp).toBe(bossDef.hp);
   });
 
-  it('rolls boss loot deterministically with a rarity floor and no class change', () => {
+  it('rolls boss loot deterministically with a rarity floor and a 5% Epic+ Class Change', () => {
     const rules = lootRulesFromContent(content);
+    expect(rules.classChangeEnabled).toBe(true);
+    expect(rules.classChangeBossChance).toBe(500);
     const roll = (seed: number) => {
       let serial = 0;
       return rollBossLoot({
@@ -272,14 +274,27 @@ describe('dungeon boss', () => {
       });
     };
     expect(roll(3)).toEqual(roll(3));
-    for (let seed = 1; seed <= 200; seed += 1) {
+    let classChanges = 0;
+    const trials = 4000;
+    for (let seed = 1; seed <= trials; seed += 1) {
       const items = roll(seed);
-      expect(items).toHaveLength(2);
-      for (const item of items) {
+      const gear = items.filter((item) => item.baseId !== 'class-change');
+      expect(gear).toHaveLength(2);
+      for (const item of gear) {
         expect(RARITY_IDS.indexOf(item.rarity)).toBeGreaterThanOrEqual(RARITY_IDS.indexOf('rare'));
-        expect(item.baseId).not.toBe('class-change');
+      }
+      const extra = items.filter((item) => item.baseId === 'class-change');
+      expect(extra.length).toBeLessThanOrEqual(1);
+      for (const item of extra) {
+        classChanges += 1;
+        expect(item.slot).toBe('consumable');
+        expect(item.lines).toEqual([]);
+        expect(item.passive).toBeNull();
+        expect(RARITY_IDS.indexOf(item.rarity)).toBeGreaterThanOrEqual(RARITY_IDS.indexOf('epic'));
       }
     }
+    // 5% of 4000 is 200; sigma is about 13.8.
+    expect(Math.abs(classChanges - trials * 0.05)).toBeLessThan(70);
     expect(
       rollBossLoot({
         rules,

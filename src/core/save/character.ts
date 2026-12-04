@@ -171,22 +171,26 @@ export const SAVE_LIMITS = {
   quests: 32,
 } as const;
 
+/**
+ * A whole-number counter clamped into 0..limit. Any number is accepted,
+ * including fractions and values past 2^53 such as 1e308 (which `int()`
+ * would reject and so throw the whole save away): it is floored, then
+ * clamped. NaN and -Infinity load as 0. Only a non-number is corrupt.
+ */
+export function clampCounter(value: number, limit: number): number {
+  if (Number.isNaN(value)) return 0;
+  return Math.min(limit, Math.max(0, Math.floor(value)));
+}
+
+const clampedInt = (limit: number) => z.number().transform((value) => clampCounter(value, limit));
+
 const questEntrySchema = z
   .object({
     id: z.string().min(1).max(64),
     status: z.enum(QUEST_STATUSES),
-    progress: z
-      .number()
-      .int()
-      .transform((value) => Math.min(SAVE_LIMITS.questProgress, Math.max(0, value))),
+    progress: clampedInt(SAVE_LIMITS.questProgress),
   })
   .strict();
-
-const clampedInt = (limit: number) =>
-  z
-    .number()
-    .int()
-    .transform((value) => Math.min(limit, Math.max(0, value)));
 
 const version5Fields = {
   ...version4Fields,

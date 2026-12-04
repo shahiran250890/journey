@@ -10,8 +10,8 @@ export interface SaveStoreOptions<T> {
   backupNewerKey?: string;
   /**
    * When a record cannot be read (bad shape, failed migration, or rejected by
-   * the parser), copy it here before the caller starts fresh, so the next
-   * autosave does not destroy the only copy. Overwrites an older backup.
+   * the parser), copy it here at once, during the load that found it, before
+   * the caller starts fresh. Overwrites an older backup.
    */
   backupCorruptKey?: string;
 }
@@ -75,6 +75,13 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
     },
     async clear(slotId) {
       await options.backend.delete(slotId);
+    },
+    async quarantine(slotId) {
+      if (!options.backupCorruptKey) return false;
+      const raw = await options.backend.get(slotId);
+      if (raw == null) return false;
+      await options.backend.set(options.backupCorruptKey, raw);
+      return true;
     },
   };
 }

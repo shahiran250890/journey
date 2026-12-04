@@ -55,12 +55,18 @@ async function main(): Promise<void> {
         rewriteSave =
           loaded.repaired || canonicalJson(loaded.save) !== canonicalJson(simulation.toSave());
       } catch (error) {
+        // It parsed but could not be used: copy it aside now, then start fresh.
         console.warn('Save is corrupt. Starting a fresh character.', error);
+        await save.quarantine?.(CHARACTER_SLOT);
         simulation.resetToNewCharacter();
         setSaveNotice(CORRUPT_SAVE_MESSAGE);
+        rewriteSave = true;
       }
     } else if (loaded.kind === 'corrupt') {
+      // The store already copied the record to the corrupt slot during the
+      // load. Replace the unreadable slot with the new character straight away.
       setSaveNotice(CORRUPT_SAVE_MESSAGE);
+      rewriteSave = true;
     } else if (loaded.kind === 'newer') {
       setSaveNotice(NEWER_SAVE_MESSAGE);
       autosave.pause();
@@ -145,7 +151,12 @@ async function main(): Promise<void> {
           throw new Error('No save to load.');
         }
         setSaveNotice(null);
-        simulation.restore(data.save);
+        try {
+          simulation.restore(data.save);
+        } catch (error) {
+          await save.quarantine?.(CHARACTER_SLOT);
+          throw error;
+        }
         autosave.baseline();
         if (data.repaired) await autosave.saveNow();
       },

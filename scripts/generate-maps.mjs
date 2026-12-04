@@ -1058,15 +1058,51 @@ function fillUnreachableLand(ground, props, blocked, seeds) {
   }
 }
 
+/** True when this tile and all eight neighbours are open land: a 3x3 clear block. */
+function wideOpen(ground, blocked, x, y) {
+  for (let dy = -1; dy <= 1; dy += 1) {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      if (landBlocked(ground, blocked, x + dx, y + dy)) return false;
+    }
+  }
+  return true;
+}
+
+/** Tiles reachable from `start` stepping only through wide-open tiles (two-tile clearance). */
+function wideReach(ground, blocked, start) {
+  const seen = new Set([`${start.x},${start.y}`]);
+  const queue = [start];
+  for (let index = 0; index < queue.length; index += 1) {
+    const { x, y } = queue[index];
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const next = { x: x + dx, y: y + dy };
+      const key = `${next.x},${next.y}`;
+      if (seen.has(key) || !wideOpen(ground, blocked, next.x, next.y)) continue;
+      seen.add(key);
+      queue.push(next);
+    }
+  }
+  return seen;
+}
+
 /** Quest herbs grow on open grass off the road: every neighbour is open land,
- * away from camps, and at least four tiles from each other. Deterministic. */
-function pickHerbSpots(ground, blocked, zones, count) {
+ * away from camps, and at least four tiles from each other. The way in from
+ * the road is at least two tiles wide all along (no diagonal squeeze), so the
+ * herb is reachable from every spawn with two-tile clearance. Deterministic. */
+function pickHerbSpots(ground, blocked, zones, count, roadStart) {
   const height = ground.length;
   const width = ground[0].length;
+  const reachable = wideReach(ground, blocked, roadStart);
   const candidates = [];
   for (let y = 1; y < height - 1; y += 1) {
     for (let x = 1; x < width - 1; x += 1) {
       if (ground[y][x] === 'path' || ground[y][x] === 'spawn') continue;
+      if (!reachable.has(`${x},${y}`)) continue;
       let open = true;
       for (let dy = -1; dy <= 1 && open; dy += 1) {
         for (let dx = -1; dx <= 1 && open; dx += 1) {
@@ -1084,11 +1120,15 @@ function pickHerbSpots(ground, blocked, zones, count) {
   }
   candidates.sort((a, b) => a.order - b.order);
   const picked = [];
-  for (const spot of candidates) {
-    if (picked.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) >= 4)) {
-      picked.push(spot);
+  // Four tiles apart where the open ground allows it, a little closer otherwise.
+  for (const spacing of [4, 3.5, 3]) {
+    for (const spot of candidates) {
+      if (picked.length === count) break;
+      if (picked.includes(spot)) continue;
+      if (picked.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) >= spacing)) {
+        picked.push(spot);
+      }
     }
-    if (picked.length === count) break;
   }
   if (picked.length < count) throw new Error(`only ${picked.length} herb spots`);
   return picked.map(({ x, y }) => ({ x, y }));
@@ -1226,7 +1266,7 @@ function overworld() {
     [30, 11],
     [33, 10],
   ]);
-  const herbs = pickHerbSpots(ground, blocked, zones, 8);
+  const herbs = pickHerbSpots(ground, blocked, zones, 8, { x: 18, y: 14 });
   const map = buildMap('overworld', ground, props, blocked, (rows) => [
     {
       draworder: 'topdown',

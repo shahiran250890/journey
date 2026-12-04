@@ -4,7 +4,7 @@ import { combatOptionsFromContent } from '../combat/setup.ts';
 import { loadShippedContent } from '../content/shipped.ts';
 import { lootRulesFromContent } from '../loot/roll.ts';
 import { progressionRulesFromContent } from '../progression.ts';
-import { Simulation } from '../simulation.ts';
+import { BAG_FULL_TURN_IN, Simulation } from '../simulation.ts';
 import { parseTiledMap } from '../world/tiled.ts';
 import {
   abandonQuest,
@@ -118,6 +118,10 @@ describe('quest log transitions', () => {
     expect(log[1]).toEqual({ id: 'herbs', status: 'active', progress: 1 });
     log = abandonQuest(log, 'herbs') ?? log;
     expect(log[1]).toEqual({ id: 'herbs', status: 'available', progress: 0 });
+    // A ready quest cannot be abandoned: only the turn-in is left.
+    log = completeQuestObjective(log, defs, 'herbs') ?? log;
+    expect(log[1]?.status).toBe('ready');
+    expect(abandonQuest(log, 'herbs')).toBeNull();
   });
 
   it('never mutates the log it was given', () => {
@@ -264,5 +268,58 @@ describe('quests in the simulation', () => {
     expect(next.getState().gold).toBe(first.rewards.gold);
     expect(next.getState().quests).toEqual(sim.getState().quests);
     expect(next.getState().world).toEqual({ bossDefeated: true, bossKills: 1 });
+  });
+
+  it('blocks a turn-in while the bag is full instead of dropping the reward (QA p2)', () => {
+    const { sim, quests } = shippedWorld();
+    const wolves = quests.quests[0];
+    if (!wolves) throw new Error('missing quest');
+    // Exactly a bagful, so nothing waits on the ground to refill a freed slot.
+    for (let index = 0; index < sim.getState().lootCapacity; index += 1) {
+      sim.enqueue({ type: 'grant-loot' });
+      run(sim);
+    }
+    const full = sim.getState();
+    expect(full.items.length).toBe(full.lootCapacity);
+    expect(full.ground).toHaveLength(0);
+    expect(sim.bagHasRoom()).toBe(false);
+    sim.enqueue({ type: 'accept-quest', questId: wolves.id });
+    run(sim);
+    sim.enqueue({ type: 'complete-quest', questId: wolves.id });
+    run(sim);
+    const groundBefore = sim.getState().ground.length;
+    sim.enqueue({ type: 'turn-in-quest', questId: wolves.id });
+    run(sim, 2);
+    const blocked = sim.getState();
+    expect(status(sim, wolves.id)).toBe('ready');
+    expect(blocked.ground.length).toBe(groundBefore);
+    expect(blocked.gold).toBe(0);
+    expect(blocked.notices.some((notice) => notice.text === BAG_FULL_TURN_IN)).toBe(true);
+
+    // Make room, then the turn-in pays out into the bag.
+    const spare = blocked.items.find(
+      (item) => !Object.values(blocked.equipment).includes(item.instanceId),
+    );
+    if (!spare) throw new Error('no bag item to drop');
+    sim.enqueue({ type: 'drop-item', instanceId: spare.instanceId });
+    run(sim);
+    expect(sim.bagHasRoom()).toBe(true);
+    const bagBefore = sim.getState().items.length;
+    sim.enqueue({ type: 'turn-in-quest', questId: wolves.id });
+    run(sim);
+    expect(status(sim, wolves.id)).toBe('done');
+    expect(sim.getState().items.length).toBe(bagBefore + 1);
+    expect(sim.getState().gold).toBe(wolves.rewards.gold);
+  });
+
+  it('ignores an abandon on a ready quest', () => {
+    const { sim, quests } = shippedWorld();
+    const wolves = quests.quests[0];
+    if (!wolves) throw new Error('missing quest');
+    sim.enqueue({ type: 'complete-quest', questId: wolves.id });
+    run(sim);
+    sim.enqueue({ type: 'abandon-quest', questId: wolves.id });
+    run(sim);
+    expect(status(sim, wolves.id)).toBe('ready');
   });
 });

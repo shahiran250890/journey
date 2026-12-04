@@ -3,6 +3,7 @@ import { progressionRulesFromContent } from '../progression.ts';
 import { loadShippedContent } from '../content/shipped.ts';
 import {
   CHARACTER_SAVE_VERSION,
+  CORRUPT_SAVE_BACKUP_SLOT,
   NEWER_SAVE_BACKUP_SLOT,
   SAVE_LIMITS,
   characterMigrations,
@@ -345,5 +346,33 @@ describe('character save versions 5 and 6', () => {
     expect(() =>
       parseCharacterSave({ ...save, quests: [{ id: 'a', status: 'won', progress: 0 }] }, rules),
     ).toThrow();
+  });
+
+  it('reports a save with duplicate quest ids as corrupt and keeps a copy of it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const backend = createMemoryKeyValueStore();
+    const record = {
+      version: 6,
+      data: {
+        ...freshCharacterSave(),
+        quests: [
+          { id: 'example-slay-wolves', status: 'active', progress: 3 },
+          { id: 'example-slay-wolves', status: 'done', progress: 10 },
+        ],
+      },
+    };
+    await backend.set('slot-1', record);
+    const withBackup = createSaveStore({
+      backend,
+      version: CHARACTER_SAVE_VERSION,
+      migrations: characterMigrations,
+      parse: (data) => parseCharacterSave(data, rules),
+      backupNewerKey: NEWER_SAVE_BACKUP_SLOT,
+      backupCorruptKey: CORRUPT_SAVE_BACKUP_SLOT,
+    });
+    expect(await readCharacterSlot(withBackup, 'slot-1')).toEqual({ kind: 'corrupt' });
+    expect(await backend.get(CORRUPT_SAVE_BACKUP_SLOT)).toEqual(record);
+    expect(await backend.get('slot-1')).toEqual(record);
+    warn.mockRestore();
   });
 });

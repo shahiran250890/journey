@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { QUEST, accept, debugButton, probe, start, step, talk } from './m5.helpers.ts';
 
-// Review screenshots for the Milestone 5 PR. Off by default: M5_SHOTS=1 turns it on.
+// Review screenshots for the Milestone 5 PRs. playwright.config.ts ignores this
+// file unless M5_SHOTS=1, so it never shows up as a skipped test.
 const outDir = process.env.M5_SHOTS_DIR ?? '/workspace/mmorpg';
-test.skip(!process.env.M5_SHOTS, 'set M5_SHOTS=1 to capture review screenshots');
 
 async function hideDebug(page: Page): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

@@ -25,7 +25,10 @@
         "status": "proposed",
         "xp": 120,
         "gold": 40,
-        "item": { "slot": "boots", "rarity": "rare" }
+        "item": {
+          "slot": "boots",
+          "rarity": "rare"
+        }
       }
     },
     {
@@ -41,7 +44,10 @@
         "status": "proposed",
         "xp": 100,
         "gold": 30,
-        "item": { "slot": "accessory", "rarity": "rare" }
+        "item": {
+          "slot": "accessory",
+          "rarity": "rare"
+        }
       }
     },
     {
@@ -57,7 +63,10 @@
         "status": "proposed",
         "xp": 300,
         "gold": 150,
-        "item": { "slot": "weapon", "rarity": "epic" }
+        "item": {
+          "slot": "weapon",
+          "rarity": "epic"
+        }
       }
     },
     {
@@ -66,16 +75,39 @@
       "requiresClassless": true,
       "playerChoosesClass": true,
       "rewardRarities": ["legendary", "mythical", "unique"],
-      "enabled": false,
-      "continuesIn": "M6"
+      "enabled": true,
+      "status": "proposed",
+      "objective": {
+        "kind": "dungeon",
+        "target": "dungeon-boss",
+        "count": 1
+      },
+      "title": "The Calling",
+      "summary": "Prove yourself without a class: defeat the Cave Warden, then return to choose Warrior, Archer, or Mage at Legendary rarity or above. You must be classless to turn this in.",
+      "rewards": {
+        "xp": 0,
+        "gold": 0
+      }
     },
     {
       "id": "class-change-town-quest",
       "kind": "town",
       "oneTime": true,
       "guaranteedReward": "class-change",
-      "enabled": false,
-      "continuesIn": "M6"
+      "enabled": true,
+      "status": "proposed",
+      "objective": {
+        "kind": "kill",
+        "target": "bandit",
+        "count": 6
+      },
+      "title": "The Unbinding Stone",
+      "summary": "Drive off 6 bandits from their camp and Elder Maren will give you her only Unbinding Stone, a Class Change item. She has one, so this quest can be done once.",
+      "rewards": {
+        "xp": 80,
+        "gold": 20,
+        "itemRarity": "epic"
+      }
     }
   ]
 }

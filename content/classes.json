@@ -1,7 +1,7 @@
 {
   "multiThresholdChoice": "prompt",
   "classQuestRewardRarities": ["legendary", "mythical", "unique"],
-  "skillNumbers": "unagreed",
+  "skillNumbers": "proposed",
   "classlessSkills": [
     {
       "id": "basic-melee-attack",
@@ -21,41 +21,275 @@
       "kind": "attack",
       "style": "magic"
     },
-    { "id": "dodge", "name": "Dodge", "kind": "dodge" }
+    {
+      "id": "dodge",
+      "name": "Dodge",
+      "kind": "dodge"
+    }
   ],
   "classes": [
     {
       "id": "warrior",
-      "thresholds": { "STR": 60, "VIT": 40 },
+      "thresholds": {
+        "STR": 60,
+        "VIT": 40
+      },
       "baseSkillCount": 2,
       "extraSkillMinRarity": "legendary",
       "skills": [
-        { "id": "cleave", "name": "Cleave", "tier": "base", "effect": "AoE" },
-        { "id": "shield-bash", "name": "Shield Bash", "tier": "base", "effect": "stun" },
-        { "id": "whirlwind", "name": "Whirlwind", "tier": "extra", "minRarity": "legendary" }
-      ]
+        {
+          "id": "cleave",
+          "name": "Cleave",
+          "tier": "base",
+          "effect": "AoE"
+        },
+        {
+          "id": "shield-bash",
+          "name": "Shield Bash",
+          "tier": "base",
+          "effect": "stun"
+        },
+        {
+          "id": "whirlwind",
+          "name": "Whirlwind",
+          "tier": "extra",
+          "minRarity": "legendary"
+        }
+      ],
+      "name": "Warrior"
     },
     {
       "id": "archer",
-      "thresholds": { "AGI": 60, "DEX": 40 },
+      "thresholds": {
+        "AGI": 60,
+        "DEX": 40
+      },
       "baseSkillCount": 2,
       "extraSkillMinRarity": "legendary",
       "skills": [
-        { "id": "multi-shot", "name": "Multi-Shot", "tier": "base" },
-        { "id": "roll-back", "name": "Roll Back", "tier": "base", "effect": "dodge + shot" },
-        { "id": "arrow-rain", "name": "Arrow Rain", "tier": "extra", "minRarity": "legendary" }
-      ]
+        {
+          "id": "multi-shot",
+          "name": "Multi-Shot",
+          "tier": "base"
+        },
+        {
+          "id": "roll-back",
+          "name": "Roll Back",
+          "tier": "base",
+          "effect": "dodge + shot"
+        },
+        {
+          "id": "arrow-rain",
+          "name": "Arrow Rain",
+          "tier": "extra",
+          "minRarity": "legendary"
+        }
+      ],
+      "name": "Archer"
     },
     {
       "id": "mage",
-      "thresholds": { "INT": 60, "DEX": 40 },
+      "thresholds": {
+        "INT": 60,
+        "DEX": 40
+      },
       "baseSkillCount": 2,
       "extraSkillMinRarity": "legendary",
       "skills": [
-        { "id": "fireball", "name": "Fireball", "tier": "base" },
-        { "id": "frost-nova", "name": "Frost Nova", "tier": "base", "effect": "slow" },
-        { "id": "meteor", "name": "Meteor", "tier": "extra", "minRarity": "legendary" }
-      ]
+        {
+          "id": "fireball",
+          "name": "Fireball",
+          "tier": "base"
+        },
+        {
+          "id": "frost-nova",
+          "name": "Frost Nova",
+          "tier": "base",
+          "effect": "slow"
+        },
+        {
+          "id": "meteor",
+          "name": "Meteor",
+          "tier": "extra",
+          "minRarity": "legendary"
+        }
+      ],
+      "name": "Mage"
     }
-  ]
+  ],
+  "tuning": {
+    "status": "proposed",
+    "hotkeys": ["KeyQ", "KeyF", "KeyR"],
+    "thresholdStats": "character",
+    "classBonus": {
+      "warrior": {
+        "STR": 6,
+        "VIT": 4
+      },
+      "archer": {
+        "AGI": 6,
+        "DEX": 4
+      },
+      "mage": {
+        "INT": 6,
+        "DEX": 4
+      }
+    },
+    "rarityBonusMultipliers": {
+      "common": 1,
+      "rare": 1.25,
+      "epic": 1.5,
+      "legendary": 2,
+      "mythical": 2.5,
+      "unique": 3
+    },
+    "cosmetics": {
+      "classColors": {
+        "warrior": "#e0533c",
+        "archer": "#4fbf5a",
+        "mage": "#4f86f0"
+      },
+      "tiers": {
+        "common": {
+          "tint": 0.3,
+          "glow": 0,
+          "aura": 0
+        },
+        "rare": {
+          "tint": 0.4,
+          "glow": 0.35,
+          "aura": 0
+        },
+        "epic": {
+          "tint": 0.5,
+          "glow": 0.6,
+          "aura": 0
+        },
+        "legendary": {
+          "tint": 0.55,
+          "glow": 0.7,
+          "aura": 1
+        },
+        "mythical": {
+          "tint": 0.6,
+          "glow": 0.85,
+          "aura": 2
+        },
+        "unique": {
+          "tint": 0.65,
+          "glow": 1,
+          "aura": 3
+        }
+      }
+    },
+    "bossStatusMultiplier": 0.5,
+    "skills": {
+      "cleave": {
+        "kind": "melee-area",
+        "baseDamage": 9,
+        "stat": "STR",
+        "statScale": 0.9,
+        "cooldownTicks": 60,
+        "reach": 0.9,
+        "radius": 1.3
+      },
+      "shield-bash": {
+        "kind": "melee-area",
+        "baseDamage": 6,
+        "stat": "STR",
+        "statScale": 0.5,
+        "cooldownTicks": 120,
+        "reach": 0.7,
+        "radius": 0.7,
+        "stunTicks": 30
+      },
+      "whirlwind": {
+        "kind": "pulses",
+        "baseDamage": 8,
+        "stat": "STR",
+        "statScale": 0.7,
+        "cooldownTicks": 200,
+        "radius": 2.0,
+        "pulses": 3,
+        "intervalTicks": 8,
+        "delayTicks": 0,
+        "range": 0,
+        "followPlayer": true
+      },
+      "multi-shot": {
+        "kind": "fan",
+        "baseDamage": 4,
+        "stat": "AGI",
+        "statScale": 0.5,
+        "cooldownTicks": 50,
+        "arrows": 5,
+        "spreadDegrees": 40,
+        "speedPerTick": 0.5,
+        "radius": 0.2,
+        "range": 9,
+        "lifetimeTicks": 20
+      },
+      "roll-back": {
+        "kind": "roll-shot",
+        "baseDamage": 6,
+        "stat": "AGI",
+        "statScale": 0.8,
+        "cooldownTicks": 120,
+        "distance": 2.2,
+        "iframeTicks": 10,
+        "speedPerTick": 0.55,
+        "radius": 0.22,
+        "range": 9,
+        "lifetimeTicks": 20
+      },
+      "arrow-rain": {
+        "kind": "pulses",
+        "baseDamage": 5,
+        "stat": "AGI",
+        "statScale": 0.5,
+        "cooldownTicks": 240,
+        "radius": 2.0,
+        "pulses": 4,
+        "intervalTicks": 8,
+        "delayTicks": 10,
+        "range": 8,
+        "followPlayer": false
+      },
+      "fireball": {
+        "kind": "bolt",
+        "baseDamage": 12,
+        "stat": "INT",
+        "statScale": 1.0,
+        "cooldownTicks": 50,
+        "speedPerTick": 0.32,
+        "radius": 0.4,
+        "splashRadius": 1.5,
+        "range": 9,
+        "lifetimeTicks": 30
+      },
+      "frost-nova": {
+        "kind": "nova",
+        "baseDamage": 5,
+        "stat": "INT",
+        "statScale": 0.4,
+        "cooldownTicks": 160,
+        "radius": 2.4,
+        "slowTicks": 60,
+        "slowFactor": 0.5
+      },
+      "meteor": {
+        "kind": "pulses",
+        "baseDamage": 30,
+        "stat": "INT",
+        "statScale": 1.8,
+        "cooldownTicks": 300,
+        "radius": 2.2,
+        "pulses": 1,
+        "intervalTicks": 1,
+        "delayTicks": 24,
+        "range": 8,
+        "followPlayer": false
+      }
+    }
+  }
 }

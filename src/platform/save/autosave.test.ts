@@ -22,6 +22,22 @@ describe('autosave triggers', () => {
     expect(autosaveTrigger(base, { ...base, quests: 'wolves:active|0' })).toBe('quest');
   });
 
+  it('saves at once on a class pick (either path) and on a Class Change', () => {
+    const classless = fingerprint(freshCharacterSave());
+    const pending = fingerprint({ ...freshCharacterSave(), classChoicePending: true });
+    const mage = fingerprint({
+      ...freshCharacterSave(),
+      class: { id: 'mage', rarity: 'legendary' },
+    });
+    // Path A: classless → a class.
+    expect(autosaveTrigger(classless, mage)).toBe('class');
+    // Path B: The Calling turned in (pending), then the pick.
+    expect(autosaveTrigger(classless, pending)).toBe('class');
+    expect(autosaveTrigger(pending, mage)).toBe('class');
+    // Class Change: back to classless.
+    expect(autosaveTrigger(mage, classless)).toBe('class');
+  });
+
   it('flushes on pagehide as well as beforeunload and a hidden tab', () => {
     const events: string[] = [];
     let interval = 0;

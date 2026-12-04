@@ -49,5 +49,33 @@
       "count": 3,
       "spread": 1.5
     }
+  },
+  "charge": {
+    "damage": 22,
+    "windupTicks": 16,
+    "recoverTicks": 12,
+    "cooldownTicks": 90,
+    "minRange": 3.5,
+    "maxRange": 9,
+    "laneRadius": 0.75,
+    "overshoot": 1.0,
+    "lead": 1.0,
+    "shockwave": {
+      "damage": 18,
+      "delayTicks": 12,
+      "radius": 2.2
+    }
+  },
+  "volley": {
+    "damage": 16,
+    "windupTicks": 16,
+    "intervalTicks": 10,
+    "count": 3,
+    "radius": 1.2,
+    "lead": 0.7,
+    "minRange": 3,
+    "maxRange": 9,
+    "cooldownTicks": 110,
+    "recoverTicks": 10
   }
 }

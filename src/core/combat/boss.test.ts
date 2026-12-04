@@ -12,6 +12,7 @@ import { bossPattern, freshBossState, nextBossAttack } from './boss.ts';
 import { bossFromContent, combatOptionsFromContent } from './setup.ts';
 import type { BossDef, MonsterActor } from './types.ts';
 import { contentSchema } from '../content/schema.ts';
+import { circleHitsAny } from '../world/collision.ts';
 
 const content = loadShippedContent();
 const external = {
@@ -24,6 +25,12 @@ const maps = ['town', 'overworld', 'dungeon'].map((name) =>
   parseTiledMap(JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')), external),
 );
 const bossDef = bossFromContent(content, maps).boss;
+
+function dungeon() {
+  const found = maps.find((map) => map.id === 'dungeon');
+  if (!found) throw new Error('no dungeon');
+  return found;
+}
 
 function world(seed = 11, patch: Partial<BossDef> = {}): Simulation {
   const combat = combatOptionsFromContent(content, maps);
@@ -412,5 +419,164 @@ describe('dungeon boss', () => {
     idle(again, 1);
     expect(again.getState().player.y).toBeCloseTo(20, 5);
     expect(boss(again.getState()).alive).toBe(true);
+  });
+  it('charges a player who keeps their distance: a marked lane, a rush, then a shockwave', () => {
+    if (!bossDef) throw new Error('no boss');
+    const sim = world();
+    engage(sim);
+    // Stand still five tiles south of the boss: inside charge range.
+    sim.enqueue({
+      type: 'teleport',
+      zoneId: 'dungeon',
+      x: bossDef.home.x,
+      y: bossDef.home.y + 5,
+    });
+    sim.tick();
+    waitFor(sim, (state) => state.telegraphs.some((mark) => mark.attack === 'charge'));
+    const state = sim.getState();
+    const lane = state.telegraphs.filter((mark) => mark.attack === 'charge');
+    const wave = state.telegraphs.find((mark) => mark.attack === 'shockwave');
+    if (!wave) throw new Error('no shockwave');
+    const charge = bossDef.charge;
+    expect(lane.length).toBeGreaterThan(1);
+    expect(new Set(lane.map((mark) => mark.group)).size).toBe(1);
+    expect(lane[0]?.landTick).toBe(lane[0]!.startTick + charge.windupTicks);
+    expect(wave.landTick).toBe(lane[0]!.landTick + charge.shockwave.delayTicks);
+    expect(wave.radius).toBe(charge.shockwave.radius);
+    const hp = state.vitals.hp;
+    waitFor(sim, (next) => next.tick >= lane[0]!.landTick);
+    // The rush lands once, however many lane circles cover the player.
+    const afterRush = sim.getState();
+    const rushHits = afterRush.feedback.filter(
+      (event) =>
+        event.kind === 'damage' &&
+        event.tick === lane[0]!.landTick &&
+        event.zoneId === 'dungeon' &&
+        event.x === afterRush.player.x,
+    );
+    expect(rushHits.length).toBeLessThanOrEqual(1);
+    expect(afterRush.vitals.hp).toBeLessThan(hp);
+    expect(hp - afterRush.vitals.hp).toBeLessThanOrEqual(charge.damage);
+    // It stopped where the lane ended, inside its leash.
+    const moved = boss(afterRush);
+    // One chase step may follow on the landing tick.
+    expect(Math.hypot(moved.x - wave.x, moved.y - wave.y)).toBeLessThan(0.2);
+    expect(Math.hypot(moved.x - bossDef.home.x, moved.y - bossDef.home.y)).toBeLessThanOrEqual(
+      bossDef.leashRadius,
+    );
+    expect(circleHitsAny(moved, bossDef.bodyRadius, dungeon().blockers)).toBe(false);
+  });
+
+  it('throws a boulder volley at range, one at a time, each marked ahead of the player', () => {
+    if (!bossDef) throw new Error('no boss');
+    const volley = bossDef.volley;
+    // Charge parked on a long cooldown so the volley is what we see.
+    const sim = world(11, {
+      charge: { ...bossDef.charge, cooldownTicks: 100_000, minRange: 50, maxRange: 60 },
+    });
+    engage(sim);
+    sim.enqueue({ type: 'teleport', zoneId: 'dungeon', x: bossDef.home.x, y: bossDef.home.y + 6 });
+    sim.tick();
+    waitFor(sim, (state) => state.telegraphs.some((mark) => mark.attack === 'boulder'));
+    const first = sim.getState().telegraphs.find((mark) => mark.attack === 'boulder');
+    if (!first) throw new Error('no boulder');
+    expect(first.landTick - first.startTick).toBe(volley.windupTicks);
+    expect(first.radius).toBe(volley.radius);
+    const thrown = new Set<string>();
+    const hp = sim.getState().vitals.hp;
+    for (
+      let tick = 0;
+      tick < volley.intervalTicks * volley.count + volley.windupTicks + 2;
+      tick += 1
+    ) {
+      for (const mark of sim.getState().telegraphs)
+        if (mark.attack === 'boulder') thrown.add(mark.id);
+      idle(sim, 1);
+    }
+    expect(thrown.size).toBe(volley.count);
+    // Standing still, every boulder lands on the player: a dodge covers one, not three.
+    expect(hp - sim.getState().vitals.hp).toBeGreaterThanOrEqual(volley.count * 5);
+  });
+
+  it('hits a bot that circles at 4.5 to 6.5 tiles and dodges every marked circle on cue (QA p9b)', () => {
+    if (!bossDef) throw new Error('no boss');
+    for (const hold of [4.5, 6.5]) {
+      const sim = world(5);
+      sim.enqueue({ type: 'set-level', level: 5 });
+      sim.tick();
+      sim.enqueue({
+        type: 'allocate',
+        points: { STR: 0, AGI: sim.getState().progress.unspent, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+      });
+      sim.tick();
+      sim.enqueue({ type: 'teleport', zoneId: 'dungeon', x: 10, y: 9 });
+      sim.tick();
+      let lastDodge = -99;
+      let hitsInPhaseOne = 0;
+      let hits = 0;
+      let lastHp = sim.getState().vitals.hp;
+      for (let tick = 0; tick < 6000; tick += 1) {
+        const state = sim.getState();
+        const warden = boss(state);
+        if (!warden.alive || !state.vitals.alive) break;
+        const dx = state.player.x - warden.x;
+        const dy = state.player.y - warden.y;
+        const distance = Math.hypot(dx, dy) || 1;
+        const rx = dx / distance;
+        const ry = dy / distance;
+        // Keep inside the hall, away from the four pillars.
+        let fx = 0;
+        let fy = 0;
+        const { x: px, y: py } = state.player;
+        if (px < 5) fx += (5 - px) * 1.2;
+        if (px > 15) fx -= (px - 15) * 1.2;
+        if (py < 4.5) fy += (4.5 - py) * 1.2;
+        if (py > 9.5) fy -= (py - 9.5) * 1.2;
+        for (const [qx, qy] of [
+          [4, 4],
+          [14, 4],
+          [4, 9],
+          [14, 9],
+        ] as const) {
+          const d = Math.hypot(px - qx - 0.5, py - qy - 0.5);
+          if (d < 2.2) {
+            fx += ((px - qx - 0.5) / d) * (2.2 - d) * 2;
+            fy += ((py - qy - 0.5) / d) * (2.2 - d) * 2;
+          }
+        }
+        let tx = -ry;
+        let ty = rx;
+        if (tx * fx + ty * fy < 0) {
+          tx = -tx;
+          ty = -ty;
+        }
+        const k = distance < hold ? (hold - distance) * 0.9 : -(distance - hold) * 0.25;
+        const mx = tx + fx + rx * k;
+        const my = ty + fy + ry * k;
+        const length = Math.hypot(mx, my) || 1;
+        sim.enqueue({ type: 'move', x: mx / length, y: my / length });
+        sim.enqueue({ type: 'aim', x: warden.x, y: warden.y });
+        sim.enqueue({ type: 'attack', style: 'ranged' });
+        const covered = state.telegraphs.some(
+          (mark) =>
+            Math.hypot(mark.x - px, mark.y - py) < mark.radius + 0.4 &&
+            mark.landTick - state.tick <= 9 &&
+            mark.landTick - state.tick >= 1,
+        );
+        if (covered && state.tick - lastDodge >= 24) {
+          sim.enqueue({ type: 'dodge' });
+          lastDodge = state.tick;
+        }
+        sim.tick();
+        const hp = sim.getState().vitals.hp;
+        if (hp < lastHp) {
+          hits += 1;
+          if (warden.boss?.phase === 1) hitsInPhaseOne += 1;
+        }
+        lastHp = hp;
+      }
+      expect(hits, `hold ${hold}`).toBeGreaterThan(0);
+      expect(hitsInPhaseOne, `hold ${hold} phase one`).toBeGreaterThan(0);
+    }
   });
 });

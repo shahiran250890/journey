@@ -814,13 +814,21 @@ export class WorldScene extends Phaser.Scene {
       if (telegraph.zoneId !== state.zoneId) continue;
       const span = Math.max(1, telegraph.landTick - telegraph.startTick);
       const charge = Math.max(0, Math.min(1, (state.tick - telegraph.startTick) / span));
+      // The charge lane is amber and the boulders ochre, so a rush reads as a
+      // line and a volley as separate stones; everything else is red.
+      const base =
+        telegraph.attack === 'charge'
+          ? 0xff7a1a
+          : telegraph.attack === 'boulder'
+            ? 0xd98a2b
+            : 0xff3a2a;
       fillCircle(
         graphics,
         telegraph.x,
         telegraph.y,
         telegraph.radius,
         this.metrics,
-        0xff3a2a,
+        base,
         0.18 + charge * 0.42,
       );
       fillCircle(

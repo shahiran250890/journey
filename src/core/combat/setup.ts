@@ -92,6 +92,8 @@ export function bossFromContent(
           slam: { ...boss.attacks.slam },
           spikes: { ...boss.attacks.spikes, reach: 0 },
         },
+        charge: { ...boss.charge, shockwave: { ...boss.charge.shockwave } },
+        volley: { ...boss.volley },
       },
     };
   }

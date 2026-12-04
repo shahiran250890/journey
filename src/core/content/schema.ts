@@ -391,6 +391,46 @@ const bossSchema = z
           .strict(),
       })
       .strict(),
+    charge: z
+      .object({
+        damage: z.number().positive(),
+        windupTicks: z.number().int().positive(),
+        recoverTicks: z.number().int().nonnegative(),
+        cooldownTicks: z.number().int().positive(),
+        minRange: z.number().positive(),
+        maxRange: z.number().positive(),
+        laneRadius: z.number().positive(),
+        overshoot: z.number().nonnegative(),
+        lead: z.number().min(0).max(1.5),
+        shockwave: z
+          .object({
+            damage: z.number().positive(),
+            delayTicks: z.number().int().positive(),
+            radius: z.number().positive(),
+          })
+          .strict(),
+      })
+      .strict()
+      .refine((charge) => charge.maxRange > charge.minRange, {
+        message: 'charge maxRange must be above minRange',
+      }),
+    volley: z
+      .object({
+        damage: z.number().positive(),
+        windupTicks: z.number().int().positive(),
+        intervalTicks: z.number().int().positive(),
+        count: z.number().int().positive().max(8),
+        radius: z.number().positive(),
+        lead: z.number().min(0).max(1.5),
+        minRange: z.number().positive(),
+        maxRange: z.number().positive(),
+        cooldownTicks: z.number().int().positive(),
+        recoverTicks: z.number().int().nonnegative(),
+      })
+      .strict()
+      .refine((volley) => volley.maxRange > volley.minRange, {
+        message: 'volley maxRange must be above minRange',
+      }),
   })
   .strict();
 

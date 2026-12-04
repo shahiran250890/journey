@@ -54,6 +54,7 @@ export function combatOptionsFromContent(
     camps,
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,
+    bossStatusMultiplier: content.classes.tuning.bossStatusMultiplier,
     ...bossFromContent(content, maps),
   };
 }

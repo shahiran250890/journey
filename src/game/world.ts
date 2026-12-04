@@ -2,6 +2,7 @@ import dungeon from '../../content/maps/dungeon.tmj';
 import overworld from '../../content/maps/overworld.tmj';
 import tileset from '../../content/maps/journey-iso.tsj';
 import town from '../../content/maps/town.tmj';
+import { classRulesFromContent } from '../core/classes/rules.ts';
 import { combatOptionsFromContent } from '../core/combat/setup.ts';
 import type { ContentBundle } from '../core/content/load.ts';
 import { lootRulesFromContent } from '../core/loot/roll.ts';
@@ -26,5 +27,6 @@ export function createJourneySimulation(content: ContentBundle, seed: number): S
     progression: progressionRulesFromContent(content.progression, content.combat.feedbackTicks),
     loot: lootRulesFromContent(content),
     quests: questRulesFromContent(content, maps),
+    classes: classRulesFromContent(content),
   });
 }

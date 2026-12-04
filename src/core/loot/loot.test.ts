@@ -447,6 +447,61 @@ describe('gear limits', () => {
     expect(state.items).toHaveLength(rules.capacity + 1);
   });
 
+  it('caps live ground items at 64 by fading the oldest, never a Class Change (M6 QA)', () => {
+    const sim = arena();
+    for (let index = 0; index < rules.capacity; index += 1) {
+      give(sim, 'accessory', 'common', 'lucky-charm');
+    }
+    sim.enqueue({ type: 'spawn-class-change', rarity: 'epic' });
+    sim.tick();
+    const stone = sim.getState().ground.find((drop) => drop.item.baseId === 'class-change');
+    if (!stone) throw new Error('no Class Change on the ground');
+    for (let index = 0; index < 70; index += 1) {
+      sim.enqueue({
+        type: 'spawn-item',
+        rarity: 'common',
+        slot: 'accessory',
+        baseId: 'lucky-charm',
+      });
+      sim.tick();
+    }
+    const ground = sim.getState().ground;
+    expect(ground).toHaveLength(64);
+    expect(ground.some((drop) => drop.item.instanceId === stone.item.instanceId)).toBe(true);
+    expect(
+      sim
+        .getState()
+        .notices.some((notice) => /^Too many drops on the ground: .+ faded$/.test(notice.text)),
+    ).toBe(true);
+    // The newest drop is always kept.
+    const newest = Math.max(...ground.map((drop) => drop.spawnedTick));
+    expect(newest).toBe(sim.getState().tick);
+  });
+
+  it('drops saved ground items that sit in a wall or off the map on restore (M6 QA)', () => {
+    const wall = { kind: 'aabb' as const, minX: 8, minY: 8, maxX: 10, maxY: 10 };
+    const sim = arena({}, [wall]);
+    const item = (index: number) =>
+      createGearItem({
+        instanceId: `item-${index}`,
+        base: rules.bases.find((base) => base.id === 'lucky-charm')!,
+        rarity: 'common',
+        rules,
+        rng: new SeededRng(1),
+      });
+    const save = {
+      ...freshCharacterSave(),
+      nextItemSerial: 10,
+      ground: [
+        { zoneId: 'field', x: 2, y: 2, item: item(1), ticksLeft: 500 },
+        { zoneId: 'field', x: 9, y: 9, item: item(2), ticksLeft: 500 },
+        { zoneId: 'field', x: 30, y: 3, item: item(3), ticksLeft: 500 },
+      ],
+    };
+    sim.restore(parseCharacterSave(save, progression));
+    expect(sim.getState().ground.map((drop) => drop.item.instanceId)).toEqual(['item-1']);
+  });
+
   it('clamps worn-gear totals even when items bypass the save', () => {
     const mods = gearModsFrom(
       [

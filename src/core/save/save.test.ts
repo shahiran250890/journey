@@ -528,6 +528,80 @@ describe('character save version 7', () => {
     expect(clampCounter(Infinity, 10)).toBe(10);
   });
 
+  it('migrates a version 7 save to a full mana bar and no cooldowns (M6 QA)', async () => {
+    const v7: Partial<ReturnType<typeof freshCharacterSave>> = {
+      ...freshCharacterSave(),
+      class: { id: 'warrior', rarity: 'rare' },
+    };
+    delete v7.mana;
+    delete v7.skillCooldowns;
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', { version: 7, data: { ...v7, revision: 7 } });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.save.revision).toBe(8);
+    // The bar is clamped to the real maximum when the game applies the save.
+    expect(loaded.save.mana).toBe(SAVE_LIMITS.mana);
+    expect(loaded.save.skillCooldowns).toEqual({});
+    expect(loaded.save.class).toEqual({ id: 'warrior', rarity: 'rare' });
+  });
+
+  it('round-trips mana and cooldowns, and clamps junk ones (M6 QA)', async () => {
+    const save = { ...freshCharacterSave(), mana: 12.5, skillCooldowns: { cleave: 40 } };
+    const backend = createMemoryKeyValueStore();
+    await store(backend).save('slot-1', save);
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.save).toEqual(save);
+
+    const many = Object.fromEntries(
+      Array.from({ length: 20 }, (_, index) => [`skill-${index}`, 10 + index]),
+    );
+    const junk = parseCharacterSave(
+      {
+        ...freshCharacterSave(),
+        mana: 1e308,
+        skillCooldowns: { ...many, huge: 1e308, gone: 0, negative: -5 },
+      },
+      rules,
+    );
+    expect(junk.mana).toBe(SAVE_LIMITS.mana);
+    const kept = Object.entries(junk.skillCooldowns);
+    expect(kept.length).toBe(SAVE_LIMITS.skillCooldowns);
+    for (const [, ticks] of kept) {
+      expect(ticks).toBeGreaterThan(0);
+      expect(ticks).toBeLessThanOrEqual(SAVE_LIMITS.skillCooldownTicks);
+    }
+    expect(junk.skillCooldowns.gone).toBeUndefined();
+    expect(junk.skillCooldowns.negative).toBeUndefined();
+    expect(parseCharacterSave({ ...freshCharacterSave(), mana: -3 }, rules).mana).toBe(0);
+    const huge = parseCharacterSave(
+      { ...freshCharacterSave(), skillCooldowns: { huge: 1e308 } },
+      rules,
+    );
+    expect(huge.skillCooldowns.huge).toBe(SAVE_LIMITS.skillCooldownTicks);
+  });
+
+  it('trims an oversized ground list to the newest 64 instead of rejecting it (M6 QA)', async () => {
+    const drops = Array.from({ length: 70 }, (_, index) => ({
+      zoneId: 'town',
+      x: 1,
+      y: 1,
+      item: { ...stone, instanceId: `item-${index + 1}` },
+      ticksLeft: 100,
+    }));
+    const backend = createMemoryKeyValueStore();
+    await backend.set('slot-1', {
+      version: 8,
+      data: { ...freshCharacterSave(), ground: drops, nextItemSerial: 80 },
+    });
+    const loaded = await readCharacterSlot(store(backend), 'slot-1');
+    if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
+    expect(loaded.save.ground).toHaveLength(64);
+    expect(loaded.save.ground[0]?.item.instanceId).toBe('item-7');
+    expect(loaded.save.ground.at(-1)?.item.instanceId).toBe('item-70');
+  });
+
   it('quarantine copies the raw record to the corrupt slot at once (QA leftover e)', async () => {
     const backend = createMemoryKeyValueStore();
     const record = { version: 8, data: { ...freshCharacterSave(), zoneId: 'nowhere' } };

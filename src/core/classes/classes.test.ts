@@ -405,6 +405,11 @@ describe('classes in the simulation', () => {
     reload.enqueue({ type: 'choose-class', classId: 'mage' });
     run(reload);
     expect(['legendary', 'mythical', 'unique']).toContain(reload.getState().characterClass?.rarity);
+
+    // A hand-edited pending choice without The Calling turned in is dropped.
+    const stray = shippedClassWorld().sim;
+    stray.restore({ ...shippedClassWorld().sim.toSave(), classChoicePending: true });
+    expect(stray.getState().classChoicePending).toBe(false);
   });
 });
 

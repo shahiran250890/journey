@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 interface Probe {
   tick: number;
@@ -128,16 +130,77 @@ test.describe('stuck-input fixes', () => {
   });
 });
 
-/** Hold keys after a canvas click so debug fields cannot steal WASD.
- * If y stalls, click the canvas again and re-press the keys. */
+/** First unblocked path tile due north of the slime camp, in tile space.
+ * The player has walked out when their y is inside that tile (y < tile + 1). */
+function slimeNorthExit(): { exitY: number; mouthY: number } {
+  const root = path.join(process.cwd(), 'content/maps');
+  const map = JSON.parse(readFileSync(path.join(root, 'overworld.tmj'), 'utf8')) as {
+    width: number;
+    tilesets: { firstgid: number }[];
+    layers: { name: string; type: string; data?: number[] }[];
+  };
+  const tileset = JSON.parse(readFileSync(path.join(root, 'journey-iso.tsj'), 'utf8')) as {
+    tiles: { id: number; image: string }[];
+  };
+  const firstgid = map.tilesets[0]?.firstgid ?? 1;
+  const idOf = (file: string) => {
+    const tile = tileset.tiles.find((entry) => entry.image.endsWith(file));
+    if (!tile) throw new Error(`tileset is missing ${file}`);
+    return firstgid + tile.id;
+  };
+  const pathGid = idOf('path.png');
+  const spawnGid = idOf('spawn-mark.png');
+  const ground = map.layers.find((layer) => layer.name === 'ground' && layer.data)?.data;
+  const collision = map.layers.find(
+    (layer) => layer.name === 'collision' && layer.type === 'tilelayer' && layer.data,
+  )?.data;
+  if (!ground || !collision) throw new Error('overworld is missing ground or collision');
+  const width = map.width;
+  // The test teleports into this pack; use its floor tiles, not another camp's.
+  const startX = 18;
+  const startY = 23;
+  const campXs: number[] = [];
+  const campYs: number[] = [];
+  for (let index = 0; index < ground.length; index += 1) {
+    if (ground[index] !== spawnGid || collision[index] !== 0) continue;
+    const x = index % width;
+    const y = Math.floor(index / width);
+    if (Math.abs(x - startX) <= 4 && Math.abs(y - startY) <= 4) {
+      campXs.push(x);
+      campYs.push(y);
+    }
+  }
+  if (campYs.length === 0) throw new Error('slime camp floor not found');
+  const column = Math.round(campXs.reduce((sum, x) => sum + x, 0) / campXs.length);
+  const campTop = Math.min(...campYs);
+  for (let y = campTop; y >= 0; y -= 1) {
+    const index = y * width + column;
+    if (collision[index] === 0 && ground[index] === pathGid) {
+      // exitY: first moment the player is on the road. mouthY: three tiles
+      // north of the pack, past the old 1-tile gap, used for the W-only walk.
+      return { exitY: y + 1, mouthY: campTop - 3 };
+    }
+  }
+  throw new Error(`no path tile due north of the slime camp on column ${column}`);
+}
+
+/** Hold keys after blurring debug fields. If y stalls, release and re-hold.
+ * Playwright will not send a second keydown while it thinks a key is down,
+ * so we always keyup first; a window blur mid-walk can have already
+ * released the keys in the game. */
 async function walkNorthUntil(
   page: Page,
   keys: string[],
   yMax: number,
   timeoutMs: number,
 ): Promise<Probe> {
-  await page.locator('canvas').click({ position: { x: 640, y: 200 } });
-  for (const key of keys) await page.keyboard.down(key);
+  const hold = async () => {
+    for (const key of keys) await page.keyboard.up(key);
+    await page.locator('canvas').click({ position: { x: 640, y: 200 } });
+    await page.evaluate(() => window.focus());
+    for (const key of keys) await page.keyboard.down(key);
+  };
+  await hold();
   let lastY = (await probe(page)).y;
   let stalled = 0;
   try {
@@ -148,19 +211,18 @@ async function walkNorthUntil(
           if (now.y >= lastY - 0.02) {
             stalled += 1;
             if (stalled >= 4) {
-              await page.locator('canvas').click({ position: { x: 640, y: 200 } });
-              for (const key of keys) await page.keyboard.down(key);
+              await hold();
               stalled = 0;
             }
           } else {
             stalled = 0;
           }
           lastY = now.y;
-          return now.y < yMax ? now.y : `${now.x.toFixed(3)},${now.y.toFixed(3)}`;
+          return now.y < yMax ? true : `${now.x.toFixed(3)},${now.y.toFixed(3)} tick ${now.tick}`;
         },
         { timeout: timeoutMs },
       )
-      .toBeLessThan(yMax);
+      .toBe(true);
   } finally {
     for (const key of keys) await page.keyboard.up(key);
   }
@@ -168,7 +230,10 @@ async function walkNorthUntil(
 }
 
 test('walks out of the slime camp through its widened north exit', async ({ page }) => {
-  test.setTimeout(60_000);
+  // Two walks of up to 30s plus teleport setup. CI on 32d6abc stopped at
+  // y=19.14 in a clear corridor after 20s, so this budget is generous but bounded.
+  test.setTimeout(90_000);
+  const { exitY, mouthY } = slimeNorthExit();
   await start(page);
   await page.getByRole('button', { name: 'Overworld', exact: true }).click();
   await expect(page.locator('#caption')).toContainText('Overworld');
@@ -194,9 +259,10 @@ test('walks out of the slime camp through its widened north exit', async ({ page
   }
 
   // W+D is straight up the map's y axis, through the camp's north exit.
-  const end = await walkNorthUntil(page, ['KeyW', 'KeyD'], 15.5, 20_000);
+  const end = await walkNorthUntil(page, ['KeyW', 'KeyD'], exitY, 30_000);
   expect(end.x).toBeGreaterThan(15);
   expect(end.x).toBeLessThan(22);
+  expect(end.y).toBeLessThan(exitY);
 
   // W alone (up-left on screen) used to grind at the gap mouth.
   await page.getByRole('textbox', { name: 'Teleport X' }).fill('18.5');
@@ -208,7 +274,8 @@ test('walks out of the slime camp through its widened north exit', async ({ page
       return Math.hypot(now.x - 18.5, now.y - 23);
     })
     .toBeLessThan(0.3);
-  await walkNorthUntil(page, ['KeyW'], 18, 20_000);
+  // Past the camp mouth, not all the way to the road.
+  await walkNorthUntil(page, ['KeyW'], mouthY, 30_000);
 });
 
 async function start(page: Page): Promise<void> {

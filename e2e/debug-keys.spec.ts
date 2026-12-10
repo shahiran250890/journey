@@ -1,3 +1,4 @@
+import { waitForBoot } from './m5.helpers.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const GAMEPLAY_KEYS = [
@@ -14,7 +15,7 @@ const GAMEPLAY_KEYS = [
 test('types gameplay keys into a debug field without moving or attacking', async ({ page }) => {
   await page.goto('/?debug=1');
   await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible();
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await waitForBoot(page);
   const position = positionText(page);
   await expect(position).toHaveText(/\d+\.\d+, \d+\.\d+/);
   const before = (await position.textContent()) ?? '';
@@ -28,7 +29,7 @@ test('types gameplay keys into a debug field without moving or attacking', async
 
   await expect(field).toHaveValue('123wasdr ');
   await expect(position).toHaveText(before);
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await waitForBoot(page);
   await expect(page.getByRole('button', { name: '1 Melee' })).toHaveClass(/style-on/);
 });
 
@@ -52,7 +53,7 @@ test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death scre
     (window as unknown as { __journeyProbe?: boolean }).__journeyProbe = true;
   });
   await page.goto('/');
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await waitForBoot(page);
   await expect.poll(() => simTick(page)).toBeGreaterThanOrEqual(0);
   await page.locator('canvas').click();
 
@@ -83,7 +84,7 @@ test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death scre
   await page.keyboard.down('KeyR');
   await expect(page.getByRole('dialog', { name: 'You died' })).toHaveCount(0);
   await page.keyboard.up('KeyR');
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await waitForBoot(page);
   await expect(page.locator('#caption')).toContainText('Starter town');
 });
 

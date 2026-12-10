@@ -1,3 +1,4 @@
+import { waitForBoot } from './m5.helpers.ts';
 import { expect, test, type Page } from '@playwright/test';
 
 interface BagItem {
@@ -19,7 +20,7 @@ interface Probe {
 test('picks up a spawned weapon and equips it', async ({ page }) => {
   test.setTimeout(60_000);
   await page.goto('/?debug=1');
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
+  await waitForBoot(page);
   await expect.poll(() => probe(page)).toMatchObject({ tick: expect.any(Number), bag: [] });
 
   await page.locator('canvas').click();

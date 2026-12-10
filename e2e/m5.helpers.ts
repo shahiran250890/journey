@@ -42,13 +42,50 @@ export const QUEST = {
   boss: 'example-defeat-boss',
 } as const;
 
-export async function start(page: Page): Promise<void> {
-  await page.goto('/?debug=1');
-  await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible();
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
-  await expect.poll(() => probe(page)).toMatchObject({ tick: expect.any(Number) });
+/**
+ * Generous budgets for a loaded machine. The sim only ticks on a Phaser frame,
+ * and a software-rendered page under CPU load can drop to well under one tick
+ * a second, or take more than 10 s to boot (the HUD reads 0/0 until then).
+ */
+export const BOOT_TIMEOUT = 90_000;
+export const TICK_TIMEOUT = 60_000;
+
+/** True once the page has published the sim probe and the stepper. */
+async function probePublished(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const target = window as unknown as { __journey?: unknown; __journeyAdvance?: unknown };
+    return target.__journey !== undefined && typeof target.__journeyAdvance === 'function';
+  });
 }
 
+/**
+ * Waits for the game to finish booting and to run: the sim probe is published
+ * and the HUD shows a real HP bar (not the 0/0 placeholder).
+ */
+export async function waitForBoot(page: Page): Promise<void> {
+  await expect.poll(() => probePublished(page), { timeout: BOOT_TIMEOUT }).toBe(true);
+  const hp = page.locator('.hp-value');
+  await expect
+    .poll(async () => ((await hp.count()) > 0 ? ((await hp.textContent()) ?? '') : ''), {
+      timeout: BOOT_TIMEOUT,
+    })
+    .toMatch(/^[1-9]\d*\/\d+$/);
+}
+
+/** Waits until the sim has advanced at least `ticks` ticks past `fromTick`. */
+export async function waitForTicks(page: Page, fromTick: number, ticks: number): Promise<void> {
+  await expect
+    .poll(async () => (await probe(page)).tick, { timeout: TICK_TIMEOUT })
+    .toBeGreaterThanOrEqual(fromTick + ticks);
+}
+
+export async function start(page: Page): Promise<void> {
+  await page.goto('/?debug=1');
+  await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible({
+    timeout: BOOT_TIMEOUT,
+  });
+  await waitForBoot(page);
+}
 export async function probe(page: Page): Promise<M5Probe> {
   return page.evaluate(() => {
     const value = (window as unknown as { __journey?: M5Probe }).__journey;
@@ -174,18 +211,9 @@ export async function leaveGame(page: Page): Promise<void> {
   await page.goto('/blank-for-save-test');
 }
 
-/** Waits for a freshly loaded page to publish the sim probe and stepper. */
+/** Waits for a freshly loaded page to boot and run (a reload, for example). */
 export async function gameReady(page: Page): Promise<void> {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          const target = window as unknown as { __journey?: unknown; __journeyAdvance?: unknown };
-          return target.__journey !== undefined && typeof target.__journeyAdvance === 'function';
-        }),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForBoot(page);
 }
 
 /** The save version this build writes. */

@@ -90,6 +90,39 @@ describe('Path A eligibility', () => {
   });
 });
 
+describe('threshold stats (M6 QA: base + level + allocated)', () => {
+  it('counts base, level growth and allocated points, but not gear', () => {
+    const { sim } = shippedClassWorld();
+    levelUp(sim);
+    // Level 20: 10 base + 2 × 19 = 48 everywhere, under STR 60.
+    expect(sim.getState().progress.stats.STR).toBe(48);
+    expect(sim.getState().classOffer).toEqual([]);
+    spend(sim, { STR: 11 });
+    expect(sim.getState().classOffer).toEqual([]);
+    // A weapon does not change the stats the threshold reads.
+    sim.enqueue({ type: 'spawn-item', rarity: 'unique', slot: 'weapon' });
+    run(sim, 2);
+    const weapon = sim.getState().items.find((entry) => entry.slot === 'weapon')?.instanceId;
+    sim.enqueue({ type: 'equip', instanceId: weapon ?? '' });
+    run(sim);
+    expect(Object.values(sim.getState().equipment)).toContain(weapon);
+    expect(sim.getState().progress.stats.STR).toBe(59);
+    expect(sim.getState().classOffer).toEqual([]);
+    spend(sim, { STR: 1 });
+    expect(sim.getState().classOffer).toEqual(['warrior']);
+  });
+
+  it('names the class with the right article: an Epic, a Unique', () => {
+    const { sim } = shippedClassWorld();
+    sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'epic' });
+    run(sim);
+    expect(notices(sim)).toContain('You are now an Epic Warrior');
+    sim.enqueue({ type: 'set-class', classId: 'mage', rarity: 'unique' });
+    run(sim);
+    expect(notices(sim)).toContain('You are now a Unique Mage');
+  });
+});
+
 describe('class rarity rolls', () => {
   it('Path A uses the approved odds', () => {
     const rng = new SeededRng(99);

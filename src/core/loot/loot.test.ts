@@ -502,6 +502,27 @@ describe('gear limits', () => {
     expect(sim.getState().ground.map((drop) => drop.item.instanceId)).toEqual(['item-1']);
   });
 
+  it('clamps a saved ground timer to the 2400-tick drop lifetime on load (M6 QA L3)', () => {
+    expect(rules.dropLifetimeTicks).toBe(2400);
+    const sim = arena();
+    const item = createGearItem({
+      instanceId: 'item-1',
+      base: rules.bases.find((base) => base.id === 'lucky-charm')!,
+      rarity: 'common',
+      rules,
+      rng: new SeededRng(1),
+    });
+    const save = {
+      ...freshCharacterSave(),
+      nextItemSerial: 5,
+      ground: [{ zoneId: 'field', x: 2, y: 2, item, ticksLeft: 72_000 }],
+    };
+    const parsed = parseCharacterSave(save, progression);
+    expect(parsed.ground[0]?.ticksLeft).toBe(72_000);
+    sim.restore(parsed);
+    expect(sim.toSave().ground[0]?.ticksLeft).toBe(2400);
+  });
+
   it('clamps worn-gear totals even when items bypass the save', () => {
     const mods = gearModsFrom(
       [

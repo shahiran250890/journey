@@ -95,7 +95,7 @@ describe('mana', () => {
   });
 
   it('limits the "Not enough mana" notice to once a second for each skill, even when Q and F alternate', () => {
-    const { sim, classes } = shippedClassWorld();
+    const { sim } = shippedClassWorld();
     sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'common' });
     run(sim);
     // Empty the bar without arming cooldowns (they are checked before mana):

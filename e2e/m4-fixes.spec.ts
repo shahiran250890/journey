@@ -321,8 +321,11 @@ async function probe(page: Page): Promise<Probe> {
 
 /** Holds a key until the sim moves the player. */
 async function expectHeldMoves(page: Page, key: string): Promise<void> {
-  await page.keyboard.down(key);
+  // Read the start before the key goes down: by the time a probe after it
+  // returns, a slow frame may already have walked the player most of the way
+  // to the nearest blocker (about 0.4 tiles from the town spawn).
   const origin = await probe(page);
+  await page.keyboard.down(key);
   await expect
     .poll(async () => {
       const now = await probe(page);

@@ -49,7 +49,9 @@ test('migrates a version 4 save to the current version and writes it back', asyn
   delete old.world;
   await writeSlot(page, { version: 4, data: old });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
+  await expect
+    .poll(async () => (await readSlot(page))?.version, { timeout: 15_000 })
+    .toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.gold).toBe(0);
   expect(migrated?.data.class).toBeNull();
@@ -68,16 +70,22 @@ test('migrates a version 5 save to the current version with the boss alive', asy
     data: { ...asVersion6(stored.data), revision: 5, world },
   });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
+  await expect
+    .poll(async () => (await readSlot(page))?.version, { timeout: 15_000 })
+    .toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.world).toEqual({ ...world, bossRespawnTicks: 0 });
 });
 
-test('migrates a version 6 save to the current version as a classless character', async ({ page }) => {
+test('migrates a version 6 save to the current version as a classless character', async ({
+  page,
+}) => {
   const stored = await savedRecord(page);
   await writeSlot(page, { version: 6, data: { ...asVersion6(stored.data), gold: 42 } });
   await page.goto('/?debug=1');
-  await expect.poll(async () => (await readSlot(page))?.version, { timeout: 15_000 }).toBe(SAVE_VERSION);
+  await expect
+    .poll(async () => (await readSlot(page))?.version, { timeout: 15_000 })
+    .toBe(SAVE_VERSION);
   const migrated = await readSlot(page);
   expect(migrated?.data.gold).toBe(42);
   expect(migrated?.data.class).toBeNull();

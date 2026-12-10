@@ -94,6 +94,39 @@ describe('mana', () => {
     expect(sim.getState().vitals.mana).toBe(sim.getState().vitals.maxMana);
   });
 
+  it('limits the "Not enough mana" notice to once a second for each skill, even when Q and F alternate', () => {
+    const { sim, classes } = shippedClassWorld();
+    sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'common' });
+    run(sim);
+    // Empty the bar without arming cooldowns (they are checked before mana):
+    // load a save whose mana is 0. Regen is only ~7 over the next 5 s.
+    const save = sim.toSave();
+    sim.restore({ ...save, mana: 0, skillCooldowns: {} });
+    run(sim);
+    expect(sim.getState().vitals.mana).toBeLessThan(2);
+    const seen = new Set<number>();
+    const perSkill = new Map<string, number>();
+    const sample = () => {
+      for (const notice of sim.getState().notices) {
+        if (!notice.text.startsWith('Not enough mana') || seen.has(notice.id)) continue;
+        seen.add(notice.id);
+        const skill = notice.text.includes('Cleave') ? 'cleave' : 'shield-bash';
+        perSkill.set(skill, (perSkill.get(skill) ?? 0) + 1);
+      }
+    };
+    // Q and F held for 5 s (100 ticks), alternating every tick.
+    for (let tick = 0; tick < 100; tick += 1) {
+      sim.enqueue({ type: 'use-skill', slot: (tick % 2) as 0 | 1 });
+      run(sim);
+      sample();
+    }
+    expect(perSkill.get('cleave') ?? 0).toBeGreaterThan(0);
+    expect(perSkill.get('shield-bash') ?? 0).toBeGreaterThan(0);
+    // 5 s at one per second per skill: at most 6 each (the window edges).
+    expect(perSkill.get('cleave') ?? 0).toBeLessThanOrEqual(6);
+    expect(perSkill.get('shield-bash') ?? 0).toBeLessThanOrEqual(6);
+  });
+
   it('keeps cooldowns through death and refills mana on respawn', () => {
     const { sim } = shippedClassWorld();
     sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'common' });

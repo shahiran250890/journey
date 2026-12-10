@@ -12,6 +12,11 @@
   "leashRadius": 11.5,
   "respawnTicks": 1200,
   "openingDelayTicks": 20,
+  "levelScaling": {
+    "status": "proposed",
+    "hpPerLevel": 0.25,
+    "damagePerLevel": 0.08
+  },
   "phaseTwo": {
     "atHpFraction": 0.5,
     "roarTicks": 24,
@@ -38,7 +43,13 @@
       "recoverTicks": 20,
       "triggerRange": 2.2,
       "reach": 0,
-      "radius": 2.4
+      "radius": 2.4,
+      "aftershock": {
+        "status": "proposed",
+        "damage": 18,
+        "delayTicks": 14,
+        "radius": 3.2
+      }
     },
     "spikes": {
       "damage": 20,

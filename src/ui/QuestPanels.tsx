@@ -9,6 +9,7 @@ import {
 } from './panelStore.ts';
 import {
   getQuestState,
+  classlessOnly,
   questObjective,
   rewardNeedsBag,
   rewardText,
@@ -68,10 +69,15 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
           {taken.map((quest) => (
             <li key={quest.id} data-status={quest.status} aria-label={quest.title}>
               <p className="quest-title">
-                {quest.title} <span className="quest-status">{STATUS_LABEL[quest.status]}</span>
+                {quest.title}{' '}
+                <span className="quest-status">
+                  {classlessOnly(quest, quests.classed)
+                    ? 'Classless only'
+                    : STATUS_LABEL[quest.status]}
+                </span>
               </p>
               <p className="quest-summary">{quest.summary}</p>
-              <p className="quest-progress">{questObjective(quest)}</p>
+              <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
               <p className="quest-reward">Reward: {rewardText(quest)}</p>
               {quest.status === 'active' ? (
                 <button type="button" onClick={() => props.onAbandon(quest.id)}>
@@ -135,13 +141,18 @@ export function QuestGiverRoot(props: {
         {quests.quests.map((quest) => (
           <li key={quest.id} data-status={quest.status} aria-label={quest.title}>
             <p className="quest-title">
-              {quest.title} <span className="quest-status">{STATUS_LABEL[quest.status]}</span>
+              {quest.title}{' '}
+              <span className="quest-status">
+                {classlessOnly(quest, quests.classed)
+                  ? 'Classless only'
+                  : STATUS_LABEL[quest.status]}
+              </span>
               {quest.oneTime ? <span className="quest-tag"> One time only</span> : null}
               {quest.category === 'class' ? <span className="quest-tag"> Class quest</span> : null}
             </p>
             <p className="quest-summary">{quest.summary}</p>
             {quest.status === 'active' ? (
-              <p className="quest-progress">{questObjective(quest)}</p>
+              <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
             ) : null}
             <p className="quest-reward">Reward: {rewardText(quest)}</p>
             {quest.status === 'available' ? (
@@ -222,9 +233,9 @@ export function QuestHud() {
           {tracked.map((quest) => (
             <p key={quest.id} data-status={quest.status}>
               {quest.title}:{' '}
-              {quest.status === 'ready'
+              {quest.status === 'ready' && !classlessOnly(quest, quests.classed)
                 ? `done, return to ${quests.giverName}`
-                : questObjective(quest)}
+                : questObjective(quest, quests.classed)}
             </p>
           ))}
         </section>

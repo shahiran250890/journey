@@ -1,3 +1,4 @@
+import { withArticle } from './text.ts';
 import { CombatSession, type CombatSlice } from './combat/session.ts';
 import {
   LootSession,
@@ -93,6 +94,9 @@ export const BAG_FULL_TURN_IN =
   'Your bag is full. Make room for the reward, then turn the quest in.';
 
 /** Shown when a classed player tries to turn in the special class quest. */
+/** A refused skill (no mana) is announced at most once per this many ticks. */
+const MANA_NOTICE_TICKS = 20;
+
 export const CLASSED_TURN_IN =
   'You already have a class. Use a Class Change item to become classless, then turn this in.';
 
@@ -138,6 +142,7 @@ export type Command =
   | { type: 'set-class'; classId: string | null; rarity?: string }
   | { type: 'reset-class-quests' }
   | { type: 'set-extra-skill-unlock'; enabled: boolean }
+  | { type: 'refill-mana' }
   | { type: 'spawn-class-change'; rarity: string };
 
 export interface ZoneTransition {
@@ -198,6 +203,8 @@ export interface WorldState {
   /** Debug: the Legendary+ skill is usable at any rarity. */
   extraSkillsUnlocked: boolean;
   lastSkill: { skillId: string; tick: number } | null;
+  /** The last skill refused for lack of mana, so the HUD can flash it. */
+  skillRefused: { skillId: string; tick: number; need: number } | null;
 }
 
 export interface SimulationOptions {
@@ -329,6 +336,7 @@ export class Simulation {
       classOffer: [],
       extraSkillsUnlocked: false,
       lastSkill: null,
+      skillRefused: null,
     };
     this.state.nearQuestGiver = this.computeNearGiver();
     this.previous = structuredClone(this.state);
@@ -556,6 +564,10 @@ export class Simulation {
       this.queue.push({ type: 'set-extra-skill-unlock', enabled: command.enabled === true });
       return;
     }
+    if (command.type === 'refill-mana') {
+      this.queue.push({ type: 'refill-mana' });
+      return;
+    }
     if (command.type === 'spawn-class-change') {
       if (!this.loot) throw new Error('loot is not configured');
       if (!isRarityId(command.rarity)) throw new Error('unknown rarity');
@@ -583,6 +595,7 @@ export class Simulation {
     const resolvedTick = this.state.tick + 1;
     for (const command of this.queue) this.applyCommand(command, resolvedTick);
     this.queue = [];
+    this.session?.setPlayerLevel(this.state.progress.level);
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
     const kills = this.collectKills();
     this.resolveLoot(resolvedTick, kills);
@@ -614,8 +627,13 @@ export class Simulation {
   }
 
   toSave(): CharacterSave {
+    const tick = this.state.tick;
+    const skillCooldowns: Record<string, number> = {};
+    for (const [id, readyAt] of Object.entries(this.state.vitals.skillReadyAt)) {
+      if (readyAt > tick) skillCooldowns[id] = readyAt - tick;
+    }
     return {
-      revision: 7,
+      revision: 8,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -641,6 +659,8 @@ export class Simulation {
       class: this.state.characterClass ? { ...this.state.characterClass } : null,
       classChoicePending: this.state.classChoicePending,
       ground: this.loot?.groundForSave(this.lootSlice(), this.state.tick) ?? [],
+      mana: this.state.vitals.mana,
+      skillCooldowns,
     };
   }
 
@@ -674,7 +694,11 @@ export class Simulation {
     // Boss drops and other ground items come back with the time they had left.
     this.loot?.restoreGround(
       this.lootSlice(),
-      save.ground.filter((drop) => this.zoneMaps.size === 0 || this.zoneMaps.has(drop.zoneId)),
+      // A drop must lie on open ground in a known zone; one moved into a wall is dropped.
+      save.ground.filter(
+        (drop) =>
+          this.zoneMaps.size === 0 || this.openGround(drop.zoneId, { x: drop.x, y: drop.y }),
+      ),
       this.state.tick,
     );
     this.session?.setGear(this.slice(), this.state.gear);
@@ -682,8 +706,16 @@ export class Simulation {
     this.state.classChoicePending = save.classChoicePending && this.state.characterClass === null;
     this.state.extraSkillsUnlocked = false;
     this.session?.clearSkillCooldowns(this.slice());
+    // Saved cooldowns keep running from where they were (known skills only).
+    const known = new Set(
+      this.classRules?.classes.flatMap((entry) => entry.skills.map((skill) => skill.id)),
+    );
+    for (const [id, left] of Object.entries(save.skillCooldowns)) {
+      if (known.has(id) && left > 0) this.state.vitals.skillReadyAt[id] = this.state.tick + left;
+    }
     this.syncClassStats();
     this.session?.applyStats(this.slice(), built.stats, false);
+    this.session?.setMana(this.slice(), save.mana);
     this.state.gold = save.gold;
     this.state.world = {
       bossDefeated: save.world.bossDefeated,
@@ -693,6 +725,10 @@ export class Simulation {
     this.session?.restoreBoss(this.slice(), save.world.bossRespawnTicks, this.state.tick);
     if (this.questRules) {
       this.state.quests = normalizeQuestLog(this.questRules.quests, save.quests).log;
+      // A pending class choice is only real once The Calling has been turned in.
+      const calling = this.questRules.quests.find((quest) => quest.category === 'class');
+      const entry = this.state.quests.find((quest) => quest.id === calling?.id);
+      if (entry?.status !== 'done') this.state.classChoicePending = false;
     }
     const maxHp = this.state.vitals.maxHp;
     if (!save.alive) {
@@ -948,6 +984,19 @@ export class Simulation {
     return clearReach(start, to, radius, zone.blockers, bounds);
   }
 
+  /** A class, or a class choice still to make: classless-only quests do not advance. */
+  private classedForQuests(): boolean {
+    return this.state.characterClass !== null || this.state.classChoicePending;
+  }
+
+  /** Inside the zone and not inside a wall: where a drop may lie. */
+  private openGround(zoneId: string, point: Vec): boolean {
+    const zone = this.zoneMaps.get(zoneId);
+    if (!zone) return false;
+    if (point.x < 0 || point.y < 0 || point.x > zone.width || point.y > zone.height) return false;
+    return !circleHitsAny(point, 0.05, zone.blockers);
+  }
+
   private standable(zoneId: string, point: Vec): boolean {
     const zone = this.zoneMaps.get(zoneId);
     if (!zone) return false;
@@ -1113,7 +1162,15 @@ export class Simulation {
       return true;
     }
     if (command.type === 'complete-quest') {
-      const next = completeQuestObjective(this.state.quests, rules.quests, command.questId);
+      const next = completeQuestObjective(
+        this.state.quests,
+        rules.quests,
+        command.questId,
+        this.classedForQuests(),
+      );
+      if (!next && this.classedForQuests()) {
+        this.notify(tick, `${this.questTitle(command.questId)} is classless only`);
+      }
       if (next) {
         this.state.quests = next;
         this.notify(tick, `Objective complete: ${this.questTitle(command.questId)}`);
@@ -1219,7 +1276,24 @@ export class Simulation {
   ): void {
     const rules = this.questRules;
     if (!rules) return;
-    const result = recordProgress(this.state.quests, rules.quests, kind, target);
+    const classed = this.classedForQuests();
+    if (classed) {
+      for (const entry of this.state.quests) {
+        const def = rules.quests.find((quest) => quest.id === entry.id);
+        if (
+          entry.status === 'active' &&
+          def?.requiresClassless &&
+          def.kind === kind &&
+          def.target === target
+        ) {
+          this.notify(
+            tick,
+            `${def.title} is classless only: it does not count while you have a class`,
+          );
+        }
+      }
+    }
+    const result = recordProgress(this.state.quests, rules.quests, kind, target, 1, classed);
     if (result.advanced.length === 0) return;
     this.state.quests = result.log;
     for (const entry of result.advanced) {
@@ -1272,6 +1346,10 @@ export class Simulation {
     }
     if (command.type === 'set-extra-skill-unlock') {
       this.state.extraSkillsUnlocked = command.enabled;
+      return true;
+    }
+    if (command.type === 'refill-mana') {
+      this.session?.refillMana(this.slice());
       return true;
     }
     if (command.type === 'spawn-class-change') {
@@ -1328,7 +1406,7 @@ export class Simulation {
     if (next && rules) {
       this.notify(
         tick,
-        `You are now a ${rarityLabel(next.rarity)} ${classDef(rules, next.id).name}`,
+        `You are now ${withArticle(`${rarityLabel(next.rarity)} ${classDef(rules, next.id).name}`)}`,
       );
     } else {
       this.notify(tick, 'You are classless');
@@ -1364,7 +1442,21 @@ export class Simulation {
         this.state.player = next;
       },
     );
-    if (used) this.state.lastSkill = { skillId: slot.skill.id, tick };
+    if (used === 'used') {
+      this.state.lastSkill = { skillId: slot.skill.id, tick };
+      return;
+    }
+    if (used !== 'mana') return;
+    const need = slot.skill.tuning.manaCost;
+    const last = this.state.skillRefused;
+    // Held keys retry every frame: say it once per second per skill.
+    if (!last || last.skillId !== slot.skill.id || tick - last.tick >= MANA_NOTICE_TICKS) {
+      this.state.skillRefused = { skillId: slot.skill.id, tick, need };
+      this.notify(
+        tick,
+        `Not enough mana: ${slot.skill.name} needs ${need} (you have ${Math.floor(this.state.vitals.mana)})`,
+      );
+    }
   }
 
   /** Bag items that can be used. Today that is only the Class Change item. */

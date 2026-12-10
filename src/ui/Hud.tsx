@@ -31,6 +31,7 @@ export function Hud(props: {
       ? Math.max(0, Math.min(1, hud.xpIntoLevel / hud.xpForNext))
       : 0;
   const xpLabel = hud.atCap ? 'MAX' : `${hud.xpIntoLevel}/${hud.xpForNext}`;
+  const manaRatio = hud.maxMana > 0 ? Math.max(0, Math.min(1, hud.mana / hud.maxMana)) : 0;
   return (
     <>
       <section className="hud" aria-label="Player">
@@ -52,6 +53,21 @@ export function Hud(props: {
           </div>
           <span className="hp-value">
             {Math.ceil(hud.hp)}/{hud.maxHp}
+          </span>
+        </div>
+        <div className="mana-row">
+          <div
+            className="mana-track"
+            aria-label="Mana"
+            aria-valuemin={0}
+            aria-valuemax={hud.maxMana}
+            aria-valuenow={hud.mana}
+            role="meter"
+          >
+            <div className="mana-fill" style={{ width: `${manaRatio * 100}%` }} />
+          </div>
+          <span className="mana-value">
+            {hud.mana}/{hud.maxMana}
           </span>
         </div>
         <div className="xp-row">

@@ -1,3 +1,4 @@
+import { withArticle } from '../core/text.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { rarityAtLeast, rarityLabel, type RarityId } from '../core/loot/types.ts';
 import { isTextEntryTarget } from './typingTarget.ts';
@@ -180,9 +181,9 @@ function InventoryPanel(props: {
       {useId ? (
         <div className="confirm" role="alertdialog" aria-label="Confirm Class Change">
           <p>
-            Use the Class Change item? You stop being a {classLabel(props.classView)} and become
-            classless. The item is used up. You keep your level, stats, gear, gold, and quests, and
-            you can unlock a class again with a new rarity.
+            Use the Class Change item? You stop being {withArticle(classLabel(props.classView))} and
+            become classless. The item is used up. You keep your level, stats, gear, gold, and
+            quests, and you can unlock a class again with a new rarity.
           </p>
           <div className="sheet-actions">
             <button

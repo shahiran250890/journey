@@ -105,6 +105,63 @@ describe('dungeon boss', () => {
     expect(bosses[0]?.hp).toBe(bossDef.hp);
   });
 
+  it('matches the player level between fights, never mid-fight (M6 QA balance)', () => {
+    if (!bossDef?.levelScaling) throw new Error('no level scaling');
+    const scaling = bossDef.levelScaling;
+    const sim = world();
+    sim.enqueue({ type: 'set-level', level: 10 });
+    idle(sim, 2);
+    const expected = Math.round(bossDef.hp * (1 + scaling.hpPerLevel * 9));
+    expect(boss(sim.getState()).maxHp).toBe(expected);
+    expect(boss(sim.getState()).hp).toBe(expected);
+    engage(sim);
+    waitFor(sim, (state) => state.telegraphs.length > 0);
+    const mark = sim.getState().telegraphs[0];
+    if (!mark) throw new Error('no telegraph');
+    const hpBefore = sim.getState().vitals.hp;
+    waitFor(sim, (state) => state.tick > mark.landTick);
+    // Level 10 hits harder than the marked base damage, before defence.
+    const taken = hpBefore - sim.getState().vitals.hp;
+    const raw = Math.round(mark.damage * (1 + scaling.damagePerLevel * 9));
+    expect(taken).toBeGreaterThan(0);
+    expect(taken).toBeLessThanOrEqual(raw);
+    expect(raw).toBeGreaterThan(mark.damage);
+    // A level-up mid-fight leaves the fight as it started.
+    sim.enqueue({ type: 'set-level', level: 15 });
+    idle(sim, 2);
+    expect(boss(sim.getState()).maxHp).toBe(expected);
+    // Level 1 is the shipped number.
+    const low = world();
+    idle(low, 2);
+    expect(boss(low.getState()).maxHp).toBe(bossDef.hp);
+  });
+
+  it('follows a slam with an aftershock ring one dodge cannot cover (M6 QA balance)', () => {
+    const after = bossDef?.attacks.slam.aftershock;
+    if (!bossDef || !after) throw new Error('no aftershock');
+    const sim = world();
+    engage(sim);
+    waitFor(sim, (state) => state.telegraphs.some((mark) => mark.attack === 'slam'), 600);
+    const slam = sim.getState().telegraphs.find((mark) => mark.attack === 'slam');
+    const wave = sim.getState().telegraphs.find((mark) => mark.attack === 'shockwave');
+    if (!slam || !wave) throw new Error('no slam or aftershock');
+    expect(wave.landTick - slam.landTick).toBe(after.delayTicks);
+    expect(wave.radius).toBe(after.radius);
+    expect(wave.radius).toBeGreaterThan(slam.radius);
+    // Dodge the slam on cue: the aftershock lands before the dodge is ready again.
+    const dodge = content.combat.attacks.dodge;
+    expect(after.delayTicks).toBeGreaterThan(dodge.iframeTicks);
+    expect(after.delayTicks).toBeLessThan(dodge.cooldownTicks);
+    while (sim.getState().tick < slam.landTick - 3) idle(sim, 1);
+    sim.enqueue({ type: 'dodge' });
+    sim.tick();
+    const hp = sim.getState().vitals.hp;
+    waitFor(sim, (state) => state.tick > slam.landTick);
+    expect(sim.getState().vitals.hp).toBe(hp);
+    waitFor(sim, (state) => state.tick > wave.landTick);
+    expect(sim.getState().vitals.hp).toBeLessThan(hp);
+  });
+
   it('sleeps until the player comes within aggro range, then announces itself', () => {
     const sim = world();
     sim.enqueue({ type: 'teleport', zoneId: 'dungeon', spawnId: 'default' });
@@ -255,7 +312,7 @@ describe('dungeon boss', () => {
     sim.enqueue({ type: 'teleport', zoneId: 'town', spawnId: 'default' });
     idle(sim, 2);
     expect(boss(sim.getState()).alive).toBe(true);
-    expect(boss(sim.getState()).hp).toBe(bossDef.hp);
+    expect(boss(sim.getState()).hp).toBe(boss(sim.getState()).maxHp);
   });
 
   it('rolls boss loot deterministically with a rarity floor and a 5% Epic+ Class Change', () => {
@@ -343,7 +400,7 @@ describe('dungeon boss', () => {
       if (boss(sim.getState()).boss?.engaged) woke = tick;
     }
     expect(woke).toBeGreaterThanOrEqual(0);
-    expect(boss(sim.getState()).hp).toBeLessThan(bossDef.hp);
+    expect(boss(sim.getState()).hp).toBeLessThan(boss(sim.getState()).maxHp);
     expect(sim.getState().notices.some((notice) => /awakens/.test(notice.text))).toBe(true);
     // It comes for the player and attacks: the kill is no longer free.
     const hp = sim.getState().vitals.hp;

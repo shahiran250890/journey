@@ -15,6 +15,13 @@
       "status": "proposed",
       "periodTicks": 20,
       "maxHpFraction": 0.1
+    },
+    "mana": {
+      "status": "proposed",
+      "base": 20,
+      "perInt": 2,
+      "regenPerSecond": 1,
+      "regenPerIntPerSecond": 0.04
     }
   },
   "attacks": {

@@ -22,6 +22,10 @@ export interface M6Probe extends M5Probe {
   skillEffects: number;
   skillShots: number;
   monsters: MonsterProbe[];
+  mana: number;
+  maxMana: number;
+  skillRefused: { skillId: string; tick: number; need: number } | null;
+  skillReadyAt: Record<string, number>;
 }
 
 export const CLASS_QUEST = {

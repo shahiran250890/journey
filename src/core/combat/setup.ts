@@ -55,6 +55,13 @@ export function combatOptionsFromContent(
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,
     bossStatusMultiplier: content.classes.tuning.bossStatusMultiplier,
+    mana: {
+      base: content.combat.player.mana.base,
+      perInt: content.combat.player.mana.perInt,
+      regenPerTick: content.combat.player.mana.regenPerSecond / content.progression.tickHz,
+      regenPerIntPerTick:
+        content.combat.player.mana.regenPerIntPerSecond / content.progression.tickHz,
+    },
     ...bossFromContent(content, maps),
   };
 }
@@ -86,11 +93,24 @@ export function bossFromContent(
         leashRadius: boss.leashRadius,
         respawnTicks: boss.respawnTicks,
         openingDelayTicks: boss.openingDelayTicks,
+        levelScaling: {
+          hpPerLevel: boss.levelScaling.hpPerLevel,
+          damagePerLevel: boss.levelScaling.damagePerLevel,
+        },
         phaseTwo: { ...boss.phaseTwo },
         patterns: { one: [...boss.patterns.one], two: [...boss.patterns.two] },
         attacks: {
           cleave: { ...boss.attacks.cleave },
-          slam: { ...boss.attacks.slam },
+          slam: {
+            ...boss.attacks.slam,
+            aftershock: boss.attacks.slam.aftershock
+              ? {
+                  damage: boss.attacks.slam.aftershock.damage,
+                  delayTicks: boss.attacks.slam.aftershock.delayTicks,
+                  radius: boss.attacks.slam.aftershock.radius,
+                }
+              : undefined,
+          },
           spikes: { ...boss.attacks.spikes, reach: 0 },
         },
         charge: { ...boss.charge, shockwave: { ...boss.charge.shockwave } },

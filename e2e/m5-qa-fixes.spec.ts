@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import {
   QUEST,
+  SAVE_VERSION,
   accept,
   debugButton,
   gameReady,
@@ -115,12 +116,12 @@ test('a reload keeps a dead boss dead and loads outside the hall', async ({ page
 test('a save with duplicate quest ids shows the corrupt-save message', async ({ page }) => {
   await start(page);
   await debugButton(page, 'Save now');
-  await expect.poll(async () => (await readSlot(page))?.version).toBe(7);
+  await expect.poll(async () => (await readSlot(page))?.version).toBe(SAVE_VERSION);
   const stored = await readSlot(page);
   if (!stored) throw new Error('no save');
   await leaveGame(page);
   await writeSlot(page, {
-    version: 7,
+    version: SAVE_VERSION,
     data: {
       ...stored.data,
       quests: [

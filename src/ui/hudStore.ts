@@ -26,6 +26,9 @@ export interface HudNotice {
 export interface HudState {
   hp: number;
   maxHp: number;
+  /** Mana for class skills (from INT). Shown whole. */
+  mana: number;
+  maxMana: number;
   alive: boolean;
   style: 'melee' | 'magic' | 'ranged';
   tick: number;
@@ -59,6 +62,8 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 let state: HudState = {
   hp: 0,
   maxHp: 0,
+  mana: 0,
+  maxMana: 0,
   alive: true,
   style: 'melee',
   tick: 0,
@@ -101,6 +106,8 @@ export function patchHud(patch: Partial<HudState>): void {
   if (
     next.hp === state.hp &&
     next.maxHp === state.maxHp &&
+    next.mana === state.mana &&
+    next.maxMana === state.maxMana &&
     next.alive === state.alive &&
     next.style === state.style &&
     next.tick === state.tick &&

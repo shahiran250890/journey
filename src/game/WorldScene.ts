@@ -277,6 +277,8 @@ export class WorldScene extends Phaser.Scene {
     patchHud({
       hp: vitals.hp,
       maxHp: vitals.maxHp,
+      mana: Math.floor(vitals.mana),
+      maxMana: vitals.maxMana,
       alive: vitals.alive,
       style: vitals.style,
       tick: state.tick,
@@ -919,6 +921,10 @@ export class WorldScene extends Phaser.Scene {
       skillEffects: state.skillEffects.length,
       skillShots: state.projectiles.filter((shot) => shot.skillId).length,
       iframesUntil: state.vitals.iframesUntil,
+      mana: state.vitals.mana,
+      maxMana: state.vitals.maxMana,
+      skillRefused: state.skillRefused ? { ...state.skillRefused } : null,
+      skillReadyAt: { ...state.vitals.skillReadyAt },
       monsters: state.monsters
         .filter((monster) => monster.zoneId === state.zoneId && monster.alive)
         .map((monster) => ({
@@ -1300,6 +1306,12 @@ function classView(sim: Simulation, state: WorldState): ClassState {
       unlocked: slot.unlocked,
       cooldownLeft: slot.cooldownLeft,
       cooldownTicks: slot.cooldownTicks,
+      manaCost: slot.skill.tuning.manaCost,
+      affordable: state.vitals.mana + 1e-9 >= slot.skill.tuning.manaCost,
+      refused:
+        state.skillRefused !== null &&
+        state.skillRefused.skillId === slot.skill.id &&
+        state.tick - state.skillRefused.tick < 12,
     })),
     offer: [...state.classOffer],
     pending: state.classChoicePending,

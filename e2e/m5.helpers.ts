@@ -188,9 +188,20 @@ export async function gameReady(page: Page): Promise<void> {
     .toBe(true);
 }
 
-/** A version 7 save's data turned back into version 6 data (no class, no ground items). */
+/** The save version this build writes. */
+export const SAVE_VERSION = 8;
+
+/** A current save's data turned back into version 7 data (no mana, no saved cooldowns). */
+export function asVersion7(data: Record<string, unknown>): Record<string, unknown> {
+  const old: Record<string, unknown> = { ...data, revision: 7 };
+  delete old.mana;
+  delete old.skillCooldowns;
+  return old;
+}
+
+/** A current save's data turned back into version 6 data (no class, no ground items). */
 export function asVersion6(data: Record<string, unknown>): Record<string, unknown> {
-  const old: Record<string, unknown> = { ...data, revision: 6 };
+  const old: Record<string, unknown> = { ...asVersion7(data), revision: 6 };
   delete old.class;
   delete old.classChoicePending;
   delete old.ground;

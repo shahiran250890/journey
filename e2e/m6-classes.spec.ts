@@ -36,6 +36,8 @@ async function enterBossFight(page: Page): Promise<void> {
 /** Casts each skill on its key at the boss and checks the boss took damage. */
 async function castAll(page: Page, casts: [string, string][]): Promise<void> {
   for (const [key, skillId] of casts) {
+    // Mana is tested on its own: start each cast with a full bar.
+    await debugButton(page, 'Refill mana');
     const before = await probe6(page);
     if (!before.boss) throw new Error('no boss');
     await aimAt(page, before.boss.x, before.boss.y);
@@ -104,17 +106,20 @@ test('Path B and the one-time Class Change quest', async ({ page }) => {
   await expect.poll(() => questIs(page, CLASS_QUEST.unbinding)).toBe('active');
   await page.keyboard.press('Escape');
 
-  // A classed character cannot turn in The Calling.
+  // US-15: while classed, The Calling is classless only and never reaches READY.
   await setClass(page, 'warrior', 'common');
   await page.getByRole('button', { name: 'Complete The Calling' }).click();
-  await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('ready');
+  await expect
+    .poll(async () =>
+      (await step6(page)).notices.some((notice) => /The Calling is classless only/.test(notice)),
+    )
+    .toBe(true);
+  expect(await questIs(page, CLASS_QUEST.calling)).toBe('active');
   await talk(page);
-  await expect(questItem(page, 'The Calling').getByRole('alert')).toContainText(
-    'already have a class',
+  await expect(questItem(page, 'The Calling')).toContainText('Classless only');
+  await expect(questItem(page, 'The Calling').getByRole('button', { name: 'Turn in' })).toHaveCount(
+    0,
   );
-  await expect(
-    questItem(page, 'The Calling').getByRole('button', { name: 'Turn in' }),
-  ).toBeDisabled();
 
   // The Unbinding Stone pays a Class Change item, once.
   await page.keyboard.press('Escape');
@@ -143,7 +148,9 @@ test('Path B and the one-time Class Change quest', async ({ page }) => {
   expect((await probe6(page)).bag.some((item) => item.slot === 'consumable')).toBe(false);
   await page.keyboard.press('Escape');
 
-  // Now The Calling turns in and offers the choice of all three classes.
+  // Classless again, The Calling can be completed, turned in, and offers all three classes.
+  await page.getByRole('button', { name: 'Complete The Calling' }).click();
+  await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('ready');
   await talk(page);
   await questItem(page, 'The Calling').getByRole('button', { name: 'Turn in' }).click();
   await expect.poll(() => questIs(page, CLASS_QUEST.calling)).toBe('done');
@@ -152,6 +159,8 @@ test('Path B and the one-time Class Change quest', async ({ page }) => {
   for (const name of ['Warrior', 'Archer', 'Mage']) {
     await expect(choice.getByRole('button', { name: `Become ${name}` })).toBeVisible();
   }
+  // Path B ignores stat thresholds, so the dialog shows no "Needs" lines.
+  await expect(choice).not.toContainText('Needs');
   await choice.getByRole('button', { name: 'Become Mage' }).click();
   await expect.poll(async () => (await step6(page)).characterClass?.id).toBe('mage');
   const mage = await probe6(page);

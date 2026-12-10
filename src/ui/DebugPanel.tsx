@@ -40,6 +40,7 @@ export interface DebugActions {
   onSetClass: (classId: string | null, rarity: string) => void;
   onResetClassQuests: () => void;
   onSetExtraSkills: (enabled: boolean) => void;
+  onRefillMana: () => void;
   onSpawnClassChange: (rarity: string) => void;
 }
 
@@ -317,6 +318,9 @@ function DebugPanel(
           </button>
           <button type="button" onClick={props.onResetClassQuests}>
             Reset class quests
+          </button>
+          <button type="button" onClick={props.onRefillMana}>
+            Refill mana
           </button>
           <button
             type="button"

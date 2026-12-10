@@ -210,6 +210,31 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
+.mana-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.mana-track {
+  flex: 1;
+  height: 10px;
+  background: #161c34;
+  border: 1px solid #3a4a8a;
+}
+
+.mana-fill {
+  height: 100%;
+  background: linear-gradient(#7aa8ff, #2a3fae);
+}
+
+.mana-value {
+  min-width: 4.5rem;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .xp-row {
   display: flex;
   align-items: center;
@@ -708,7 +733,8 @@ body,
 .talk-prompt {
   position: absolute;
   left: 50%;
-  bottom: 72px;
+  /* Above the skill bar (bottom 56px, about 80px tall with the mana cost line), never under it. */
+  bottom: 150px;
   transform: translateX(-50%);
   margin: 0;
   padding: 6px 12px;
@@ -785,7 +811,8 @@ body,
 .skill-bar {
   position: fixed;
   left: 50%;
-  bottom: 44px;
+  /* Clear of the caption line at the bottom (two lines on narrow screens). */
+  bottom: 56px;
   transform: translateX(-50%);
   display: flex;
   gap: 8px;
@@ -896,4 +923,21 @@ body,
 .quest-tag {
   font-size: 11px;
   opacity: 0.8;
+}
+
+.skill-cost {
+  color: #9fc0ff;
+}
+
+.skill-slot.skill-no-mana {
+  border-color: #3a4a8a;
+}
+
+.skill-slot.skill-no-mana .skill-state {
+  color: #9fc0ff;
+}
+
+.skill-slot.skill-refused {
+  border-color: #7aa8ff;
+  box-shadow: 0 0 0 2px #7aa8ff;
 }

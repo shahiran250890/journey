@@ -310,7 +310,22 @@ function castAttack(
     }
     return marks;
   }
-  return [make(boss.x + boss.facingX * attack.reach, boss.y + boss.facingY * attack.reach)];
+  const mark = make(boss.x + boss.facingX * attack.reach, boss.y + boss.facingY * attack.reach);
+  const after = id === 'slam' ? def.attacks.slam.aftershock : undefined;
+  if (!after) return [mark];
+  return [
+    mark,
+    markTelegraph(
+      boss,
+      world,
+      'shockwave',
+      boss.x,
+      boss.y,
+      after.radius,
+      landTick + after.delayTicks,
+      after.damage,
+    ),
+  ];
 }
 
 function markTelegraph(

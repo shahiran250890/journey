@@ -90,6 +90,39 @@ describe('Path A eligibility', () => {
   });
 });
 
+describe('threshold stats (M6 QA: base + level + allocated)', () => {
+  it('counts base, level growth and allocated points, but not gear', () => {
+    const { sim } = shippedClassWorld();
+    levelUp(sim);
+    // Level 20: 10 base + 2 × 19 = 48 everywhere, under STR 60.
+    expect(sim.getState().progress.stats.STR).toBe(48);
+    expect(sim.getState().classOffer).toEqual([]);
+    spend(sim, { STR: 11 });
+    expect(sim.getState().classOffer).toEqual([]);
+    // A weapon does not change the stats the threshold reads.
+    sim.enqueue({ type: 'spawn-item', rarity: 'unique', slot: 'weapon' });
+    run(sim, 2);
+    const weapon = sim.getState().items.find((entry) => entry.slot === 'weapon')?.instanceId;
+    sim.enqueue({ type: 'equip', instanceId: weapon ?? '' });
+    run(sim);
+    expect(Object.values(sim.getState().equipment)).toContain(weapon);
+    expect(sim.getState().progress.stats.STR).toBe(59);
+    expect(sim.getState().classOffer).toEqual([]);
+    spend(sim, { STR: 1 });
+    expect(sim.getState().classOffer).toEqual(['warrior']);
+  });
+
+  it('names the class with the right article: an Epic, a Unique', () => {
+    const { sim } = shippedClassWorld();
+    sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'epic' });
+    run(sim);
+    expect(notices(sim)).toContain('You are now an Epic Warrior');
+    sim.enqueue({ type: 'set-class', classId: 'mage', rarity: 'unique' });
+    run(sim);
+    expect(notices(sim)).toContain('You are now a Unique Mage');
+  });
+});
+
 describe('class rarity rolls', () => {
   it('Path A uses the approved odds', () => {
     const rng = new SeededRng(99);
@@ -273,14 +306,21 @@ describe('classes in the simulation', () => {
     const { sim } = shippedClassWorld();
     sim.enqueue({ type: 'set-class', classId: 'warrior', rarity: 'common' });
     sim.enqueue({ type: 'accept-quest', questId: SPECIAL });
+    run(sim);
+    // US-15: with a class, neither the boss kill nor the debug Complete makes it READY.
+    sim.enqueue({ type: 'kill-boss' });
+    run(sim, 3);
+    expect(sim.getState().world.bossKills).toBe(1);
+    expect(questStatus(sim, SPECIAL)).toBe('active');
+    expect(notices(sim).some((text) => text.includes('classless only'))).toBe(true);
     sim.enqueue({ type: 'complete-quest', questId: SPECIAL });
     run(sim);
+    expect(questStatus(sim, SPECIAL)).toBe('active');
     const levelBefore = sim.getState().progress.level;
     sim.enqueue({ type: 'turn-in-quest', questId: SPECIAL });
     run(sim);
-    expect(questStatus(sim, SPECIAL)).toBe('ready');
+    expect(questStatus(sim, SPECIAL)).toBe('active');
     expect(sim.getState().classChoicePending).toBe(false);
-    expect(notices(sim)).toContain(CLASSED_TURN_IN);
 
     sim.enqueue({ type: 'spawn-class-change', rarity: 'epic' });
     run(sim, 2);
@@ -295,13 +335,29 @@ describe('classes in the simulation', () => {
     expect(sim.getState().characterClass).toBeNull();
     expect(classChangeIn(sim)).toBeUndefined();
     expect(sim.getState().progress.level).toBe(levelBefore);
-    expect(questStatus(sim, SPECIAL)).toBe('ready');
 
+    // Classless again: the objective can be met and turned in.
+    sim.enqueue({ type: 'complete-quest', questId: SPECIAL });
+    run(sim);
+    expect(questStatus(sim, SPECIAL)).toBe('ready');
     sim.enqueue({ type: 'turn-in-quest', questId: SPECIAL });
     sim.enqueue({ type: 'choose-class', classId: 'archer' });
     run(sim);
     expect(sim.getState().characterClass?.id).toBe('archer');
     expect(['legendary', 'mythical', 'unique']).toContain(sim.getState().characterClass?.rarity);
+  });
+
+  it('a READY Calling still cannot be turned in after picking a class by stats', () => {
+    const { sim } = shippedClassWorld();
+    sim.enqueue({ type: 'accept-quest', questId: SPECIAL });
+    sim.enqueue({ type: 'complete-quest', questId: SPECIAL });
+    run(sim);
+    expect(questStatus(sim, SPECIAL)).toBe('ready');
+    sim.enqueue({ type: 'set-class', classId: 'mage', rarity: 'common' });
+    sim.enqueue({ type: 'turn-in-quest', questId: SPECIAL });
+    run(sim);
+    expect(questStatus(sim, SPECIAL)).toBe('ready');
+    expect(notices(sim)).toContain(CLASSED_TURN_IN);
   });
 
   it('Class Change keeps level, stats, gear, gold, and quests, and reopens a done class quest', () => {
@@ -382,6 +438,11 @@ describe('classes in the simulation', () => {
     reload.enqueue({ type: 'choose-class', classId: 'mage' });
     run(reload);
     expect(['legendary', 'mythical', 'unique']).toContain(reload.getState().characterClass?.rarity);
+
+    // A hand-edited pending choice without The Calling turned in is dropped.
+    const stray = shippedClassWorld().sim;
+    stray.restore({ ...shippedClassWorld().sim.toSave(), classChoicePending: true });
+    expect(stray.getState().classChoicePending).toBe(false);
   });
 });
 

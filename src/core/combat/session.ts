@@ -20,6 +20,10 @@ import {
   type SwingState,
   type Telegraph,
   type Vitals,
+  bossDamageForLevel,
+  bossHpForLevel,
+  manaRegenPerTick,
+  maxManaFor,
 } from './types.ts';
 import { STAT_IDS, type Stats } from '../progression.ts';
 import type { SkillDef } from '../classes/types.ts';
@@ -42,12 +46,16 @@ export interface CombatSlice {
 const SPAWN_GAP = 0.04;
 
 /** Player attacks, monster AI, and projectiles. The simulation owns when this runs. */
+/** What happened when a skill was tried. */
+export type SkillUse = 'used' | 'dead' | 'cooldown' | 'mana';
+
 export class CombatSession {
   private readonly options: CombatOptions;
   private readonly rng: SeededRng;
   private stats: CombatOptions['stats'];
   private gear: GearMods = emptyGearMods();
   private classStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
+  private playerLevel = 1;
   private skillSerial = 0;
   private shotSerial = 0;
   private feedbackSerial = 0;
@@ -85,8 +93,32 @@ export class CombatSession {
     const rules = this.options.rules;
     const stats = this.combatStats();
     world.vitals.maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, stats.VIT);
+    world.vitals.maxMana = this.options.mana ? maxManaFor(this.options.mana, stats.INT) : 0;
+    world.vitals.mana = refill
+      ? world.vitals.maxMana
+      : Math.min(world.vitals.mana, world.vitals.maxMana);
     if (!world.vitals.alive) return;
     world.vitals.hp = refill ? world.vitals.maxHp : Math.min(world.vitals.hp, world.vitals.maxHp);
+  }
+
+  /** Mana regenerates every tick while alive, faster with more INT. */
+  private regenMana(world: CombatSlice): void {
+    const rules = this.options.mana;
+    const vitals = world.vitals;
+    if (!rules || !vitals.alive || vitals.mana >= vitals.maxMana) return;
+    const next = vitals.mana + manaRegenPerTick(rules, this.combatStats().INT);
+    // Rounded to 1/1000 so saves and replays stay exact.
+    vitals.mana = Math.min(vitals.maxMana, Math.round(next * 1000) / 1000);
+  }
+
+  /** Debug: fill the mana bar. */
+  refillMana(world: CombatSlice): void {
+    world.vitals.mana = world.vitals.maxMana;
+  }
+
+  /** Restores saved mana (clamped to the current maximum). */
+  setMana(world: CombatSlice, mana: number): void {
+    world.vitals.mana = Math.min(world.vitals.maxMana, Math.max(0, mana));
   }
 
   /** The class base-stat bonus. Max HP follows VIT; HP is not refilled. */
@@ -102,6 +134,11 @@ export class CombatSession {
     return stats;
   }
 
+  /** The player's level: the boss scales its HP and damage to it between fights. */
+  setPlayerLevel(level: number): void {
+    this.playerLevel = Math.max(1, Math.floor(level));
+  }
+
   noteLevelUp(world: CombatSlice, level: number, tick: number): void {
     this.pushFeedback(world, tick, world.player, 'level-up', level, false);
   }
@@ -109,6 +146,7 @@ export class CombatSession {
   initialVitals(): Vitals {
     const rules = this.options.rules;
     const maxHp = maxHpFor(rules.maxHpBase, rules.maxHpPerVit, this.stats.VIT);
+    const maxMana = this.options.mana ? maxManaFor(this.options.mana, this.stats.INT) : 0;
     const diagonal = Math.SQRT1_2;
     return {
       hp: maxHp,
@@ -123,6 +161,8 @@ export class CombatSession {
       hurtUntil: 0,
       cooldownUntil: { melee: 0, magic: 0, ranged: 0, dodge: 0 },
       skillReadyAt: {},
+      mana: maxMana,
+      maxMana,
     };
   }
 
@@ -162,7 +202,8 @@ export class CombatSession {
     world.vitals.iframesUntil = 0;
     world.vitals.hurtUntil = 0;
     world.vitals.cooldownUntil = { melee: 0, magic: 0, ranged: 0, dodge: 0 };
-    world.vitals.skillReadyAt = {};
+    // Skill cooldowns run on through death: respawning must not reset them.
+    world.vitals.mana = world.vitals.maxMana;
     this.clearTransient(world);
   }
 
@@ -390,8 +431,8 @@ export class CombatSession {
   }
 
   /**
-   * Uses a class skill. Returns false (and spends nothing) while dead or on
-   * cooldown. Roll Back returns the player's new position through `move`.
+   * Uses a class skill. Returns why not (and spends nothing) while dead, on
+   * cooldown, or short of mana. Roll Back returns the player's new position through `move`.
    */
   useSkill(
     world: CombatSlice,
@@ -401,11 +442,14 @@ export class CombatSession {
     blockers: readonly Shape[],
     bounds: Aabb | undefined,
     move: (next: Vec) => void,
-  ): boolean {
+  ): SkillUse {
     const vitals = world.vitals;
-    if (!vitals.alive) return false;
+    if (!vitals.alive) return 'dead';
     const tuning = skill.tuning;
-    if (!cooldownReady(vitals.skillReadyAt[skill.id] ?? 0, tick)) return false;
+    if (!cooldownReady(vitals.skillReadyAt[skill.id] ?? 0, tick)) return 'cooldown';
+    const cost = this.options.mana ? tuning.manaCost : 0;
+    if (vitals.mana + 1e-9 < cost) return 'mana';
+    vitals.mana = Math.max(0, Math.round((vitals.mana - cost) * 1000) / 1000);
     vitals.skillReadyAt[skill.id] = armCooldown(tick, tuning.cooldownTicks);
     const strike = this.strike(tuning);
     const flash = this.options.rules.hurtFlashTicks;
@@ -427,7 +471,7 @@ export class CombatSession {
             strike.crit,
           );
         }
-        return true;
+        return 'used';
       }
       case 'nova': {
         this.pushSkillFx(world, skill.id, world.player, tuning.radius, tick, tick + flash + 4);
@@ -444,7 +488,7 @@ export class CombatSession {
             strike.crit,
           );
         }
-        return true;
+        return 'used';
       }
       case 'pulses': {
         const center = tuning.followPlayer
@@ -469,7 +513,7 @@ export class CombatSession {
         }
         // A zero delay lands its first pulse on the tick it is used.
         this.stepSkillEffects(world, tick);
-        return true;
+        return 'used';
       }
       case 'fan': {
         const base = Math.atan2(facing.y, facing.x);
@@ -497,7 +541,7 @@ export class CombatSession {
           radius: 0.3,
           untilTick: tick + flash,
         };
-        return true;
+        return 'used';
       }
       case 'roll-shot': {
         vitals.iframesUntil = Math.max(vitals.iframesUntil, tick + tuning.iframeTicks);
@@ -525,7 +569,7 @@ export class CombatSession {
           bodyRadius,
           blockers,
         );
-        return true;
+        return 'used';
       }
       case 'bolt': {
         this.fireSkillShot(world, skill.id, 'magic', facing, tuning, strike, bodyRadius, blockers);
@@ -536,7 +580,7 @@ export class CombatSession {
           radius: tuning.radius,
           untilTick: tick + flash,
         };
-        return true;
+        return 'used';
       }
     }
   }
@@ -693,6 +737,7 @@ export class CombatSession {
   }
 
   step(world: CombatSlice, tick: number, zones: ReadonlyMap<string, ZoneMap>): void {
+    this.regenMana(world);
     this.stepMonsters(world, tick, zones);
     this.stepProjectiles(world, tick, zones);
     this.stepSkillEffects(world, tick);
@@ -804,6 +849,14 @@ export class CombatSession {
     }
     const zone = zones.get(boss.zoneId);
     if (!zone) return;
+    // Between fights (asleep, untouched, full HP) the boss matches the player's level.
+    const state = boss.boss;
+    if (state && !state.engaged && !state.provoked && boss.hp === boss.maxHp) {
+      const scaled = bossHpForLevel(def, this.playerLevel);
+      boss.maxHp = scaled;
+      boss.hp = scaled;
+    }
+    const damageScale = bossDamageForLevel(def, this.playerLevel);
     world.telegraphs = stepBoss(boss, def, {
       tick,
       zoneId: world.zoneId,
@@ -816,7 +869,11 @@ export class CombatSession {
       hurtPlayer: (damage) =>
         this.hurtPlayer(
           world,
-          mitigate(damage, this.playerDefence(), this.options.rules.minDamage),
+          mitigate(
+            Math.round(damage * damageScale),
+            this.playerDefence(),
+            this.options.rules.minDamage,
+          ),
           tick,
         ),
       nextTelegraphId: () => {

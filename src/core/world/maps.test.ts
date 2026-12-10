@@ -508,6 +508,24 @@ describe('shipped isometric maps', () => {
     }
   });
 
+  it('keeps the herb ids and game positions listed in docs/tuning.md (M6 QA L3)', () => {
+    const overworld = byId.get('overworld');
+    if (!overworld) throw new Error('missing overworld');
+    const herbs = overworld.markers
+      .filter((marker) => marker.kind === 'herb')
+      .map((marker) => [marker.id, marker.x, marker.y]);
+    expect(herbs).toEqual([
+      ['herb-1', 12.5, 12.5],
+      ['herb-2', 17.5, 16.5],
+      ['herb-3', 32.5, 14.5],
+      ['herb-4', 30.5, 8.5],
+      ['herb-5', 25.5, 14.5],
+      ['herb-6', 17.5, 12.5],
+      ['herb-7', 26.5, 10.5],
+      ['herb-8', 29.5, 13.5],
+    ]);
+  });
+
   it('reaches every herb from every overworld spawn with two-tile clearance', () => {
     const overworld = byId.get('overworld');
     if (!overworld) throw new Error('missing overworld');

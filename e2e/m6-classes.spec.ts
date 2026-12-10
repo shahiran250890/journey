@@ -159,6 +159,8 @@ test('Path B and the one-time Class Change quest', async ({ page }) => {
   for (const name of ['Warrior', 'Archer', 'Mage']) {
     await expect(choice.getByRole('button', { name: `Become ${name}` })).toBeVisible();
   }
+  // Path B ignores stat thresholds, so the dialog shows no "Needs" lines.
+  await expect(choice).not.toContainText('Needs');
   await choice.getByRole('button', { name: 'Become Mage' }).click();
   await expect.poll(async () => (await step6(page)).characterClass?.id).toBe('mage');
   const mage = await probe6(page);

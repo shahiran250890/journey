@@ -733,8 +733,8 @@ body,
 .talk-prompt {
   position: absolute;
   left: 50%;
-  /* Above the skill bar (bottom 56px, about 64px tall), never under it. */
-  bottom: 132px;
+  /* Above the skill bar (bottom 56px, about 80px tall with the mana cost line), never under it. */
+  bottom: 150px;
   transform: translateX(-50%);
   margin: 0;
   padding: 6px 12px;

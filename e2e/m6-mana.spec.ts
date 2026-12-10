@@ -97,3 +97,26 @@ test('cooldowns survive death and a reload, and mana is saved', async ({ page })
   await step6(page);
   expect((await probe6(page)).lastSkill?.skillId ?? null).not.toBe('meteor');
 });
+
+test('the skill bar never covers the talk prompt, the caption, or the quest tracker', async ({
+  page,
+}) => {
+  await start(page);
+  await setClass(page, 'warrior', 'common');
+  const bar = page.getByRole('region', { name: 'Class skills' });
+  await expect(bar).toBeVisible();
+  const prompt = page.getByRole('status').filter({ hasText: 'Press E to talk' });
+  await expect(prompt).toBeVisible();
+  const overlaps = async (other: ReturnType<typeof page.locator>) => {
+    const a = await bar.boundingBox();
+    const b = await other.boundingBox();
+    if (!a || !b) return false;
+    return (
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    );
+  };
+  expect(await overlaps(prompt)).toBe(false);
+  expect(await overlaps(page.locator('#caption'))).toBe(false);
+  const tracker = page.locator('.quest-tracker');
+  if (await tracker.isVisible()) expect(await overlaps(tracker)).toBe(false);
+});

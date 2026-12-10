@@ -256,7 +256,7 @@ Everything below is `"status": "proposed"` in content and nothing is hard-coded:
 
 | Key                           | Value                                                                              | Why                                                                               |
 | ----------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Threshold stats               | the character's own allocated stats (gear does not count)                          | A sword with +20 STR should not make you a Warrior; points you spent should.      |
+| Threshold stats               | base 10 + 2 per level + allocated points (gear and the class bonus do not count)   | A sword with +20 STR should not make you a Warrior; your own growth should.       |
 | More than one class qualifies | the panel offers all of them and the player picks one                              | `multiThresholdChoice: "prompt"`, as signed off.                                  |
 | Path A rarity                 | rolled from the normal rarity weights                                              | Same odds as loot.                                                                |
 | Path B rarity                 | rolled among Legendary / Mythical / Unique, weights 400 / 90 / 10                  | The signed-off "Legendary or above" reward, keeping the normal relative odds.     |
@@ -268,7 +268,7 @@ Everything below is `"status": "proposed"` in content and nothing is hard-coded:
 
 ### Skills (Q, F, R)
 
-Damage is `base + stat × scale` and then goes through the normal defence, crit and damage rules. There is no mana; each skill has its own cooldown. Q and F are the two base skills; R is the Legendary+ skill (R still respawns on the death screen).
+Damage is `base + stat × scale` and then goes through the normal defence, crit and damage rules. Each skill has its own cooldown and a mana cost (see Mana below). Q and F are the two base skills; R is the Legendary+ skill (R still respawns on the death screen).
 
 | Skill       | Class / key | Damage                  |   Cooldown | Shape and other numbers                                                                                |
 | ----------- | ----------- | ----------------------- | ---------: | ------------------------------------------------------------------------------------------------------ |
@@ -317,8 +317,58 @@ p9b after the change (same probe, `/workspace/qa/m5-fix/probe/run.sh p9b`): 0 hi
 
 ### Herbs (M5 QA leftover b)
 
-herb-6 moved from (5.5, 32.5), behind a 1.43-tile gap, to open ground at (39, 15). The map test now walks to every herb from every overworld spawn with a 0.95 clearance circle, which only fits where the way in is about two tiles wide.
+The old herb-6 at (5.5, 32.5), behind a 1.43-tile gap, was removed and the herbs after it were renumbered, so the ids shifted: herb-6 is now the old herb-7 at game tile (17.5, 12.5), herb-7 is the old herb-8 at (26.5, 10.5), and a new herb-8 sits on open ground at (29.5, 13.5). (An earlier note gave "(39, 15)", which is the Tiled pixel position divided by 32, not a game coordinate.) All eight in game tiles: herb-1 (12.5, 12.5), herb-2 (17.5, 16.5), herb-3 (32.5, 14.5), herb-4 (30.5, 8.5), herb-5 (25.5, 14.5), herb-6 (17.5, 12.5), herb-7 (26.5, 10.5), herb-8 (29.5, 13.5). The map test now walks to every herb from every overworld spawn with a 0.95 clearance circle, which only fits where the way in is about two tiles wide.
 
 ## Save version 7
 
-Version 7 adds `class` (`{ id, rarity }` or null), `classChoicePending` (a Calling reward not yet picked), and `ground`: up to 64 items on the floor with their zone, position, and ticks left (clamped to 72,000), so boss drops survive a reload right after the kill. A version 6 save migrates classless with nothing on the ground. A consumable in the bag or on the ground must be a Class Change of Epic or above with no stat lines; duplicate ids or an id at or above the next serial reject the save. A timer of 1e308 or any value past 2^53 is clamped to its limit instead of rejecting the save (M5 QA leftover d).
+Version 7 adds `class` (`{ id, rarity }` or null), `classChoicePending` (a Calling reward not yet picked), and `ground`: up to 64 items on the floor with their zone, position, and ticks left, so boss drops survive a reload right after the kill. A version 6 save migrates classless with nothing on the ground. A consumable in the bag or on the ground must be a Class Change of Epic or above with no stat lines; duplicate ids or an id at or above the next serial reject the save. A timer of 1e308 or any value past 2^53 is clamped to its limit instead of rejecting the save (M5 QA leftover d). Ground timers: the schema accepts up to 72,000, but the game clamps each one to the drop lifetime, 2400 ticks (2 minutes), when it loads, so 2400 is the real cap.
+
+## M6 QA fixes (all new numbers proposed)
+
+### Mana (`content/combat.json` → `player.mana`, `content/classes.json` → each skill's `manaCost`)
+
+The spec says only "INT: Magic damage and mana". Proposed:
+
+| Key            | Value                         | At INT 10 (level 1) | At INT 28 (level 10) |
+| -------------- | ----------------------------- | ------------------: | -------------------: |
+| Max mana       | 20 + 2 × INT                  |                  40 |                   76 |
+| Regen          | 1 + 0.04 × INT per second     |             1.4 / s |             2.12 / s |
+| Basic attacks  | free (classless attacks too)  |                     |                      |
+| Death, respawn | refills mana, keeps cooldowns |                     |                      |
+
+INT counts base, level, allocated points, gear and the class bonus. Skill costs: Cleave 12, Shield Bash 15, Whirlwind 30, Multi-Shot 12, Roll Back 10, Arrow Rain 30, Fireball 14, Frost Nova 18, Meteor 40. A skill you cannot pay for is not cast: its button reads No mana and a notice says "Not enough mana: Fireball needs 14 (you have 9)" (at most once a second per skill). The debug panel has Refill mana.
+
+### Boss balance (`content/boss.json`)
+
+Laila's M6 probes (p22, p28) showed classes killing the Warden in 1.3–9 s, Common Warriors at levels 5–10 with no hits taken, and several stand-still kills with no hits. Two proposed changes:
+
+| Key                           | Value                                                             | Why                                                                                                                     |
+| ----------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `levelScaling.hpPerLevel`     | 0.25: max HP = 700 × (1 + 0.25 × (level − 1))                     | Level 5: 1400, level 10: 2275, level 20: 4025. Set while it sleeps at full HP; a level-up mid-fight does not change it. |
+| `levelScaling.damagePerLevel` | 0.08: every hit × (1 + 0.08 × (level − 1))                        | Keeps its hits meaningful against level-10+ HP and defence.                                                             |
+| `attacks.slam.aftershock`     | 18 damage, 3.2-tile ring around the boss, 14 ticks after the slam | One dodge (10 i-frame ticks, 24-tick cooldown) cannot cover both, so hugging the boss is no longer free.                |
+
+Proposed fight times (kiting, the probe bots): classed 12–25 s, classless 25–60 s; standing still should lose or take many hits. Measured with the same probes after the change (6 seeds for p28):
+
+| Probe | Case                                  | Before (1eecccb)    | After                 |
+| ----- | ------------------------------------- | ------------------- | --------------------- |
+| p28   | Warrior Common L5, kite               | 7.5–8.6 s, 0 hits   | 16.1–17.1 s, 2 hits   |
+| p28   | Warrior Common L10, kite              | 4.5–5.5 s, 0 hits   | 13.8–15.1 s, 2 hits   |
+| p28   | Archer Legendary L10, kite            | 2.6–3.9 s, 0–1 hits | 16.4–19.9 s, 2–4 hits |
+| p28   | Mage Legendary L10, kite              | 3.5–5.0 s, 0–1 hits | 18.1–21.0 s, 2–4 hits |
+| p28   | Classless L10, kite                   | 8.7–9.3 s, 1 hit    | 30.2–31.9 s, 3–4 hits |
+| p22   | stand-still kills with 0 hits         | 7 of 21             | 0 of 21               |
+| p22   | Common kite kills with 0 hits, L5–L10 | 2 of 6              | 0 of 6                |
+| p9b   | classless L3/L5 kite bot, 8 runs      | 18–33 s, 2–7 hits   | 39–56 s, 6–10 hits    |
+
+### Ground items
+
+At most 64 drops lie on the ground at once. A new drop past that fades the oldest one that is not a Class Change, with a notice ("Too many drops on the ground: Lucky Charm faded"). A save with more than 64 is trimmed to the newest 64, not rejected, and a saved drop inside a wall or off the map is dropped.
+
+### Smaller fixes
+
+Cooldowns are saved (remaining ticks) and survive death. The Calling (US-15) does not count progress or complete while you have a class (or a class choice pending); it shows "Classless only". A stray `classChoicePending` in a save is cleared unless The Calling is done. A class pick and a Class Change save at once. "an Epic", not "a Epic". The Path B class choice shows no stat "Needs" lines. The talk prompt sits above the skill bar.
+
+## Save version 8
+
+Version 8 adds `mana` (clamped to 0–100,000, then to the real maximum when it loads) and `skillCooldowns` (skill id → ticks left, at most 16 entries of up to 6000 ticks; zero or negative entries are dropped). A version 7 save migrates with a full mana bar and no cooldowns. The ground list is trimmed to the newest 64.

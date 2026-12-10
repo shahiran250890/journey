@@ -56,6 +56,8 @@ export class CombatSession {
   private gear: GearMods = emptyGearMods();
   private classStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
   private playerLevel = 1;
+  /** The level the boss's HP and damage are scaled to: locked once a fight starts. */
+  private bossFightLevel = 1;
   private skillSerial = 0;
   private shotSerial = 0;
   private feedbackSerial = 0;
@@ -852,11 +854,12 @@ export class CombatSession {
     // Between fights (asleep, untouched, full HP) the boss matches the player's level.
     const state = boss.boss;
     if (state && !state.engaged && !state.provoked && boss.hp === boss.maxHp) {
-      const scaled = bossHpForLevel(def, this.playerLevel);
+      this.bossFightLevel = this.playerLevel;
+      const scaled = bossHpForLevel(def, this.bossFightLevel);
       boss.maxHp = scaled;
       boss.hp = scaled;
     }
-    const damageScale = bossDamageForLevel(def, this.playerLevel);
+    const damageScale = bossDamageForLevel(def, this.bossFightLevel);
     world.telegraphs = stepBoss(boss, def, {
       tick,
       zoneId: world.zoneId,

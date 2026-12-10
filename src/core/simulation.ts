@@ -252,6 +252,8 @@ export class Simulation {
   private pendingMove: { x: number; y: number } | null = null;
   private pendingAim: { x: number; y: number } | null = null;
   private queue: Queued[] = [];
+  /** Tick of the last "Not enough mana" notice, per skill id. */
+  private readonly manaNoticeTick = new Map<string, number>();
   private transitionLock = 0;
   private snapInterpolation = false;
   private previousActors = new Map<string, Vec>();
@@ -1448,10 +1450,12 @@ export class Simulation {
     }
     if (used !== 'mana') return;
     const need = slot.skill.tuning.manaCost;
-    const last = this.state.skillRefused;
-    // Held keys retry every frame: say it once per second per skill.
-    if (!last || last.skillId !== slot.skill.id || tick - last.tick >= MANA_NOTICE_TICKS) {
-      this.state.skillRefused = { skillId: slot.skill.id, tick, need };
+    // Held keys retry every frame: say it once per second for each skill.
+    const noticed = this.manaNoticeTick.get(slot.skill.id);
+    // The button flash follows the latest refusal of this skill.
+    this.state.skillRefused = { skillId: slot.skill.id, tick, need };
+    if (noticed === undefined || tick - noticed >= MANA_NOTICE_TICKS) {
+      this.manaNoticeTick.set(slot.skill.id, tick);
       this.notify(
         tick,
         `Not enough mana: ${slot.skill.name} needs ${need} (you have ${Math.floor(this.state.vitals.mana)})`,

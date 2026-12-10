@@ -86,6 +86,43 @@ function waitFor(sim: Simulation, done: (state: WorldState) => boolean, limit = 
   throw new Error('condition never held');
 }
 
+interface LandedHit {
+  attack: string;
+  base: number;
+  taken: number;
+  /** Taken plus the player's defence: the boss's scaled damage, before mitigation. */
+  raw: number;
+}
+
+function playerDefence(state: WorldState): number {
+  const vit = state.progress.stats.VIT + state.gear.stats.VIT;
+  return vit * content.combat.player.defencePerVit;
+}
+
+/** Standing still, collects the next `count` boss hits on the player. */
+function landedHits(sim: Simulation, count: number): LandedHit[] {
+  const hits: LandedHit[] = [];
+  let lastHp = sim.getState().vitals.hp;
+  for (let tick = 0; tick < 3000 && hits.length < count; tick += 1) {
+    const due = sim
+      .getState()
+      .telegraphs.filter((mark) => mark.landTick === sim.getState().tick + 1);
+    idle(sim, 1);
+    const hp = sim.getState().vitals.hp;
+    if (hp < lastHp) {
+      const mark = due[0];
+      hits.push({
+        attack: mark?.attack ?? 'unknown',
+        base: mark?.damage ?? 0,
+        taken: lastHp - hp,
+        raw: lastHp - hp + playerDefence(sim.getState()),
+      });
+    }
+    lastHp = hp;
+  }
+  return hits;
+}
+
 describe('dungeon boss', () => {
   it('ships one boss in the dungeon with proposed, schema-checked numbers', () => {
     expect(bossDef).toBeDefined();
@@ -105,31 +142,38 @@ describe('dungeon boss', () => {
     expect(bosses[0]?.hp).toBe(bossDef.hp);
   });
 
-  it('matches the player level between fights, never mid-fight (M6 QA balance)', () => {
+  it('locks the boss HP and damage level when a fight starts, until it resets (minor fix)', () => {
     if (!bossDef?.levelScaling) throw new Error('no level scaling');
     const scaling = bossDef.levelScaling;
     const sim = world();
     sim.enqueue({ type: 'set-level', level: 10 });
     idle(sim, 2);
-    const expected = Math.round(bossDef.hp * (1 + scaling.hpPerLevel * 9));
-    expect(boss(sim.getState()).maxHp).toBe(expected);
-    expect(boss(sim.getState()).hp).toBe(expected);
+    const hp10 = Math.round(bossDef.hp * (1 + scaling.hpPerLevel * 9));
+    expect(boss(sim.getState()).maxHp).toBe(hp10);
     engage(sim);
-    waitFor(sim, (state) => state.telegraphs.length > 0);
-    const mark = sim.getState().telegraphs[0];
-    if (!mark) throw new Error('no telegraph');
-    const hpBefore = sim.getState().vitals.hp;
-    waitFor(sim, (state) => state.tick > mark.landTick);
-    // Level 10 hits harder than the marked base damage, before defence.
-    const taken = hpBefore - sim.getState().vitals.hp;
-    const raw = Math.round(mark.damage * (1 + scaling.damagePerLevel * 9));
-    expect(taken).toBeGreaterThan(0);
-    expect(taken).toBeLessThanOrEqual(raw);
-    expect(raw).toBeGreaterThan(mark.damage);
-    // A level-up mid-fight leaves the fight as it started.
+    // Every boss hit the standing player takes, by attack, before and after a level-up.
+    const before = landedHits(sim, 2);
     sim.enqueue({ type: 'set-level', level: 15 });
-    idle(sim, 2);
-    expect(boss(sim.getState()).maxHp).toBe(expected);
+    idle(sim, 1);
+    expect(boss(sim.getState()).boss?.engaged).toBe(true);
+    expect(boss(sim.getState()).maxHp).toBe(hp10);
+    const after = landedHits(sim, 3);
+    const scale10 = 1 + scaling.damagePerLevel * 9;
+    const scale15 = 1 + scaling.damagePerLevel * 14;
+    const close = (value: number, target: number) => Math.abs(value - target) <= 1;
+    expect(before.length).toBe(2);
+    expect(after.length).toBe(3);
+    for (const hit of before) expect(close(hit.raw, hit.base * scale10)).toBe(true);
+    for (const hit of after) {
+      expect(close(hit.raw, hit.base * scale10)).toBe(true);
+      expect(hit.raw).toBeLessThan(hit.base * scale15 - 1);
+    }
+    // Once the fight resets (boss back asleep at full HP) it takes the new level.
+    sim.enqueue({ type: 'teleport', zoneId: 'town', spawnId: 'default' });
+    idle(sim, 3);
+    const hp15 = Math.round(bossDef.hp * (1 + scaling.hpPerLevel * 14));
+    expect(boss(sim.getState()).boss?.engaged).toBe(false);
+    expect(boss(sim.getState()).maxHp).toBe(hp15);
     // Level 1 is the shipped number.
     const low = world();
     idle(low, 2);

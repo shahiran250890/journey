@@ -80,7 +80,7 @@ Proposed, and marked `"status": "proposed"` until they are signed off: basic-att
 
 Proposed, and marked `"status": "proposed"` in `content/progression.json`: level 2 costs 100 XP, the level cap is 20, and a level-up refills HP. The reasoning and the XP table for levels 1–20 are in `docs/tuning.md`. `xpToNextLevel` rounds each 20% step to a whole number. Killing a monster adds its XP, and crossing the bar levels the character.
 
-Proposed, and marked `"status": "proposed"` in `content/loot.json`: bag size 20, rarity stat multipliers, affix lines, item base stats, per-monster drop chances, and the LUK bonuses on drop chance and rarity. The reasoning is in `docs/tuning.md`. The approved rarity weights are unchanged. Class Change is a content hook with drops disabled until Milestone 6.
+Proposed, and marked `"status": "proposed"` in `content/loot.json`: bag size 20, rarity stat multipliers, affix lines, item base stats, per-monster drop chances, and the LUK bonuses on drop chance and rarity. The reasoning is in `docs/tuning.md`. The approved rarity weights are unchanged. Class Change was a content hook with drops disabled in M5; since M6 the boss can drop one (5%, Epic or above).
 
 ## Save
 

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { TICK_TIMEOUT, probe, start, waitForTicks } from './m5.helpers.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -304,22 +305,10 @@ test('walks out of the slime camp through its widened north exit', async ({ page
   await walkNorthUntil(page, ['KeyW'], mouthY, 30_000);
 });
 
-async function start(page: Page): Promise<void> {
-  await page.goto('/?debug=1');
-  await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible();
-  await expect(page.locator('.hp-value')).toHaveText('120/120');
-  await expect.poll(() => probe(page)).toMatchObject({ tick: expect.any(Number) });
-}
-
-async function probe(page: Page): Promise<Probe> {
-  return page.evaluate(() => {
-    const value = (window as unknown as { __journey?: Probe }).__journey;
-    if (!value) throw new Error('sim probe is not published');
-    return value;
-  });
-}
-
-/** Holds a key until the sim moves the player. */
+/**
+ * Holds a key until the sim has run enough ticks to move the player. Counted
+ * in ticks, not seconds, so a starved frame loop only makes it slower.
+ */
 async function expectHeldMoves(page: Page, key: string): Promise<void> {
   // Read the start before the key goes down: by the time a probe after it
   // returns, a slow frame may already have walked the player most of the way
@@ -327,11 +316,16 @@ async function expectHeldMoves(page: Page, key: string): Promise<void> {
   const origin = await probe(page);
   await page.keyboard.down(key);
   await expect
-    .poll(async () => {
-      const now = await probe(page);
-      return Math.hypot(now.x - origin.x, now.y - origin.y);
-    })
+    .poll(
+      async () => {
+        const now = await probe(page);
+        return Math.hypot(now.x - origin.x, now.y - origin.y);
+      },
+      { timeout: TICK_TIMEOUT },
+    )
     .toBeGreaterThan(0.2);
+  // Two ticks of movement at 0.15 tiles: the sim really ran, not just a frame.
+  await waitForTicks(page, origin.tick, 2);
   await page.keyboard.up(key);
 }
 
@@ -339,7 +333,7 @@ async function expectHeldMoves(page: Page, key: string): Promise<void> {
 async function expectHeldStill(page: Page, key: string): Promise<void> {
   await page.keyboard.down(key);
   const origin = await probe(page);
-  await expect.poll(async () => (await probe(page)).tick).toBeGreaterThanOrEqual(origin.tick + 8);
+  await waitForTicks(page, origin.tick, 8);
   const now = await probe(page);
   await page.keyboard.up(key);
   expect(Math.hypot(now.x - origin.x, now.y - origin.y)).toBe(0);

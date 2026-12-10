@@ -8,8 +8,12 @@ export default defineConfig({
     ...(process.env.M5_SHOTS ? [] : ['**/m5-screens.spec.ts']),
     ...(process.env.M6_SHOTS ? [] : ['**/m6-screens.spec.ts']),
   ],
-  timeout: 30_000,
-  expect: { timeout: 10_000 },
+  // Generous: the sim only ticks on a Phaser frame, and under CPU load a
+  // software-rendered page can run well under one tick a second (Laila saw
+  // 7 ticks in 10 s). The helpers in e2e/m5.helpers.ts wait for boot and for
+  // real tick progress within BOOT_TIMEOUT / TICK_TIMEOUT.
+  timeout: 180_000,
+  expect: { timeout: 30_000 },
   // Phaser's loop uses requestAnimationFrame. A second worker can background
   // a tab and freeze ticks mid-assertion, which is what failed CI on f2b50fc.
   workers: 1,

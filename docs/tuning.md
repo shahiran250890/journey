@@ -211,13 +211,13 @@ Both are proposed. The margin is deliberately tight: a player can dodge every hi
 
 ### Boss loot (`content/loot.json` → `bossLoot`)
 
-| Key             | Value     | Why                                                                      |
-| --------------- | --------- | ------------------------------------------------------------------------ |
-| Items per kill  | 2         | Guaranteed, separate from the normal monster drop roll.                  |
-| Rarity floor    | rare      | Rolled with the normal LUK-weighted table, then raised to rare if lower. |
-| Artifact chance | 25% each  | Same artifact catalog as M4.                                             |
-| Bases           | all seven | Any gear slot.                                                           |
-| Class Change    | never     | Stays off until M6.                                                      |
+| Key             | Value               | Why                                                                          |
+| --------------- | ------------------- | ---------------------------------------------------------------------------- |
+| Items per kill  | 2                   | Guaranteed, separate from the normal monster drop roll.                      |
+| Rarity floor    | rare                | Rolled with the normal LUK-weighted table, then raised to rare if lower.     |
+| Artifact chance | 25% each            | Same artifact catalog as M4.                                                 |
+| Bases           | all seven           | Any gear slot.                                                               |
+| Class Change    | never from monsters | M5: off. Since M6 the boss drops one (5%, Epic or above); monsters never do. |
 
 The debug "Force rarity" setting overrides the floor, as for normal drops.
 
@@ -236,7 +236,7 @@ The debug "Force rarity" setting overrides the floor, as for normal drops.
 | Herb gather radius | 0.6 tiles         | Walk onto the herb. The sprite is 48×48 with a pale glow (M5 QA), and pulses while the herb quest is active. |
 | Herb regrow        | 600 ticks (30 s)  | Eight herbs on the map, so five are always within reach.                                                     |
 
-Quests are one-time. Only accepted quests count kills or herbs, and abandoning one loses its progress. A quest whose objective is met (ready) cannot be abandoned; only the turn-in is left. A turn-in waits until the bag has a free slot, because ground items are not saved: the giver's panel says the bag is full and Turn in stays disabled. Herbs are quest progress, not bag items. Gold has no use yet beyond being saved. The two class quests stay disabled (`"enabled": false`, `"continuesIn": "M6"`).
+Quests are one-time. Only accepted quests count kills or herbs, and abandoning one loses its progress. A quest whose objective is met (ready) cannot be abandoned; only the turn-in is left. A turn-in waits until the bag has a free slot: the giver's panel says the bag is full and Turn in stays disabled. Since M6 ground items are saved, but a quest reward is still held back until there is a bag slot rather than dropped on the ground. Herbs are quest progress, not bag items. Gold has no use yet beyond being saved. Since M6 both class quests, The Calling and The Unbinding Stone, are enabled.
 
 ## Save versions 5 and 6
 
@@ -342,11 +342,11 @@ INT counts base, level, allocated points, gear and the class bonus. Skill costs:
 
 Laila's M6 probes (p22, p28) showed classes killing the Warden in 1.3–9 s, Common Warriors at levels 5–10 with no hits taken, and several stand-still kills with no hits. Two proposed changes:
 
-| Key                           | Value                                                             | Why                                                                                                                     |
-| ----------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `levelScaling.hpPerLevel`     | 0.25: max HP = 700 × (1 + 0.25 × (level − 1))                     | Level 5: 1400, level 10: 2275, level 20: 4025. Set while it sleeps at full HP; a level-up mid-fight does not change it. |
-| `levelScaling.damagePerLevel` | 0.08: every hit × (1 + 0.08 × (level − 1))                        | Keeps its hits meaningful against level-10+ HP and defence.                                                             |
-| `attacks.slam.aftershock`     | 18 damage, 3.2-tile ring around the boss, 14 ticks after the slam | One dodge (10 i-frame ticks, 24-tick cooldown) cannot cover both, so hugging the boss is no longer free.                |
+| Key                           | Value                                                             | Why                                                                                                                                                                                                                                                                       |
+| ----------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `levelScaling.hpPerLevel`     | 0.25: max HP = 700 × (1 + 0.25 × (level − 1))                     | Level 5: 1400, level 10: 2275, level 20: 4025. The fight's level is locked when the fight starts (the boss wakes or is provoked) for both HP and damage, so a level-up mid-fight changes neither. It is re-read between fights, once the boss is asleep again at full HP. |
+| `levelScaling.damagePerLevel` | 0.08: every hit × (1 + 0.08 × (level − 1))                        | Keeps its hits meaningful against level-10+ HP and defence.                                                                                                                                                                                                               |
+| `attacks.slam.aftershock`     | 18 damage, 3.2-tile ring around the boss, 14 ticks after the slam | One dodge (10 i-frame ticks, 24-tick cooldown) cannot cover both, so hugging the boss is no longer free.                                                                                                                                                                  |
 
 Proposed fight times (kiting, the probe bots): classed 12–25 s, classless 25–60 s; standing still should lose or take many hits. Measured with the same probes after the change (6 seeds for p28):
 

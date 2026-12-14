@@ -25,6 +25,32 @@ test.describe('stuck-input fixes', () => {
     });
   }
 
+  // A slow page must not run the 20 Hz sim in slow motion. Phaser's smoothed
+  // frame delta is capped at 16.7 ms for the first 120 frames and drops any
+  // frame over 200 ms, so a 3 fps page used to get about a tenth of real time
+  // (the "sim nearly stopped" e2e stalls under CPU load).
+  test('the sim keeps real time when frames are slow', async ({ page }) => {
+    await start(page);
+    const result = await page.evaluate(async () => {
+      const read = () => (window as unknown as { __journey: { tick: number } }).__journey.tick;
+      // Block the main thread for 250 ms at a time: frames 250 ms+ apart.
+      const hog = window.setInterval(() => {
+        const until = performance.now() + 250;
+        while (performance.now() < until) {
+          // busy
+        }
+      }, 0);
+      const t0 = performance.now();
+      const tick0 = read();
+      await new Promise((resolve) => window.setTimeout(resolve, 4000));
+      const result = { ms: performance.now() - t0, ticks: read() - tick0 };
+      window.clearInterval(hog);
+      return result;
+    });
+    // 20 ticks a second of wall time; allow half for the catch-up cap.
+    expect(result.ticks).toBeGreaterThanOrEqual((result.ms / 1000) * 20 * 0.5);
+  });
+
   // Why expectHeldMoves re-sends keydown: Phaser drops every held key when the
   // window blurs, and only the next auto-repeat (which a real keyboard sends
   // and Playwright does not) brings it back.
@@ -35,6 +61,7 @@ test.describe('stuck-input fixes', () => {
     await expect
       .poll(
         async () => {
+          await page.keyboard.down('KeyS'); // auto-repeat until the blur
           const now = await probe(page);
           return Math.hypot(now.x - origin.x, now.y - origin.y);
         },
@@ -45,7 +72,10 @@ test.describe('stuck-input fixes', () => {
     const dropped = await probe(page);
     await waitForTicks(page, dropped.tick, 10);
     const later = await probe(page);
-    expect(Math.hypot(later.x - dropped.x, later.y - dropped.y)).toBeLessThan(0.31);
+    // Every frame after the blur sends a zero move before it ticks, so the
+    // player does not move at all, while the sim really ran 10 ticks.
+    expect(later.tick).toBeGreaterThanOrEqual(dropped.tick + 10);
+    expect(Math.hypot(later.x - dropped.x, later.y - dropped.y)).toBe(0);
     await page.keyboard.down('KeyS'); // the OS auto-repeat
     await expect
       .poll(

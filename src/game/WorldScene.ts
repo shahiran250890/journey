@@ -233,7 +233,7 @@ export class WorldScene extends Phaser.Scene {
     };
   }
 
-  override update(_time: number, delta: number): void {
+  override update(): void {
     const sim = this.sim;
     const clock = this.clock;
     if (!sim || !clock || !this.player) return;
@@ -251,7 +251,12 @@ export class WorldScene extends Phaser.Scene {
       this.readAim(sim);
       if (clicked) sim.enqueue({ type: 'attack', style: before.vitals.style });
     }
-    const { alpha } = clock.advance(delta, () => sim.tick());
+    // Phaser's `delta` is smoothed: for 120 frames after start or a refocus it
+    // is capped at 16.7 ms, and a frame over 200 ms is replaced by an old
+    // sample. Below 60 fps that quietly runs the 20 Hz sim in slow motion (a
+    // 17 fps page got 0.8 s of sim time per 2.9 s). Feed the clock the real
+    // frame time; it already caps catch-up at MAX_CATCH_UP_STEPS per frame.
+    const { alpha } = clock.advance(this.game.loop.rawDelta, () => sim.tick());
     const state = sim.getState();
     const zoneChanged = state.zoneId !== this.shownZone;
     if (zoneChanged) this.presentZone(state.zoneId);

@@ -124,7 +124,7 @@ Artifacts use their own slot, separate from the accessory. The catalog stores th
 | Wind Charm   | Move speed +12%               | Enough to feel in a kite, not enough to walk out of a wolf's range in one tick.                                |
 | Keen Edge    | Crit damage +0.25             | The 1.5 crit multiplier becomes 1.75 at Common. It is the other half of chasing crit.                          |
 
-Class Change is recorded on the loot file with `"enabled": false`. Monster drops do not roll it. The 5% boss chance stays in `content/rules.json` for Milestone 6.
+Class Change is recorded on the loot file with `"enabled": true` (since M6; it was `false` in M5). Monster drops never roll it (`"monsterDrops": false`). It comes from the Cave Warden (5% chance, Epic or above, set in `content/rules.json`) and from the one-time town quest.
 
 ## Gear heal cap (proposed, M4 follow-up)
 

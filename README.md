@@ -1,6 +1,6 @@
 # Browser MMORPG POC
 
-Milestone 5 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Classes are the next milestone.
+Milestone 6 of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Meet a class threshold and finish the class quest to become a Warrior, Archer, or Mage and use its Q/F/R skills. The close-out is the next milestone.
 
 ## Milestones
 

@@ -25,6 +25,40 @@ test.describe('stuck-input fixes', () => {
     });
   }
 
+  // Why expectHeldMoves re-sends keydown: Phaser drops every held key when the
+  // window blurs, and only the next auto-repeat (which a real keyboard sends
+  // and Playwright does not) brings it back.
+  test('a window blur drops a held key and the next key repeat resumes it', async ({ page }) => {
+    await start(page);
+    const origin = await probe(page);
+    await page.keyboard.down('KeyS');
+    await expect
+      .poll(
+        async () => {
+          const now = await probe(page);
+          return Math.hypot(now.x - origin.x, now.y - origin.y);
+        },
+        { timeout: TICK_TIMEOUT },
+      )
+      .toBeGreaterThan(0.6);
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    const dropped = await probe(page);
+    await waitForTicks(page, dropped.tick, 10);
+    const later = await probe(page);
+    expect(Math.hypot(later.x - dropped.x, later.y - dropped.y)).toBeLessThan(0.31);
+    await page.keyboard.down('KeyS'); // the OS auto-repeat
+    await expect
+      .poll(
+        async () => {
+          const now = await probe(page);
+          return Math.hypot(now.x - later.x, now.y - later.y);
+        },
+        { timeout: TICK_TIMEOUT },
+      )
+      .toBeGreaterThan(0.45);
+    await page.keyboard.up('KeyS');
+  });
+
   for (const name of ['Drop rate multiplier', 'Teleport Y', 'XP amount', 'Level']) {
     test(`Esc releases the ${name} field so WASD moves again`, async ({ page }) => {
       await start(page);
@@ -308,6 +342,14 @@ test('walks out of the slime camp through its widened north exit', async ({ page
 /**
  * Holds a key until the sim has run enough ticks to move the player. Counted
  * in ticks, not seconds, so a starved frame loop only makes it slower.
+ *
+ * A real keyboard auto-repeats a held key (a keydown with `repeat: true`
+ * every ~30 ms) and Playwright does not, so `keyboard.down` alone is a single
+ * event. Phaser drops every held key when the window loses focus
+ * (KeyboardPlugin resetKeys on the BLUR event) and only the next repeat
+ * brings it back. The poll therefore re-sends the keydown on each pass, which
+ * is what the OS does. It does not hide a game bug: a key that the game
+ * ignores (a focused field, an open panel) is ignored on every repeat too.
  */
 async function expectHeldMoves(page: Page, key: string): Promise<void> {
   // Read the start before the key goes down: by the time a probe after it
@@ -318,6 +360,7 @@ async function expectHeldMoves(page: Page, key: string): Promise<void> {
   await expect
     .poll(
       async () => {
+        await page.keyboard.down(key); // auto-repeat
         const now = await probe(page);
         return Math.hypot(now.x - origin.x, now.y - origin.y);
       },

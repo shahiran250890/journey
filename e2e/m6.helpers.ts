@@ -108,3 +108,44 @@ export function bossOf(state: M6Probe): MonsterProbe | undefined {
     (monster) => Math.abs(monster.x - boss.x) < 1e-6 && Math.abs(monster.y - boss.y) < 1e-6,
   );
 }
+
+/**
+ * Holds the sim between frames (debug/probe mode) so only `__journeyAdvance`
+ * steps it, or lets frames run it again. Since the sim keeps real time on a
+ * slow page, a short effect (a 30-tick stun, mana spent before it regens) can
+ * be over by the time a loaded runner gets from the cast to the assertion.
+ */
+export async function holdSim(page: Page, hold: boolean): Promise<void> {
+  await page.evaluate((value) => {
+    const set = (window as unknown as { __journeyHoldSim?: (hold: boolean) => void })
+      .__journeyHoldSim;
+    if (typeof set !== 'function') throw new Error('__journeyHoldSim is not published');
+    set(value);
+  }, hold);
+}
+
+/**
+ * Like castWithKey, but the sim must be held (holdSim): steps it one tick at
+ * a time until the cast is recorded, and returns that tick's state, so a
+ * short effect of the cast is still there when the caller checks it.
+ */
+export async function castWithKeyHeld(page: Page, key: string, skillId: string): Promise<M6Probe> {
+  const before = (await probe6(page)).lastSkill?.tick ?? -1;
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.down(key);
+  let now = await probe6(page);
+  try {
+    await expect
+      .poll(
+        async () => {
+          now = await step6(page, 0, 0, 1);
+          return now.lastSkill && now.lastSkill.tick > before ? now.lastSkill.skillId : '';
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(skillId);
+  } finally {
+    await page.keyboard.up(key);
+  }
+  return now;
+}

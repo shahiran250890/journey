@@ -72,6 +72,7 @@ interface ActorView {
 export class WorldScene extends Phaser.Scene {
   private sim: Simulation | null = null;
   private clock: FixedTickClock | null = null;
+  private debugSimHeld = false;
   private player: Phaser.GameObjects.Sprite | null = null;
   private keys: MoveKeys | null = null;
   private scenery: Phaser.GameObjects.GameObject[] = [];
@@ -231,6 +232,9 @@ export class WorldScene extends Phaser.Scene {
       if (typeof afterTick === 'function') afterTick();
       this.publishProbe(sim.getState());
     };
+    (target as { __journeyHoldSim?: (hold: boolean) => void }).__journeyHoldSim = (hold) => {
+      this.debugSimHeld = hold === true;
+    };
   }
 
   override update(): void {
@@ -256,7 +260,13 @@ export class WorldScene extends Phaser.Scene {
     // sample. Below 60 fps that quietly runs the 20 Hz sim in slow motion (a
     // 17 fps page got 0.8 s of sim time per 2.9 s). Feed the clock the real
     // frame time; it already caps catch-up at MAX_CATCH_UP_STEPS per frame.
-    const { alpha } = clock.advance(this.game.loop.rawDelta, () => sim.tick());
+    // While an e2e test holds the sim (debug/probe mode only), frames read
+    // input and enqueue it but do not tick: the test steps the sim itself with
+    // __journeyAdvance, so short-lived effects are checked on the tick they
+    // happen instead of racing the wall clock.
+    const { alpha } = this.debugSimHeld
+      ? { alpha: 1 }
+      : clock.advance(this.game.loop.rawDelta, () => sim.tick());
     const state = sim.getState();
     const zoneChanged = state.zoneId !== this.shownZone;
     if (zoneChanged) this.presentZone(state.zoneId);

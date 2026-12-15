@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { debugButton, gameReady, readSlot, start } from './m5.helpers.ts';
-import { castWithKey, probe6, setClass, step6 } from './m6.helpers.ts';
+import { castWithKey, castWithKeyHeld, holdSim, probe6, setClass, step6 } from './m6.helpers.ts';
 
 // Mana from INT (M6 QA): a HUD bar, skill costs, a refusal with a clear
 // notice, a debug refill, and saved mana and cooldowns.
@@ -24,10 +24,15 @@ test('the mana bar drains on a skill, refuses a skill it cannot pay for, and ref
   expect((await probe6(page)).mana).toBe(40);
 
   await setClass(page, 'mage', 'legendary');
+  // Hold the sim from here: frames still read keys, but only the test's own
+  // steps tick, so mana cannot regen between reading the full bar, the cast
+  // and the check on a slow runner.
+  await holdSim(page, true);
   const full = await probe6(page);
   const bar = page.getByRole('region', { name: 'Class skills' });
   await expect(bar.getByRole('button', { name: /^R Meteor .*40 mana$/ })).toBeVisible();
-  const cast = await castWithKey(page, 'KeyR', 'meteor');
+  const cast = await castWithKeyHeld(page, 'KeyR', 'meteor');
+  await holdSim(page, false);
   expect(cast.mana).toBeLessThan(full.mana - 39);
   await expect
     .poll(async () => Number(await meter.getAttribute('aria-valuenow')))

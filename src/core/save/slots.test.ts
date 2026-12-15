@@ -15,8 +15,10 @@ import {
 } from './character.ts';
 import { createMemoryKeyValueStore } from './memory.ts';
 import {
+  SAVE_FILE_MAX_BYTES,
   continueSlot,
   exportFileName,
+  importFileTooLarge,
   exportSaveFile,
   firstFreeSlot,
   readSaveFile,
@@ -163,7 +165,8 @@ describe('export and import a save file', () => {
     expect(JSON.parse(text)).toMatchObject({ game: 'journey-mmorpg-poc', format: 1 });
     const back = readSaveFile(text, rules);
     expect(back).toEqual({ ok: true, save, fromVersion: CHARACTER_SAVE_VERSION });
-    expect(exportFileName('slot-2', now)).toBe('journey-slot-2-2026-12-15-06-30-00.json');
+    // Local time (the box runs in Asia/Kuala_Lumpur, UTC+8).
+    expect(exportFileName('slot-2', now)).toBe('journey-slot-2-2026-12-15-14-30-00.json');
   });
 
   it('migrates an older file on import', () => {
@@ -197,5 +200,22 @@ describe('export and import a save file', () => {
       ok: false,
       reason: 'The file is too large.',
     });
+  });
+
+  it('names the export after the local date and time, zero-padded', () => {
+    // Built from local components, so this holds in any time zone.
+    const local = new Date(2026, 0, 5, 9, 7, 3);
+    expect(exportFileName('slot-1', local)).toBe('journey-slot-1-2026-01-05-09-07-03.json');
+    const late = new Date(2026, 11, 31, 23, 59, 59);
+    expect(exportFileName('slot-3', late)).toBe('journey-slot-3-2026-12-31-23-59-59.json');
+  });
+
+  it('refuses an oversized import by its byte size before it is read', () => {
+    expect(importFileTooLarge({ size: SAVE_FILE_MAX_BYTES })).toBe(false);
+    expect(importFileTooLarge({ size: SAVE_FILE_MAX_BYTES + 1 })).toBe(true);
+    // Multi-byte characters: under the limit in characters, over it in bytes.
+    const wide = '\u00e9'.repeat(SAVE_FILE_MAX_BYTES / 2 + 1);
+    expect(wide.length).toBeLessThan(SAVE_FILE_MAX_BYTES);
+    expect(readSaveFile(wide, rules)).toEqual({ ok: false, reason: 'The file is too large.' });
   });
 });

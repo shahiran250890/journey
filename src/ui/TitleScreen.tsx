@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { CharacterSave, SaveSlotId } from '../core/save/character.ts';
-import { continueSlot, type ImportResult, type SlotSummary } from '../core/save/slots.ts';
+import {
+  continueSlot,
+  importFileTooLarge,
+  type ImportResult,
+  type SlotSummary,
+} from '../core/save/slots.ts';
 import { slotCharacter, slotDetails, slotName } from './slotText.ts';
 
 export interface TitleActions {
@@ -80,6 +85,11 @@ export function TitleScreen(props: TitleActions) {
     const slotId = importTarget.current;
     const slot = slots.find((entry) => entry.slotId === slotId);
     if (!file || !slot) return;
+    // Refuse an oversized file by its byte size before reading it into memory.
+    if (importFileTooLarge(file)) {
+      setStatus({ text: 'Import failed: The file is too large.', error: true });
+      return;
+    }
     const result = props.onReadImport(await file.text());
     if (!result.ok) {
       setStatus({ text: `Import failed: ${result.reason}`, error: true });

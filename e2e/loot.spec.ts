@@ -1,4 +1,4 @@
-import { waitForBoot } from './m5.helpers.ts';
+import { newGameFromTitle, waitForBoot } from './m5.helpers.ts';
 import { expect, test, type Page } from '@playwright/test';
 
 interface BagItem {
@@ -69,6 +69,7 @@ test('picks up a spawned weapon and equips it', async ({ page }) => {
 
 test('does not publish the sim probe without ?debug=1', async ({ page }) => {
   await page.goto('/');
+  await newGameFromTitle(page);
   await expect
     .poll(() =>
       page.evaluate(() => ({

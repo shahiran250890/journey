@@ -79,6 +79,18 @@ export async function waitForTicks(page: Page, fromTick: number, ticks: number):
     .toBeGreaterThanOrEqual(fromTick + ticks);
 }
 
+/**
+ * Leaves the title screen (shown at "/" without ?debug=1) by starting a new
+ * game in slot 1, which is empty in a fresh test context.
+ */
+export async function newGameFromTitle(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /New Game/ }).click({ timeout: BOOT_TIMEOUT });
+  await page
+    .getByRole('article', { name: 'Slot 1' })
+    .getByRole('button', { name: 'Start here' })
+    .click();
+}
+
 export async function start(page: Page): Promise<void> {
   await page.goto('/?debug=1');
   await expect(page.getByRole('region', { name: 'Developer debug panel' })).toBeVisible({

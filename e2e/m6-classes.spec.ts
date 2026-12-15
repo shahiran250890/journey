@@ -1,6 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import { QUEST, debugButton, gameReady, readSlot, start, talk } from './m5.helpers.ts';
-import { CLASS_QUEST, aimAt, bossOf, castWithKey, probe6, setClass, step6 } from './m6.helpers.ts';
+import {
+  CLASS_QUEST,
+  aimAt,
+  bossOf,
+  castWithKey,
+  castWithKeyHeld,
+  holdSim,
+  probe6,
+  setClass,
+  step6,
+} from './m6.helpers.ts';
 
 // These flows walk several dialogs and a boss fight; at CI's low frame rate
 // they can pass 30 s, so they get more time (the assertions keep their own timeouts).
@@ -189,10 +199,15 @@ test('Warrior: Cleave, Shield Bash and Whirlwind hit the boss; Bash stuns it', a
   const before = await probe6(page);
   if (!before.boss) throw new Error('no boss');
   await aimAt(page, before.boss.x, before.boss.y);
-  await castWithKey(page, 'KeyF', 'shield-bash');
+  // A Shield Bash stun lasts 30 ticks (1.5 s). Hold the sim before the cast
+  // and step it from here, so a slow runner cannot let the stun run out
+  // before the check.
+  await holdSim(page, true);
+  await castWithKeyHeld(page, 'KeyF', 'shield-bash');
   const bashed = await step6(page, 0, 0, 1);
   expect(bossOf(bashed)?.stunned).toBe(true);
   expect(bashed.boss?.hp ?? 0).toBeLessThan(before.boss.hp);
+  await holdSim(page, false);
   await castAll(page, [['KeyR', 'whirlwind']]);
 });
 

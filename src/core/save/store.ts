@@ -6,14 +6,25 @@ export interface SaveStoreOptions<T> {
   version: number;
   migrations: readonly Migration[];
   parse: (data: unknown) => T;
-  /** When a newer record is loaded, copy it here once. The original slot is not rewritten. */
-  backupNewerKey?: string;
+  /**
+   * When a newer record is loaded, copy it here once. The original slot is
+   * not rewritten. A function gives each slot its own backup key.
+   */
+  backupNewerKey?: string | ((slotId: string) => string);
   /**
    * When a record cannot be read (bad shape, failed migration, or rejected by
    * the parser), copy it here at once, during the load that found it, before
-   * the caller starts fresh. Overwrites an older backup.
+   * the caller starts fresh. Overwrites an older backup. A function gives
+   * each slot its own backup key.
    */
-  backupCorruptKey?: string;
+  backupCorruptKey?: string | ((slotId: string) => string);
+}
+
+function keyFor(
+  key: string | ((slotId: string) => string) | undefined,
+  slotId: string,
+): string | undefined {
+  return typeof key === 'function' ? key(slotId) : key;
 }
 
 function isVersionedRecord(value: unknown): value is VersionedRecord {
@@ -42,9 +53,10 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
   const loadChecked = async (slotId: string): Promise<{ data: T; repaired: boolean } | null> => {
     const raw = await options.backend.get(slotId);
     if (raw == null) return null;
-    if (isVersionedRecord(raw) && raw.version > options.version && options.backupNewerKey) {
-      const existing = await options.backend.get(options.backupNewerKey);
-      if (existing == null) await options.backend.set(options.backupNewerKey, raw);
+    const newerKey = keyFor(options.backupNewerKey, slotId);
+    if (isVersionedRecord(raw) && raw.version > options.version && newerKey) {
+      const existing = await options.backend.get(newerKey);
+      if (existing == null) await options.backend.set(newerKey, raw);
     }
     let migrated: VersionedRecord;
     let data: T;
@@ -53,8 +65,9 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       migrated = applyMigrations(raw, options.migrations, options.version);
       data = options.parse(migrated.data);
     } catch (error) {
-      if (!(error instanceof NewerSaveError) && options.backupCorruptKey) {
-        await options.backend.set(options.backupCorruptKey, raw);
+      const corruptKey = keyFor(options.backupCorruptKey, slotId);
+      if (!(error instanceof NewerSaveError) && corruptKey) {
+        await options.backend.set(corruptKey, raw);
       }
       throw error;
     }
@@ -77,11 +90,15 @@ export function createSaveStore<T>(options: SaveStoreOptions<T>): SaveStore<T> {
       await options.backend.delete(slotId);
     },
     async quarantine(slotId) {
-      if (!options.backupCorruptKey) return false;
+      const corruptKey = keyFor(options.backupCorruptKey, slotId);
+      if (!corruptKey) return false;
       const raw = await options.backend.get(slotId);
       if (raw == null) return false;
-      await options.backend.set(options.backupCorruptKey, raw);
+      await options.backend.set(corruptKey, raw);
       return true;
+    },
+    async readRaw(slotId) {
+      return options.backend.get(slotId);
     },
   };
 }

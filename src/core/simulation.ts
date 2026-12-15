@@ -252,6 +252,9 @@ export class Simulation {
   private pendingMove: { x: number; y: number } | null = null;
   private pendingAim: { x: number; y: number } | null = null;
   private queue: Queued[] = [];
+  private savedAt: number | null = null;
+  private playTicksBase = 0;
+  private playTicksFrom = 0;
   /** Tick of the last "Not enough mana" notice, per skill id. */
   private readonly manaNoticeTick = new Map<string, number>();
   private transitionLock = 0;
@@ -635,7 +638,7 @@ export class Simulation {
       if (readyAt > tick) skillCooldowns[id] = readyAt - tick;
     }
     return {
-      revision: 8,
+      revision: 9,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -663,11 +666,30 @@ export class Simulation {
       ground: this.loot?.groundForSave(this.lootSlice(), this.state.tick) ?? [],
       mana: this.state.vitals.mana,
       skillCooldowns,
+      savedAt: this.savedAt,
+      playTicks: this.playTicksAt(tick),
     };
+  }
+
+  /** Time played on this character, in ticks, as of `tick`. */
+  private playTicksAt(tick: number): number {
+    return this.playTicksBase + Math.max(0, tick - this.playTicksFrom);
+  }
+
+  /** Records a write of this character (the title screen shows it). */
+  markSaved(savedAt: number): void {
+    this.savedAt = savedAt;
   }
 
   /** Replaces the live character. Throws if the zone in a placed save is unknown. */
   restore(save: CharacterSave): void {
+    this.restoreCharacter(save);
+    this.savedAt = save.savedAt;
+    this.playTicksBase = save.playTicks;
+    this.playTicksFrom = this.state.tick;
+  }
+
+  private restoreCharacter(save: CharacterSave): void {
     const rules = this.progression;
     if (!rules) throw new Error('progression is not configured');
     if (save.placed && !this.zoneMaps.has(save.zoneId)) {
@@ -759,6 +781,9 @@ export class Simulation {
   /** Wipe: a new level-1 character standing on the home spawn. */
   resetToNewCharacter(): void {
     if (!this.progression) throw new Error('progression is not configured');
+    this.savedAt = null;
+    this.playTicksBase = 0;
+    this.playTicksFrom = this.state.tick;
     const base = { ...this.state.progress.baseStats };
     this.state.progress = this.freshProgress(base);
     this.state.vitals.xp = 0;

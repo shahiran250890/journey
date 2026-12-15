@@ -160,15 +160,15 @@ export interface Stored {
   data: Record<string, unknown>;
 }
 
-export async function readSlot(page: Page): Promise<Stored | null> {
+export async function readSlot(page: Page, slotId = 'slot-1'): Promise<Stored | null> {
   return page.evaluate(
-    () =>
+    (key) =>
       new Promise<Stored | null>((resolve, reject) => {
         const open = indexedDB.open('mmorpg-poc', 1);
         open.onerror = () => reject(open.error ?? new Error('open failed'));
         open.onsuccess = () => {
           const db = open.result;
-          const request = db.transaction('saves', 'readonly').objectStore('saves').get('slot-1');
+          const request = db.transaction('saves', 'readonly').objectStore('saves').get(key);
           request.onsuccess = () => {
             db.close();
             resolve((request.result as Stored | undefined) ?? null);
@@ -176,19 +176,20 @@ export async function readSlot(page: Page): Promise<Stored | null> {
           request.onerror = () => reject(request.error ?? new Error('get failed'));
         };
       }),
+    slotId,
   );
 }
 
-export async function writeSlot(page: Page, record: Stored): Promise<void> {
+export async function writeSlot(page: Page, record: Stored, slotId = 'slot-1'): Promise<void> {
   await page.evaluate(
-    (value) =>
+    ({ value, key }) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open('mmorpg-poc', 1);
         open.onerror = () => reject(open.error ?? new Error('open failed'));
         open.onsuccess = () => {
           const db = open.result;
           const tx = db.transaction('saves', 'readwrite');
-          tx.objectStore('saves').put(value, 'slot-1');
+          tx.objectStore('saves').put(value, key);
           tx.oncomplete = () => {
             db.close();
             resolve();
@@ -196,7 +197,7 @@ export async function writeSlot(page: Page, record: Stored): Promise<void> {
           tx.onerror = () => reject(tx.error ?? new Error('put failed'));
         };
       }),
-    record,
+    { value: record, key: slotId },
   );
 }
 
@@ -217,11 +218,19 @@ export async function gameReady(page: Page): Promise<void> {
 }
 
 /** The save version this build writes. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
+
+/** A current save's data turned back into version 8 data (no save time, no time played). */
+export function asVersion8(data: Record<string, unknown>): Record<string, unknown> {
+  const old: Record<string, unknown> = { ...data, revision: 8 };
+  delete old.savedAt;
+  delete old.playTicks;
+  return old;
+}
 
 /** A current save's data turned back into version 7 data (no mana, no saved cooldowns). */
 export function asVersion7(data: Record<string, unknown>): Record<string, unknown> {
-  const old: Record<string, unknown> = { ...data, revision: 7 };
+  const old: Record<string, unknown> = { ...asVersion8(data), revision: 7 };
   delete old.mana;
   delete old.skillCooldowns;
   return old;

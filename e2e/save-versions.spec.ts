@@ -3,6 +3,7 @@ import {
   SAVE_VERSION,
   asVersion6,
   asVersion7,
+  asVersion8,
   debugButton,
   leaveGame,
   readSlot,
@@ -122,4 +123,22 @@ test('migrates a version 7 save to the current version with a full mana bar', as
   expect(migrated?.data.skillCooldowns).toEqual({});
   // Written back clamped to the real bar: 20 + 2 per INT at level 1 (INT 10).
   expect(migrated?.data.mana).toBe(40);
+});
+
+test('migrates a version 8 save into slot 1 of the three slots', async ({ page }) => {
+  const stored = await savedRecord(page);
+  expect(stored.data.playTicks).toEqual(expect.any(Number));
+  expect(stored.data.savedAt).toEqual(expect.any(Number));
+  await writeSlot(page, { version: 8, data: { ...asVersion8(stored.data), gold: 31 } });
+  await page.goto('/?debug=1');
+  await expect
+    .poll(async () => (await readSlot(page))?.version, { timeout: 15_000 })
+    .toBe(SAVE_VERSION);
+  const migrated = await readSlot(page);
+  expect(migrated?.data.gold).toBe(31);
+  // The write-back stamps a save time; time played starts counting from zero.
+  expect(migrated?.data.savedAt).toEqual(expect.any(Number));
+  expect(migrated?.data.playTicks).toEqual(expect.any(Number));
+  expect(await readSlot(page, 'slot-2')).toBeNull();
+  expect(await readSlot(page, 'slot-3')).toBeNull();
 });

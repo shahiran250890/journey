@@ -1,6 +1,5 @@
 import type { ContentBundle } from '../content/load.ts';
 import type { CharacterSave } from './character.ts';
-import { createJourneySimulation } from '../../game/world.ts';
 
 /** The content ids a save can point at. */
 export interface ImportRefs {
@@ -8,6 +7,7 @@ export interface ImportRefs {
   itemBaseIds: ReadonlySet<string>;
   questIds: ReadonlySet<string>;
   classIds: ReadonlySet<string>;
+  skillIds: ReadonlySet<string>;
 }
 
 export function importRefsFromContent(content: ContentBundle): ImportRefs {
@@ -20,20 +20,19 @@ export function importRefsFromContent(content: ContentBundle): ImportRefs {
     ]),
     questIds: new Set(content.quests.quests.map((quest) => quest.id)),
     classIds: new Set(content.classes.classes.map((entry) => entry.id)),
+    skillIds: new Set(
+      content.classes.classes.flatMap((entry) => entry.skills.map((skill) => skill.id)),
+    ),
   };
 }
 
 /**
  * Why a parsed save cannot be used by this game, or null when it can. A save
- * that names a zone, item, quest, or class this build does not have, or that
- * the simulation refuses to restore for any other reason, is damaged: loading
- * it would start a fresh character instead.
+ * that names a zone, item, quest, class, or skill this build does not have is
+ * damaged: loading it would start a fresh character instead (an unknown zone),
+ * or quietly drop or ignore part of the save.
  */
-export function unusableSaveReason(
-  save: CharacterSave,
-  refs: ImportRefs,
-  content: ContentBundle,
-): string | null {
+export function unusableSaveReason(save: CharacterSave, refs: ImportRefs): string | null {
   const damaged = 'The save in the file is damaged and cannot be used';
   if (save.placed && !refs.zoneIds.has(save.zoneId)) {
     return `${damaged}: it is in an unknown zone (${save.zoneId}).`;
@@ -57,17 +56,8 @@ export function unusableSaveReason(
     return `${damaged}: it has an unknown class (${save.class.id}).`;
   }
   for (const id of Object.keys(save.skillCooldowns)) {
-    const known = content.classes.classes.some((entry) =>
-      entry.skills.some((skill) => skill.id === id),
-    );
-    if (!known) return `${damaged}: it has a cooldown for an unknown skill (${id}).`;
-  }
-  // Anything else the game would refuse when it loads the slot.
-  try {
-    createJourneySimulation(content, 1).restore(save);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : 'unknown error';
-    return `${damaged}: the game cannot load it (${detail}).`;
+    if (!refs.skillIds.has(id))
+      return `${damaged}: it has a cooldown for an unknown skill (${id}).`;
   }
   return null;
 }

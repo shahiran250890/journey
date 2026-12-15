@@ -27,7 +27,7 @@ const sword = {
 
 function importOf(save: CharacterSave) {
   const text = exportSaveFile({ version: CHARACTER_SAVE_VERSION, data: save }, now);
-  return readSaveFile(text, rules, (parsed) => unusableSaveReason(parsed, refs, content));
+  return readSaveFile(text, rules, (parsed) => unusableSaveReason(parsed, refs));
 }
 
 describe('import refuses a save this build cannot run', () => {
@@ -65,12 +65,5 @@ describe('import refuses a save this build cannot run', () => {
     const unknownSkill = importOf({ ...placed(), skillCooldowns: { 'moon-beam': 10 } });
     expect(unknownSkill).toMatchObject({ ok: false });
     if (!unknownSkill.ok) expect(unknownSkill.reason).toContain('unknown skill (moon-beam)');
-  });
-
-  it('refuses a save the game itself would not restore', () => {
-    // Level and unspent points that disagree are already rejected by parse;
-    // a restore failure is reported with the game's own message.
-    const reason = unusableSaveReason({ ...placed(), zoneId: 'moon' }, refs, content);
-    expect(reason).toContain('unknown zone (moon)');
   });
 });

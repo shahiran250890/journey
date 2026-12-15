@@ -155,7 +155,7 @@ function showTitle(boot: Boot): void {
       download(exportFileName(slotId, now), exportSaveFile(raw, now));
     },
     onReadImport: (text) =>
-      readSaveFile(text, progression, (save) => unusableSaveReason(save, importRefs, content)),
+      readSaveFile(text, progression, (save) => unusableSaveReason(save, importRefs)),
     onImport: (slotId, imported) => save.save(slotId, { ...imported, savedAt: Date.now() }),
     onDelete: (slotId) => save.clear(slotId),
   });

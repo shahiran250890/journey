@@ -51,6 +51,7 @@ describe('save version 9 (M7 save slots)', () => {
   it('is version 9 with three slots, slot 1 keeping the old key', () => {
     expect(CHARACTER_SAVE_VERSION).toBe(9);
     expect(SAVE_SLOT_IDS).toEqual(['slot-1', 'slot-2', 'slot-3']);
+    expect(content.savePolicy.slots).toBe(SAVE_SLOT_IDS.length);
   });
 
   it('migrates a version 8 save with no save time and no time played, keeping everything else', async () => {

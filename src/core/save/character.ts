@@ -23,8 +23,22 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 8;
-export const CHARACTER_SLOT = 'slot-1';
+export const CHARACTER_SAVE_VERSION = 9;
+/** The three save slots (M7). Slot 1 keeps the key every earlier version used. */
+export const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'] as const;
+export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
+export const CHARACTER_SLOT: SaveSlotId = 'slot-1';
+export function isSaveSlotId(value: unknown): value is SaveSlotId {
+  return typeof value === 'string' && (SAVE_SLOT_IDS as readonly string[]).includes(value);
+}
+/** Per-slot copy of a newer-version record (slot-1-newer, slot-2-newer, ...). */
+export function newerBackupKey(slotId: string): string {
+  return `${slotId}-newer`;
+}
+/** Per-slot copy of an unreadable record (slot-1-corrupt, ...). */
+export function corruptBackupKey(slotId: string): string {
+  return `${slotId}-corrupt`;
+}
 /** Raw copy of a newer-version record. The original slot is left untouched. */
 export const NEWER_SAVE_BACKUP_SLOT = 'slot-1-newer';
 /** A save that could not be read is copied here before a fresh character starts. */
@@ -182,6 +196,10 @@ export const SAVE_LIMITS = {
   skillCooldownTicks: 6_000,
   /** Saved skill cooldowns beyond this many are dropped. */
   skillCooldowns: 16,
+  /** Time played, in ticks: about 3.4 years at 20 ticks per second. */
+  playTicks: 2_147_483_647,
+  /** Latest save time accepted, in ms since 1970 (the largest Date). */
+  savedAt: 8_640_000_000_000_000,
 } as const;
 
 /**
@@ -277,27 +295,49 @@ const version7Fields = {
 
 const characterSaveV7Schema = z.object({ revision: z.literal(7), ...version7Fields }).strict();
 
+const version8Fields = {
+  ...version7Fields,
+  /** Current mana. Any number is clamped (non-finite reads as 0). */
+  mana: z
+    .number()
+    .or(z.nan())
+    .transform((value) =>
+      Number.isFinite(value) ? Math.min(SAVE_LIMITS.mana, Math.max(0, value)) : 0,
+    ),
+  /** Ticks left on each class skill's cooldown, by skill id. */
+  skillCooldowns: z
+    .record(z.string().min(1).max(64), clampedInt(SAVE_LIMITS.skillCooldownTicks))
+    .transform((cooldowns) =>
+      Object.fromEntries(
+        Object.entries(cooldowns)
+          .filter(([, left]) => left > 0)
+          .slice(0, SAVE_LIMITS.skillCooldowns),
+      ),
+    ),
+};
+
+const characterSaveV8Schema = z.object({ revision: z.literal(8), ...version8Fields }).strict();
+
 const characterSaveSchema = z
   .object({
-    revision: z.literal(8),
-    ...version7Fields,
-    /** Current mana. Any number is clamped (non-finite reads as 0). */
-    mana: z
+    revision: z.literal(9),
+    ...version8Fields,
+    /**
+     * When this slot was last written (ms since 1970), shown on the title
+     * screen. Null for a save migrated from version 8 until its next write.
+     * A tampered value is clamped; a non-finite one reads as null.
+     */
+    savedAt: z
       .number()
       .or(z.nan())
+      .nullable()
       .transform((value) =>
-        Number.isFinite(value) ? Math.min(SAVE_LIMITS.mana, Math.max(0, value)) : 0,
+        value === null || !Number.isFinite(value)
+          ? null
+          : Math.min(SAVE_LIMITS.savedAt, Math.max(0, Math.floor(value))),
       ),
-    /** Ticks left on each class skill's cooldown, by skill id. */
-    skillCooldowns: z
-      .record(z.string().min(1).max(64), clampedInt(SAVE_LIMITS.skillCooldownTicks))
-      .transform((cooldowns) =>
-        Object.fromEntries(
-          Object.entries(cooldowns)
-            .filter(([, left]) => left > 0)
-            .slice(0, SAVE_LIMITS.skillCooldowns),
-        ),
-      ),
+    /** Time played on this character, in sim ticks. */
+    playTicks: clampedInt(SAVE_LIMITS.playTicks),
   })
   .strict();
 
@@ -308,7 +348,7 @@ const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 8,
+    revision: 9,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -333,6 +373,8 @@ export function freshCharacterSave(): CharacterSave {
     // Loads as a full bar: the sim caps mana at the character's maximum.
     mana: SAVE_LIMITS.mana,
     skillCooldowns: {},
+    savedAt: null,
+    playTicks: 0,
   };
 }
 
@@ -501,6 +543,16 @@ export const characterMigrations: readonly Migration[] = [
       // the time left on each skill cooldown (none).
       const save = characterSaveV7Schema.parse(data);
       return { ...save, revision: 8 as const, mana: SAVE_LIMITS.mana, skillCooldowns: {} };
+    },
+  },
+  {
+    fromVersion: 8,
+    toVersion: 9,
+    migrate(data) {
+      // Version 9 (M7, three slots) adds the save time shown on the title
+      // screen (unknown until the next write) and the time played (from zero).
+      const save = characterSaveV8Schema.parse(data);
+      return { ...save, revision: 9 as const, savedAt: null, playTicks: 0 };
     },
   },
 ];

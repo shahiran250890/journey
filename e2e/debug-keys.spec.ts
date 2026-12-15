@@ -1,4 +1,4 @@
-import { waitForBoot } from './m5.helpers.ts';
+import { newGameFromTitle, waitForBoot } from './m5.helpers.ts';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const GAMEPLAY_KEYS = [
@@ -53,6 +53,7 @@ test('keeps F7 F8 F9 for an open debug panel, and R respawns from the death scre
     (window as unknown as { __journeyProbe?: boolean }).__journeyProbe = true;
   });
   await page.goto('/');
+  await newGameFromTitle(page);
   await waitForBoot(page);
   await expect.poll(() => simTick(page)).toBeGreaterThanOrEqual(0);
   await page.locator('canvas').click();

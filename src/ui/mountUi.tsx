@@ -3,12 +3,14 @@ import type { CombatStatRules, Stats } from '../core/progression.ts';
 import { CharacterRoot } from './CharacterSheet.tsx';
 import { ClassChoiceRoot, SkillBar } from './ClassPanels.tsx';
 import { DebugRoot, type DebugActions } from './DebugPanel.tsx';
+import { GameMenu, type GameMenuActions } from './GameMenu.tsx';
 import { Hud } from './Hud.tsx';
 import { InventoryRoot } from './Inventory.tsx';
 import { LootToasts } from './LootToasts.tsx';
 import { handleEscape } from './panelStore.ts';
 import { QuestGiverRoot, QuestHud, QuestLogRoot } from './QuestPanels.tsx';
 import { SaveBanner } from './SaveBanner.tsx';
+import { TitleScreen, type TitleActions } from './TitleScreen.tsx';
 
 export function mountUi(
   parent: HTMLElement,
@@ -25,6 +27,7 @@ export function mountUi(
     onUseSkill: (slot: 0 | 1 | 2) => void;
     onUnlockClass: (classId: string) => void;
     onChooseClass: (classId: string) => void;
+    menu: GameMenuActions;
   },
 ): void {
   window.addEventListener(
@@ -44,6 +47,7 @@ export function mountUi(
       <QuestHud />
       <LootToasts />
       <SaveBanner />
+      <GameMenu {...actions.menu} />
       <CharacterRoot
         tickHz={actions.tickHz}
         rules={actions.rules}
@@ -63,4 +67,14 @@ export function mountUi(
     </>,
     parent,
   );
+}
+
+/** Shows the title screen in place of the game. */
+export function mountTitle(parent: HTMLElement, actions: TitleActions): void {
+  render(<TitleScreen {...actions} />, parent);
+}
+
+/** Removes whatever Preact rendered into the overlay. */
+export function unmountUi(parent: HTMLElement): void {
+  render(null, parent);
 }

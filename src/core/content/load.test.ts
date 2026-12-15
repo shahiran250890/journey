@@ -94,8 +94,7 @@ describe('content schema', () => {
       'example-heal-on-kill',
     ]);
     expect(content.savePolicy).toMatchObject({
-      slots: 1,
-      furtherSlots: 'later',
+      slots: 3,
       autosaveIntervalSeconds: 30,
     });
   });

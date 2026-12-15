@@ -75,6 +75,10 @@ export function createAutosave(options: {
   store: SaveStore<CharacterSave>;
   slotId: string;
   intervalMs: number;
+  /** Wall-clock time for the save's `savedAt` (the title screen shows it). */
+  now?: () => number;
+  /** Called after a write lands, with the time it was stamped. */
+  onSaved?: (savedAt: number) => void;
 }): {
   baseline: () => void;
   afterTick: () => void;
@@ -90,7 +94,10 @@ export function createAutosave(options: {
       if (manual) return Promise.reject(new Error(NEWER_SAVE_BLOCKED));
       return Promise.resolve();
     }
-    return options.store.save(options.slotId, save);
+    const savedAt = (options.now ?? Date.now)();
+    return options.store
+      .save(options.slotId, { ...save, savedAt })
+      .then(() => options.onSaved?.(savedAt));
   };
   return {
     baseline() {

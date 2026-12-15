@@ -8,7 +8,8 @@ export type PanelId =
   | 'quest-log'
   | 'quest-giver'
   | 'class-choice'
-  | 'use-confirm';
+  | 'use-confirm'
+  | 'game-menu';
 
 const listeners = new Set<() => void>();
 /** Open panels, oldest first. The last entry is the topmost panel. */

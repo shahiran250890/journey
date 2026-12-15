@@ -14,8 +14,8 @@
   "openingDelayTicks": 20,
   "levelScaling": {
     "status": "proposed",
-    "hpPerLevel": 0.25,
-    "damagePerLevel": 0.08
+    "hpPerLevel": 0.3,
+    "damagePerLevel": 0.1
   },
   "phaseTwo": {
     "atHpFraction": 0.5,

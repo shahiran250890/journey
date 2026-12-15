@@ -41,11 +41,19 @@ test('enters the dungeon, sees a telegraphed attack and phase two, and kills the
   await expect(bar).toContainText('Cave Warden · Phase 1');
 
   // Standing still, the boss winds up a telegraphed attack on the floor.
+  // Read the mark from the same probe that saw it: a telegraph lasts about a
+  // second, which a slow runner could outlive between two reads.
+  let attack = '';
   await expect
-    .poll(async () => (await step(page)).telegraphs.length, { timeout: 20_000 })
-    .toBeGreaterThan(0);
-  const marked = await probe(page);
-  expect(['cleave', 'slam', 'spikes', 'charge', 'volley']).toContain(marked.telegraphs[0]?.attack);
+    .poll(
+      async () => {
+        attack = (await step(page)).telegraphs[0]?.attack ?? '';
+        return attack;
+      },
+      { timeout: 20_000 },
+    )
+    .not.toBe('');
+  expect(['cleave', 'slam', 'spikes', 'charge', 'volley']).toContain(attack);
 
   // Half HP switches it to phase two.
   await page.getByRole('textbox', { name: 'Boss HP' }).fill('300');

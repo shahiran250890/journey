@@ -30,4 +30,6 @@ export interface SaveStore<T> {
    */
   quarantine?(slotId: string): Promise<boolean>;
   clear(slotId: string): Promise<void>;
+  /** The stored record exactly as written (for export), or null. */
+  readRaw?(slotId: string): Promise<unknown>;
 }

@@ -95,4 +95,31 @@ describe('autosave triggers', () => {
     expect(writes).toBe(0);
     expect(await backend.get('slot-1')).toBeNull();
   });
+
+  it('stamps each write with the save time into the chosen slot and reports it', async () => {
+    const backend = createMemoryKeyValueStore();
+    const saved: number[] = [];
+    const autosave = createAutosave({
+      read: () => freshCharacterSave(),
+      store: {
+        async load() {
+          return null;
+        },
+        async save(slotId, data) {
+          await backend.set(slotId, data);
+        },
+        async clear() {
+          return undefined;
+        },
+      },
+      slotId: 'slot-3',
+      intervalMs: 30_000,
+      now: () => 1_765_780_000_000,
+      onSaved: (savedAt) => saved.push(savedAt),
+    });
+    await autosave.saveNow();
+    expect(await backend.get('slot-3')).toMatchObject({ savedAt: 1_765_780_000_000 });
+    expect(await backend.get('slot-1')).toBeNull();
+    expect(saved).toEqual([1_765_780_000_000]);
+  });
 });

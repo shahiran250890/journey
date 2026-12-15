@@ -227,8 +227,17 @@ test('Mage: Fireball, Frost Nova and Meteor hit the boss; Nova slows it', async 
   await enterBossFight(page);
   await setClass(page, 'mage', 'legendary');
   await castAll(page, [['KeyQ', 'fireball']]);
-  await castAll(page, [['KeyF', 'frost-nova']]);
-  expect(bossOf(await probe6(page))?.slowed).toBe(true);
+  const before = await probe6(page);
+  if (!before.boss) throw new Error('no boss');
+  await aimAt(page, before.boss.x, before.boss.y);
+  // Frost Nova's slow on the boss is short (halved for bosses). Hold the sim
+  // and step it, so a slow runner cannot let it run out before the check.
+  await holdSim(page, true);
+  await castWithKeyHeld(page, 'KeyF', 'frost-nova');
+  const novaed = await step6(page, 0, 0, 1);
+  expect(bossOf(novaed)?.slowed).toBe(true);
+  expect(novaed.boss?.hp ?? 0).toBeLessThan(before.boss.hp);
+  await holdSim(page, false);
   await castAll(page, [['KeyR', 'meteor']]);
 });
 

@@ -27,6 +27,7 @@ import './style.css';
 import { patchDebug } from './ui/debugStore.ts';
 import { debugEnabledFromSearch } from './ui/debugQuery.ts';
 import { mountTitle, mountUi, unmountUi } from './ui/mountUi.tsx';
+import { setLastSaved } from './ui/saveStatus.ts';
 import { slotName } from './ui/slotText.ts';
 import { CORRUPT_SAVE_MESSAGE, NEWER_SAVE_MESSAGE, setSaveNotice } from './ui/saveNotice.ts';
 
@@ -165,7 +166,10 @@ async function startGame(boot: Boot, slotId: SaveSlotId, mode: 'load' | 'new'): 
     store: save,
     slotId,
     intervalMs: content.savePolicy.autosaveIntervalSeconds * 1000,
-    onSaved: (savedAt) => simulation.markSaved(savedAt),
+    onSaved: (savedAt) => {
+      simulation.markSaved(savedAt);
+      setLastSaved(savedAt);
+    },
   });
   // New Game: the player already confirmed the overwrite on the title screen.
   if (mode === 'new') await save.clear(slotId);
@@ -390,6 +394,7 @@ async function startGame(boot: Boot, slotId: SaveSlotId, mode: 'load' | 'new'): 
       enqueueSafely(simulation, { type: 'spawn-class-change', rarity }),
     menu: {
       slotLabel: slotName(slotId),
+      autosaveSeconds: content.savePolicy.autosaveIntervalSeconds,
       disclosures: content.savePolicy.disclosures,
       onSaveNow: () => autosave.saveNow(),
       onExport: async () => {

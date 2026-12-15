@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { getDebugState, subscribeDebug } from './debugStore.ts';
+import { getLastSaved, subscribeLastSaved } from './saveStatus.ts';
 import { closePanel, isPanelOpen, openPanel, subscribePanels } from './panelStore.ts';
 
 export interface GameMenuActions {
   slotLabel: string;
+  autosaveSeconds: number;
   disclosures: readonly string[];
   onSaveNow: () => Promise<void>;
   onExport: () => Promise<void>;
@@ -17,6 +19,8 @@ export function GameMenu(props: GameMenuActions) {
   useEffect(() => subscribePanels(() => setOpen(isPanelOpen('game-menu'))), []);
   const [debugShown, setDebugShown] = useState(getDebugState().visible);
   useEffect(() => subscribeDebug(() => setDebugShown(getDebugState().visible)), []);
+  const [lastSaved, setLastSavedView] = useState(getLastSaved());
+  useEffect(() => subscribeLastSaved(() => setLastSavedView(getLastSaved())), []);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -59,6 +63,15 @@ export function GameMenu(props: GameMenuActions) {
           <div className="game-menu-card" ref={card} tabIndex={-1}>
             <p className="hud-kicker">{props.slotLabel}</p>
             <h1>Menu</h1>
+            <p className="game-menu-saved">
+              {lastSaved === null
+                ? 'Not saved yet in this session.'
+                : `Last saved ${new Date(lastSaved).toLocaleTimeString(undefined, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                  })}. Autosave runs every ${props.autosaveSeconds} seconds and on key events.`}
+            </p>
             <div className="game-menu-buttons">
               <button
                 type="button"

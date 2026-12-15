@@ -116,8 +116,8 @@ export function TitleScreen(props: TitleActions) {
   return (
     <main className="title-screen" aria-label="Title screen">
       <div className="title-card">
-        <p className="title-kicker">Browser MMORPG · proof of concept</p>
-        <h1 className="title-name">Journey</h1>
+        <p className="title-kicker">Single-player proof of concept</p>
+        <h1 className="title-name">Browser MMORPG</h1>
         <div className="title-actions">
           <button
             type="button"

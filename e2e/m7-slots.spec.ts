@@ -32,7 +32,7 @@ function slotCard(page: Page, n: number) {
 
 async function openTitle(page: Page): Promise<void> {
   await page.goto(TITLE);
-  await expect(page.getByRole('heading', { name: 'Journey' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Browser MMORPG' })).toBeVisible({
     timeout: BOOT_TIMEOUT,
   });
   await expect(slotCard(page, 3)).toBeVisible();

@@ -1232,3 +1232,10 @@ body.on-title #caption {
     align-items: stretch;
   }
 }
+
+.game-menu-saved {
+  margin: 0;
+  color: #b7c0ad;
+  font-size: 13px;
+  line-height: 1.4;
+}

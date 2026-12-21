@@ -100,9 +100,26 @@ export function exportSaveFile(record: VersionedRecord, now: Date): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
+/**
+ * Names an export after the slot and the player's local date and time, e.g.
+ * journey-slot-1-2026-12-15-16-02-06.json.
+ */
 export function exportFileName(slotId: SaveSlotId, now: Date): string {
-  const stamp = now.toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join('-');
   return `journey-${slotId}-${stamp}.json`;
+}
+
+/** True when a chosen import file is over the size limit, checked before it is read. */
+export function importFileTooLarge(file: { size: number }): boolean {
+  return file.size > SAVE_FILE_MAX_BYTES;
 }
 
 /** Export files are small; anything far bigger is not one of ours. */
@@ -116,8 +133,16 @@ export type ImportResult =
  * migrated, out-of-range numbers clamped, and anything else is refused with a
  * reason the player can read. Nothing is written here.
  */
-export function readSaveFile(text: string, rules: ProgressionRules): ImportResult {
-  if (text.length > SAVE_FILE_MAX_BYTES) return { ok: false, reason: 'The file is too large.' };
+export function readSaveFile(
+  text: string,
+  rules: ProgressionRules,
+  /** Extra check on the parsed save; returns a reason to refuse it, or null. */
+  check?: (save: CharacterSave) => string | null,
+): ImportResult {
+  // Bytes, not characters: a multi-byte character counts more than once.
+  if (new TextEncoder().encode(text).byteLength > SAVE_FILE_MAX_BYTES) {
+    return { ok: false, reason: 'The file is too large.' };
+  }
   let file: unknown;
   try {
     file = JSON.parse(text);
@@ -140,21 +165,25 @@ export function readSaveFile(text: string, rules: ProgressionRules): ImportResul
   if (typeof record.version !== 'number' || !('data' in record)) {
     return { ok: false, reason: 'The save file has no version.' };
   }
+  let save: CharacterSave;
   try {
     const migrated = applyMigrations(
       { version: record.version, data: record.data },
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    return {
-      ok: true,
-      save: parseCharacterSave(migrated.data, rules),
-      fromVersion: record.version,
-    };
+    save = parseCharacterSave(migrated.data, rules);
   } catch (error) {
     if (error instanceof NewerSaveError) {
       return { ok: false, reason: 'The save is from a newer version of the game.' };
     }
     return { ok: false, reason: 'The save in the file is damaged and cannot be used.' };
   }
+  // A save this build cannot run (unknown zone, item, quest, class...) is
+  // damaged too: loading it would replace the slot with a fresh character.
+  if (check) {
+    const reason = check(save);
+    if (reason) return { ok: false, reason };
+  }
+  return { ok: true, save, fromVersion: record.version };
 }

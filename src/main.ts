@@ -8,6 +8,7 @@ import {
   type CharacterSave,
   type SaveSlotId,
 } from './core/save/character.ts';
+import { importRefsFromContent, unusableSaveReason } from './core/save/importRefs.ts';
 import {
   exportFileName,
   exportSaveFile,
@@ -131,6 +132,7 @@ function showBootError(ui: HTMLElement, error: unknown): void {
 
 function showTitle(boot: Boot): void {
   const { ui, content, progression, save } = boot;
+  const importRefs = importRefsFromContent(content);
   document.body.classList.add('on-title');
   let leaving = false;
   const leave = (slotId: SaveSlotId, mode: 'load' | 'new') => {
@@ -152,7 +154,8 @@ function showTitle(boot: Boot): void {
       const now = new Date();
       download(exportFileName(slotId, now), exportSaveFile(raw, now));
     },
-    onReadImport: (text) => readSaveFile(text, progression),
+    onReadImport: (text) =>
+      readSaveFile(text, progression, (save) => unusableSaveReason(save, importRefs)),
     onImport: (slotId, imported) => save.save(slotId, { ...imported, savedAt: Date.now() }),
     onDelete: (slotId) => save.clear(slotId),
   });

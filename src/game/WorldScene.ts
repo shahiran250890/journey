@@ -15,7 +15,7 @@ import { setQuestState, type QuestView } from '../ui/questStore.ts';
 import { setClassState, type ClassState } from '../ui/classStore.ts';
 import { classBonusStats } from '../core/classes/rules.ts';
 import { STAT_IDS } from '../core/progression.ts';
-import { anyPanelOpen } from '../ui/panelStore.ts';
+import { anyPanelOpen, isPanelOpen } from '../ui/panelStore.ts';
 import { blocksGameplayInput, releaseFocus } from '../ui/typingTarget.ts';
 import { cameraWorldBounds, footDepth, isoProject, pixelToTile, type IsoMetrics } from './iso.ts';
 import { tileUrl } from './tileImages.ts';
@@ -264,9 +264,14 @@ export class WorldScene extends Phaser.Scene {
     // input and enqueue it but do not tick: the test steps the sim itself with
     // __journeyAdvance, so short-lived effects are checked on the tick they
     // happen instead of racing the wall clock.
-    const { alpha } = this.debugSimHeld
-      ? { alpha: 1 }
-      : clock.advance(this.game.loop.rawDelta, () => sim.tick());
+    // The in-game Menu pauses the sim the same way (in normal play too), so a
+    // player who opens it mid-fight cannot be hit while unable to move. Frames
+    // while paused never reach the clock, so no paused time is banked and no
+    // catch-up burst runs when play resumes.
+    const { alpha } =
+      this.debugSimHeld || isPanelOpen('game-menu')
+        ? { alpha: 1 }
+        : clock.advance(this.game.loop.rawDelta, () => sim.tick());
     const state = sim.getState();
     const zoneChanged = state.zoneId !== this.shownZone;
     if (zoneChanged) this.presentZone(state.zoneId);

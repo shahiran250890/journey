@@ -377,7 +377,7 @@ Version 8 adds `mana` (clamped to 0–100,000, then to the real maximum when it 
 
 ### Boss balance pass (`content/boss.json`, proposed)
 
-What was left from the M5/M6 QA notes: at level 10–20 a classed character could stand still in front of the Cave Warden and still win (15 of 36 classed stand-still runs at level 10, 26 of 36 at level 20), and kiting without ever dodging was almost as safe as kiting with dodges (the "kite-plus-dodge gap": dodging on cue barely paid off). Two proposed values change. Nothing approved changed.
+What was left from the M5/M6 QA notes: at level 10–20 a classed character could stand still in front of the Cave Warden and still win (15 of 36 classed stand-still runs at level 10, 26 of 36 at level 20). The original M5 QA concern (the "kite-plus-dodge" note) was that kiting plus dodging made the Warden a hitless fight: p9b on ff8853f went 8/8 with 0 hits. That was fixed in M6 (p9b 39–56 s, 6–10 hits, 0 hitless). Separately, the M7 probes showed that kiting without ever dodging still won most fights; that is an observation from these probes, not a QA finding. Two proposed values change. Nothing approved changed.
 
 | Key                           | Old (M6, proposed) | New (M7, proposed) | Effect                                                                                           |
 | ----------------------------- | ------------------ | ------------------ | ------------------------------------------------------------------------------------------------ |
@@ -395,7 +395,7 @@ Level 1 is unchanged (both formulas start at level 1). Evidence: the M7 probe (`
 | Kite with dodges: wins                            | 126 of 126              | 126 of 126              |
 | Kite with dodges: classed fight time              | 10.8–25.4 s             | 12.1–26.8 s             |
 | Kite with dodges: classless fight time            | 25.9–38.6 s             | 30.8–41.8 s             |
-| Kite without dodging: wins                        | 125 of 126              | 121 of 126              |
+| Kite without dodging: wins (observed)             | 125 of 126              | 121 of 126              |
 | Classless L10 HP left, kite vs kite without dodge | 80–86% vs 56–63%        | 77–84% vs 21–53%        |
 | p9b classless L3/L5, kite + dodge, 8 runs         | 8/8, 39–56 s, 6–10 hits | 8/8, 42–52 s, 6–9 hits  |
 | p9c classless L3/L5, no dodge, 8 runs             | 2/8 kills, 6 deaths     | 1/8 kills, 8 deaths     |
@@ -410,13 +410,13 @@ The spec (Saving, Q10) asks for three slots, a title screen with Continue and Ne
 - Version 9 adds `savedAt` (wall-clock ms of the last write, or null) and `playTicks` (sim ticks played on this character). A version 8 save migrates with `savedAt: null` and `playTicks: 0`; it is written back at once with a fresh save time. Both are clamped, not rejected (`savedAt` 0 to 8.64e15, non-finite → null; `playTicks` 0 to 2,147,483,647). Every autosave or manual save stamps `savedAt`.
 - Title screen: each slot shows level, class and rarity, zone, gold, time played, and when it was saved, or Empty, Unreadable save, or Saved by a newer version. Continue opens the most recently saved slot (a migrated save without a time counts as oldest). New Game asks for a slot; a used slot needs "Overwrite and start". Each slot can be played, exported, imported into (a used slot asks first), or deleted (asks first). The two limits from `save-policy.json` are listed under "About browser saves".
 - In game, the Menu button (top right) has Save now, Export save file, Save and return to title, and the last save time, with the same two limits.
-- Export file: JSON `{ "game": "journey-mmorpg-poc", "format": 1, "exportedAt": ISO time, "record": { "version", "data" } }`, named `journey-slot-N-YYYY-MM-DD-HH-MM-SS.json`. Import refuses files over 2 MB, non-JSON, other games, another format, a newer save version, or a save that fails migration or checks, each with a reason. An older version is migrated on import.
+- Export file: JSON `{ "game": "journey-mmorpg-poc", "format": 1, "exportedAt": ISO time, "record": { "version", "data" } }`, named `journey-slot-N-YYYY-MM-DD-HH-MM-SS.json`, with the date and time in the player's local time (M7 QA fix; it was UTC before). Import refuses files over 2 MB, non-JSON, other games, another format, a newer save version, or a save that fails migration or checks, each with a reason. An older version is migrated on import.
 - Debug and e2e: `?debug=1` still boots straight into slot 1 without the title. `&slot=2` picks another slot, `&title=1` shows the title screen.
 
 ### Test robustness notes (from the M6 stall QA)
 
 - Short-lived effects in e2e: the Frost Nova slow check now holds the sim (`holdSim`) like the Shield Bash stun, and the boss telegraph check reads the attack from the same probe that saw it.
-- Catch-up bursts: a frame hitch over 125 ms runs up to 8 ticks (0.4 s) at once (`MAX_CATCH_UP_STEPS` in `src/core/clock.ts`). Left unchanged: a lower cap makes the game run slower than real time on slow machines, which is what the M6 stall fix removed. Open for a decision if playtests on slow machines find bursts unfair.
+- Catch-up bursts: a frame hitch over 125 ms runs up to 8 ticks (0.4 s) at once (`MAX_CATCH_UP_STEPS` in `src/core/clock.ts`). Kept at 8 (decided after the M7 QA): a lower cap makes the game run slower than real time on slow machines, which is what the M6 stall fix removed.
 - Debug-mode throughput: measured again on this box (headless Chrome, software rendering), `?debug=1` at 1440×900 ran 19.8–20.2 ticks/s with the panel shown or hidden, and 19.1–19.9 ticks/s with six CPU burners. The 5–14 ticks/s seen in the M6 stall QA did not reproduce.
 
 ### Definition of done, and where it is tested
@@ -431,3 +431,11 @@ The spec (Saving, Q10) asks for three slots, a title screen with Continue and Ne
 | keep progress saved in the browser | `progression`, `save-versions`, `m6-mana`, `m7-slots`: reloads, migrations v4–v8 → v9, three slots, export/import |
 
 A by-hand playthrough of the whole list on the live build is part of Laila's M7 re-QA.
+
+### M7 QA fixes
+
+- **The Menu pauses the game.** While the in-game Menu is open the 20 Hz sim does not tick, the same way the e2e `__journeyHoldSim` hook holds it, but in normal play too. Frames while the Menu is open never reach the clock, so no paused time is banked and no catch-up burst runs when it closes. Save now, the autosave interval, and the save on tab hide or close still write while paused, because they read the save directly. Closing the Menu (Back to game or Esc) resumes play where it stopped. Other panels (sheet, bag, quests) still leave the sim running, as before.
+- **Import refuses a save this build cannot run.** After the usual parse and migration, an import is also checked against the content and the game's own restore: a placed character in an unknown zone, a ground item in an unknown zone, an item base that is not in the content, a quest id that is not in the content, an unknown class, or a cooldown for an unknown skill is refused as damaged, with a reason such as "The save in the file is damaged and cannot be used: it is in an unknown zone (moon)." Before, a zone like "moon" imported, and Play then replaced the slot with a fresh level 1 character.
+- **Export file name in local time.** `journey-slot-N-<time>.json` now uses the player's local date and time instead of UTC.
+- **Import size check before reading.** The chosen file's byte size is checked against the 2 MB limit before it is read; the check on the text now also counts bytes, not characters.
+- Decisions kept after the M7 QA, all still proposed where they are values: boss `levelScaling` 0.30 HP / 0.10 damage per level, three save slots and the `journey-slot-N-<time>.json` name, and the 8-tick catch-up cap.

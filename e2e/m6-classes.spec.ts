@@ -16,6 +16,10 @@ import {
 // they can pass 30 s, so they get more time (the assertions keep their own timeouts).
 test.describe.configure({ timeout: 90_000 });
 
+// The Cave Warden's home tile in the Warden's Hall, and a margin inside its 11.5-tile leash.
+const BOSS_HOME = { x: 10, y: 5 };
+const LEASH_BACK_OFF_LIMIT = 10;
+
 const giver = (page: Page) => page.getByRole('dialog', { name: 'Elder Maren' });
 const questItem = (page: Page, title: string) => giver(page).getByRole('listitem', { name: title });
 
@@ -267,24 +271,47 @@ test('the boss closes the gap in phase one with a telegraphed charge or volley',
   await expect
     .poll(async () => (await step6(page, 0, -1, 4)).boss?.engaged ?? false, { timeout: 20_000 })
     .toBe(true);
-  // Back off to 5+ tiles and keep that distance: the boss must answer at range.
-  const seen = new Set<string>();
-  await expect
-    .poll(
-      async () => {
-        const now = await step6(page, 0, 0, 2);
-        if (!now.boss) return false;
-        const distance = Math.hypot(now.boss.x - now.x, now.boss.y - now.y);
-        if (distance < 5) await step6(page, 0, 1, 3);
-        for (const mark of now.telegraphs) {
-          if (distance >= 3.5) seen.add(mark.attack);
-        }
-        return seen.has('charge') || seen.has('volley');
-      },
-      { timeout: 30_000, intervals: [50] },
-    )
-    .toBe(true);
-  expect((await probe6(page)).boss?.phase).toBe(1);
+  // Hold the sim and step it, so slow frames cannot run real-time ticks
+  // between polls. Those ticks let the boss close to melee, and the back-off
+  // then walked the player south past the boss's 11.5-tile leash, which reset
+  // the fight and left the poll waiting out its 30 s.
+  await holdSim(page, true);
+  try {
+    // Back off to 5+ tiles and keep that distance: the boss must answer at range.
+    const seen = new Set<string>();
+    let disengaged: string | null = null;
+    await expect
+      .poll(
+        async () => {
+          const now = await step6(page, 0, 0, 2);
+          if (!now.boss) return false;
+          if (!now.boss.engaged) {
+            // Fail fast instead of waiting out the timeout.
+            disengaged = `the boss disengaged at (${now.x.toFixed(1)}, ${now.y.toFixed(1)})`;
+            return true;
+          }
+          const distance = Math.hypot(now.boss.x - now.x, now.boss.y - now.y);
+          // The Warden's home is (10, 5) and its leash is 11.5 tiles. Back off
+          // south only while the player stays well inside the leash; otherwise
+          // open the gap sideways across the hall.
+          if (distance < 5) {
+            const fromHome = Math.hypot(now.x - BOSS_HOME.x, now.y - BOSS_HOME.y);
+            if (fromHome < LEASH_BACK_OFF_LIMIT) await step6(page, 0, 1, 3);
+            else await step6(page, now.x < BOSS_HOME.x ? -1 : 1, 0, 3);
+          }
+          for (const mark of now.telegraphs) {
+            if (distance >= 3.5) seen.add(mark.attack);
+          }
+          return seen.has('charge') || seen.has('volley');
+        },
+        { timeout: 30_000, intervals: [50] },
+      )
+      .toBe(true);
+    expect(disengaged).toBeNull();
+    expect((await probe6(page)).boss?.phase).toBe(1);
+  } finally {
+    await holdSim(page, false);
+  }
 });
 
 test('boss drops survive a reload straight after the kill', async ({ page }) => {

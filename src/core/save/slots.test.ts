@@ -165,8 +165,17 @@ describe('export and import a save file', () => {
     expect(JSON.parse(text)).toMatchObject({ game: 'journey-mmorpg-poc', format: 1 });
     const back = readSaveFile(text, rules);
     expect(back).toEqual({ ok: true, save, fromVersion: CHARACTER_SAVE_VERSION });
-    // Local time (the box runs in Asia/Kuala_Lumpur, UTC+8).
-    expect(exportFileName('slot-2', now)).toBe('journey-slot-2-2026-12-15-14-30-00.json');
+    // Local time, whatever the runner's time zone (CI runs in UTC).
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const localStamp = [
+      now.getFullYear(),
+      pad(now.getMonth() + 1),
+      pad(now.getDate()),
+      pad(now.getHours()),
+      pad(now.getMinutes()),
+      pad(now.getSeconds()),
+    ].join('-');
+    expect(exportFileName('slot-2', now)).toBe(`journey-slot-2-${localStamp}.json`);
   });
 
   it('migrates an older file on import', () => {

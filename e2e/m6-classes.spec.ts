@@ -266,20 +266,23 @@ test('the boss closes the gap in phase one with a telegraphed charge or volley',
 }) => {
   await start(page);
   await page.getByRole('checkbox', { name: 'God mode' }).click();
-  await debugButton(page, 'Boss room');
-  await expect.poll(async () => (await step6(page)).zoneId).toBe('dungeon');
-  await expect
-    .poll(async () => (await step6(page, 0, -1, 4)).boss?.engaged ?? false, { timeout: 20_000 })
-    .toBe(true);
-  // Hold the sim and step it, so slow frames cannot run real-time ticks
-  // between polls. Those ticks let the boss close to melee, and the back-off
-  // then walked the player south past the boss's 11.5-tile leash, which reset
-  // the fight and left the poll waiting out its 30 s.
+  // Hold the sim before entering the boss room and step it from here on, so no
+  // real-time ticks run on slow frames. When the hold started only after the
+  // boss engaged, slow frames let the boss close in and get south of the
+  // player first; the back-off then walked south into the corridor and stuck
+  // on its east wall, and the poll waited out its 30 s.
   await holdSim(page, true);
   try {
+    await debugButton(page, 'Boss room');
+    await expect.poll(async () => (await step6(page)).zoneId).toBe('dungeon');
+    await expect
+      .poll(async () => (await step6(page, 0, -1, 4)).boss?.engaged ?? false, { timeout: 20_000 })
+      .toBe(true);
     // Back off to 5+ tiles and keep that distance: the boss must answer at range.
     const seen = new Set<string>();
     let disengaged: string | null = null;
+    let stuck: string | null = null;
+    let stillBackOffs = 0;
     await expect
       .poll(
         async () => {
@@ -298,6 +301,14 @@ test('the boss closes the gap in phase one with a telegraphed charge or volley',
             const fromHome = Math.hypot(now.x - BOSS_HOME.x, now.y - BOSS_HOME.y);
             if (fromHome < LEASH_BACK_OFF_LIMIT) await step6(page, 0, 1, 3);
             else await step6(page, now.x < BOSS_HOME.x ? -1 : 1, 0, 3);
+            const after = await probe6(page);
+            const moved = Math.hypot(after.x - now.x, after.y - now.y);
+            stillBackOffs = moved < 0.05 ? stillBackOffs + 1 : 0;
+            if (stillBackOffs >= 5) {
+              // Fail fast when the back-off cannot move the player (a wall).
+              stuck = `the back-off did not move the player from (${after.x.toFixed(1)}, ${after.y.toFixed(1)})`;
+              return true;
+            }
           }
           for (const mark of now.telegraphs) {
             if (distance >= 3.5) seen.add(mark.attack);
@@ -308,6 +319,7 @@ test('the boss closes the gap in phase one with a telegraphed charge or volley',
       )
       .toBe(true);
     expect(disengaged).toBeNull();
+    expect(stuck).toBeNull();
     expect((await probe6(page)).boss?.phase).toBe(1);
   } finally {
     await holdSim(page, false);

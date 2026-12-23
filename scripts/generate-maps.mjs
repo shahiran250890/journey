@@ -490,6 +490,61 @@ function drawBuilding(tilesWide, tilesHigh, rise, roof, wall) {
   };
 }
 
+/** M8 QA: the reserved M10 spot used the `sealed` tile, a small house with a
+ * dark door that read as a cave entrance. This is a solid boulder with two
+ * crossed wooden planks nailed over it: clearly sealed, no opening. */
+function drawSealedBoulder() {
+  const img = createImage(120, 112);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 6, 46, 12, [0, 0, 0, 70]);
+  fillEllipse(img, footX, footY - 44, 48, 40, paint.rockDark);
+  fillEllipse(img, footX - 4, footY - 50, 42, 34, paint.rock);
+  fillEllipse(img, footX - 14, footY - 62, 22, 14, shade(paint.rock, 22));
+  const plank = [150, 104, 58, 255];
+  const plankDark = [96, 62, 32, 255];
+  const nail = [40, 36, 34, 255];
+  const bar = (x0, y0, x1, y1, half) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    const nx = (-dy / len) * half;
+    const ny = (dx / len) * half;
+    fillPolygon(
+      img,
+      [
+        { x: x0 + nx, y: y0 + ny },
+        { x: x1 + nx, y: y1 + ny },
+        { x: x1 - nx, y: y1 - ny },
+        { x: x0 - nx, y: y0 - ny },
+      ],
+      plank,
+    );
+    fillPolygon(
+      img,
+      [
+        { x: x0 - nx, y: y0 - ny },
+        { x: x1 - nx, y: y1 - ny },
+        { x: x1 - nx * 0.55, y: y1 - ny * 0.55 },
+        { x: x0 - nx * 0.55, y: y0 - ny * 0.55 },
+      ],
+      plankDark,
+    );
+  };
+  bar(footX - 36, footY - 70, footX + 36, footY - 22, 6);
+  bar(footX - 36, footY - 22, footX + 36, footY - 70, 6);
+  for (const [x, y] of [
+    [footX - 31, footY - 67],
+    [footX + 31, footY - 25],
+    [footX - 31, footY - 25],
+    [footX + 31, footY - 67],
+    [footX, footY - 46],
+  ]) {
+    fillEllipse(img, x, y, 2.2, 2.2, nail);
+  }
+  return { img, originX: 0.5, originY: 1 };
+}
+
 function drawCave() {
   const img = createImage(150, 168);
   const footX = img.w / 2;
@@ -589,6 +644,7 @@ const id = {
   pillar: addTile('pillar', drawBuilding(1, 1, 70, paint.stone, shade(paint.stone, -10))),
   sealed: addTile('sealed', drawBuilding(2, 1, 58, paint.roofBrown, paint.stoneDark)),
   well: addTile('well', drawWell()),
+  sealedRock: addTile('sealed-rock', drawSealedBoulder()),
 };
 writeFileSync(
   path.join(tileDir, 'hero.png'),
@@ -803,14 +859,15 @@ function town() {
     for (let x = width - 4; x < width; x += 1) {
       props[y][x] = null;
       blocked[y][x] = false;
-      ground[y][x] = 'path';
+      // Cobbles, not dirt, so this gate looks different from the overworld gate.
+      ground[y][x] = 'cobble';
     }
   }
   for (let y = 5; y <= 7; y += 1) {
     for (let x = 15; x <= width - 3; x += 1) {
       props[y][x] = null;
       blocked[y][x] = false;
-      ground[y][x] = 'path';
+      ground[y][x] = 'cobble';
     }
   }
   stampBuilding(props, blocked, 3, 3, 3, 2, 'houseRed');
@@ -878,6 +935,12 @@ function town() {
       id: 6,
       name: 'markers',
       objects: [
+        pointObject('sign-to-wilds', 'sign', 21.5, 3.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Wilds' },
+        ]),
+        pointObject('sign-to-overworld', 'sign', 21.5, 13.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Overworld' },
+        ]),
         pointObject('town-quest-npc', 'quest-npc', 11.5, 9.5, rows, [
           { name: 'label', type: 'string', value: 'Elder Maren' },
         ]),
@@ -1361,6 +1424,9 @@ function overworld() {
         ...herbs.map((spot, index) =>
           pointObject(`herb-${index + 1}`, 'herb', spot.x + 0.5, spot.y + 0.5, rows),
         ),
+        pointObject('sign-to-wilds', 'sign', 44.5, 13.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Wilds' },
+        ]),
         pointObject('south-meadow', 'point-of-interest', 8.5, 36.5, rows, [
           { name: 'label', type: 'string', value: 'South Meadow' },
         ]),
@@ -1783,7 +1849,7 @@ function wilds() {
       blocked[y][x] = true;
     }
   }
-  props[4][34] = 'sealed';
+  props[4][34] = 'sealedRock';
   blocked[4][34] = true;
   props[4][35] = 'rock';
   blocked[4][35] = true;
@@ -1887,6 +1953,12 @@ function wilds() {
           polygonObject('hidden-dungeon-site', 'reserved-site', rectPoints(33, 4, 37, 8), rows, [
             { name: 'label', type: 'string', value: 'Reserved for the hidden dungeon (M10)' },
             { name: 'status', type: 'string', value: 'proposed' },
+          ]),
+          pointObject('sign-to-town', 'sign', 3.5, 13.6, rows, [
+            { name: 'label', type: 'string', value: 'To Town' },
+          ]),
+          pointObject('sign-to-overworld', 'sign', 21.6, 29.5, rows, [
+            { name: 'label', type: 'string', value: 'To the Overworld' },
           ]),
           pointObject('crossroads', 'point-of-interest', 19.5, 15.5, rows, [
             { name: 'label', type: 'string', value: 'Wilds Crossroads' },

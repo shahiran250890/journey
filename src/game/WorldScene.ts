@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { PropBaker } from './propBaker.ts';
 import { FixedTickClock } from '../core/clock.ts';
 import type { AttackStyle, WorldState } from '../core/simulation.ts';
 import { Simulation } from '../core/simulation.ts';
@@ -80,6 +81,7 @@ export class WorldScene extends Phaser.Scene {
   private player: Phaser.GameObjects.Sprite | null = null;
   private keys: MoveKeys | null = null;
   private scenery: Phaser.GameObjects.GameObject[] = [];
+  private propBaker: PropBaker | null = null;
   private actors = new Map<string, ActorView>();
   private shots = new Map<string, Phaser.GameObjects.Arc>();
   private drops = new Map<
@@ -156,6 +158,11 @@ export class WorldScene extends Phaser.Scene {
     // Boss telegraphs sit on the floor: above ground tiles, below every actor.
     this.telegraphFx = this.add.graphics();
     this.telegraphFx.setDepth(0.5);
+    // M8 QA PERF-1: static props are drawn from one baked layer (see propBaker.ts).
+    this.propBaker =
+      this.game.renderer instanceof Phaser.Renderer.WebGL.WebGLRenderer
+        ? new PropBaker(this)
+        : null;
     const camera = this.cameras.main;
     camera.startFollow(this.player, true, 0.1, 0.1);
     camera.setZoom(1.8);
@@ -284,6 +291,7 @@ export class WorldScene extends Phaser.Scene {
     this.placePlayer(alpha, zoneChanged || jumped);
     this.paintPlayer(state);
     this.syncMonsters(state, alpha);
+    this.propBaker?.setOwners(this.actors.values());
     this.syncShots(state, alpha);
     this.syncDrops(state);
     this.syncHerbs(state);
@@ -408,6 +416,26 @@ export class WorldScene extends Phaser.Scene {
       this.giverMark = mark;
       this.scenery.push(name, mark);
     }
+    // M8 QA: gate signs name where each exit leads, so the two town east
+    // gates (to the Wilds, to the overworld) are not mixed up.
+    for (const marker of map.markers) {
+      if (marker.kind !== 'sign') continue;
+      const label = marker.properties.label;
+      if (typeof label !== 'string' || label === '') continue;
+      const screen = isoProject(marker.x, marker.y, this.metrics);
+      const sign = this.add.text(screen.x, screen.y - 10, label, {
+        fontFamily: 'Georgia, serif',
+        fontSize: '13px',
+        color: '#fff4d6',
+        backgroundColor: '#5a3a1c',
+        padding: { x: 5, y: 2 },
+        stroke: '#1a1208',
+        strokeThickness: 2,
+      });
+      sign.setOrigin(0.5, 1);
+      sign.setDepth(footDepth(marker.x, marker.y, map.tileHeight) + 2);
+      this.scenery.push(sign);
+    }
     for (const marker of map.markers) {
       if (marker.kind !== 'monster-spawn') continue;
       const label = campLabel(marker.properties);
@@ -428,6 +456,7 @@ export class WorldScene extends Phaser.Scene {
     const camera = this.cameras.main;
     camera.setBounds(bounds.x, bounds.y, bounds.width, bounds.height);
     camera.setBackgroundColor(ZONE_CLEAR[zoneId] ?? '#3d8a48');
+    if (this.propBaker?.enabled) this.propBaker.setZone(zoneId, this.scenery);
     this.shownZone = zoneId;
     this.collisionShown = false;
     const caption = document.querySelector('#caption');

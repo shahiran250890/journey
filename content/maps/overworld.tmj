@@ -2278,6 +2278,25 @@
         {
           "height": 0,
           "id": 65,
+          "name": "sign-to-wilds",
+          "point": true,
+          "properties": [
+            {
+              "name": "label",
+              "type": "string",
+              "value": "To the Wilds"
+            }
+          ],
+          "rotation": 0,
+          "type": "sign",
+          "visible": true,
+          "width": 0,
+          "x": 2268.8,
+          "y": 929.6
+        },
+        {
+          "height": 0,
+          "id": 66,
           "name": "south-meadow",
           "point": true,
           "properties": [
@@ -2296,7 +2315,7 @@
         },
         {
           "height": 0,
-          "id": 66,
+          "id": 67,
           "name": "wolves",
           "polygon": [
             {
@@ -2337,7 +2356,7 @@
         },
         {
           "height": 0,
-          "id": 67,
+          "id": 68,
           "name": "boars",
           "polygon": [
             {
@@ -2378,7 +2397,7 @@
         },
         {
           "height": 0,
-          "id": 68,
+          "id": 69,
           "name": "bandits",
           "polygon": [
             {
@@ -2419,7 +2438,7 @@
         },
         {
           "height": 0,
-          "id": 69,
+          "id": 70,
           "name": "slimes",
           "polygon": [
             {
@@ -2460,7 +2479,7 @@
         },
         {
           "height": 0,
-          "id": 70,
+          "id": 71,
           "name": "z-meadow-slimes",
           "polygon": [
             {
@@ -2508,7 +2527,7 @@
     }
   ],
   "nextlayerid": 8,
-  "nextobjectid": 71,
+  "nextobjectid": 72,
   "orientation": "isometric",
   "properties": [
     {

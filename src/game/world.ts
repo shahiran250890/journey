@@ -2,6 +2,7 @@ import dungeon from '../../content/maps/dungeon.tmj';
 import overworld from '../../content/maps/overworld.tmj';
 import tileset from '../../content/maps/journey-iso.tsj';
 import town from '../../content/maps/town.tmj';
+import wilds from '../../content/maps/wilds.tmj';
 import { classRulesFromContent } from '../core/classes/rules.ts';
 import { combatOptionsFromContent } from '../core/combat/setup.ts';
 import type { ContentBundle } from '../core/content/load.ts';
@@ -13,7 +14,7 @@ import { parseTiledMap } from '../core/world/tiled.ts';
 
 export function createJourneySimulation(content: ContentBundle, seed: number): Simulation {
   const external = { 'journey-iso.tsj': tileset as Record<string, unknown> };
-  const maps = [town, overworld, dungeon].map((map) => parseTiledMap(map, external));
+  const maps = [town, overworld, dungeon, wilds].map((map) => parseTiledMap(map, external));
   return new Simulation({
     seed,
     moveSpeedPerTick: content.world.moveSpeedPerTick,

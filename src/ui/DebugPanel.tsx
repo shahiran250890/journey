@@ -257,6 +257,14 @@ function DebugPanel(
           </button>
         </div>
         <div className="debug-presets">
+          <button
+            type="button"
+            onClick={() => props.onTeleport({ kind: 'spawn', zoneId: 'wilds', spawnId: 'default' })}
+          >
+            The Wilds
+          </button>
+        </div>
+        <div className="debug-presets">
           {quests.map((quest) => (
             <button
               key={quest.id}

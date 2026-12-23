@@ -30,12 +30,16 @@ const ZONE_CAPTION: Record<string, string> = {
     'Overworld · click attacks · 1 melee · 2 magic · 3 ranged · Space dodge · Q F R skills · L quests · C character · I inventory',
   dungeon:
     "Dungeon · the Warden's Hall lies north · step out of red circles · Space dodge · L quests · C character · I inventory",
+
+  wilds:
+    'The Wilds · reached from the town east gate or the overworld East Road · click attacks · Space dodge · L quests · C character · I inventory',
 };
 
 const ZONE_CLEAR: Record<string, string> = {
   town: '#8e887c',
   overworld: '#3d8a48',
   dungeon: '#6c6876',
+  wilds: '#4a7f3c',
 };
 
 const CAMP_LABEL: Record<string, string> = {

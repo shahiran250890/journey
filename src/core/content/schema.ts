@@ -1064,6 +1064,15 @@ const worldSchema = z
           map: z.literal('maps/dungeon.tmj'),
         })
         .strict(),
+
+      z
+        .object({
+          id: z.literal('wilds'),
+          role: z.literal('open-zone'),
+          status: z.literal('proposed'),
+          map: z.literal('maps/wilds.tmj'),
+        })
+        .strict(),
     ]),
   })
   .strict();

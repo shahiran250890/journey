@@ -4,6 +4,7 @@ const ZONE_LABEL: Record<string, string> = {
   town: 'Town',
   overworld: 'Overworld',
   dungeon: 'Cave dungeon',
+  wilds: 'The Wilds',
 };
 
 function titleCase(text: string): string {

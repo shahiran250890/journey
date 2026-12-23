@@ -1,6 +1,6 @@
 # Browser MMORPG POC
 
-Milestone 7 (close-out) of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Meet a class threshold and finish the class quest to become a Warrior, Archer, or Mage and use its Q/F/R skills. A title screen offers Continue and New Game over three save slots, with export and import of a save file.
+Milestone 8 (new region) of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Meet a class threshold and finish the class quest to become a Warrior, Archer, or Mage and use its Q/F/R skills. A title screen offers Continue and New Game over three save slots, with export and import of a save file.
 
 ## Milestones
 
@@ -12,6 +12,7 @@ Milestone 7 (close-out) of a single-player, desktop-browser MMORPG proof of conc
 - [x] M5: quests and dungeon (quest NPC, kill, collect, and dungeon quests, the dungeon and its boss). The one-time Class Change town quest (listed under US-14) moved to M6, with Class Change itself.
 - [x] M6: classes (Warrior, Archer, Mage; thresholds and the special class quest; Q/F/R skills; rarity bonuses and looks; Class Change and its one-time town quest; boss gap-closers; save version 7), then the M6 QA fixes (mana from INT, boss level scaling, saved cooldowns, save version 8)
 - [x] M7: close-out (boss balance pass, polish, three save slots with a title screen, export and import, save version 9; QA against the definition of done is Laila's re-QA)
+- [ ] M8: new region, the Wilds (40×34), reached from a new town east gate and the overworld's East Road; modest overworld expansion to 48×40 (East Road and South Meadow); a spot reserved for the M10 hidden dungeon entrance. All M8 sizes and content are proposed.
 
 Requirements v0.3 are the source of the content (earlier notes in this file and in `docs/tuning.md` that cite v0.2 describe what each milestone shipped against). Where Muhammad approved different numbers for a milestone, the JSON uses those numbers. Numbers the spec does not give are marked `"status": "proposed"` in content and listed in `docs/tuning.md`.
 
@@ -42,7 +43,7 @@ src/core/                Pure simulation. No Phaser, Preact, or browser IO.
 src/platform/save/       IndexedDB adapter for the core save interface.
 src/game/                Phaser scene, isometric projection, and map rendering.
 src/ui/                  Preact debug overlay and the small store it reads.
-scripts/generate-maps.mjs  Redraws the placeholder tiles and the three maps.
+scripts/generate-maps.mjs  Redraws the placeholder tiles and the four maps.
 ```
 
 `src/core` is checked twice. ESLint rejects Phaser, Preact, React, and browser globals. `tsconfig.core.json` typechecks that folder with the DOM library removed, so a stray `window` or `indexedDB` fails `npm run typecheck`. A unit test scans the same files.
@@ -90,15 +91,15 @@ Autosave runs on level-up, on confirming an allocation, on a zone change, on a q
 
 ## Maps
 
-Three Tiled isometric maps, tile size 64×32:
+Four Tiled isometric maps, tile size 64×32:
 
-| Zone      | File                         | What is there                                                                                                                                                                |
-| --------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Town      | `content/maps/town.tmj`      | Plaza, three houses, Elder Maren the quest giver (the blue figure; ! means a quest is offered, ? that one is ready to turn in), trees you can walk behind, and an east gate. |
-| Overworld | `content/maps/overworld.tmj` | Open ground, forest, rocks, a lake, a path from the town gate to a cave, four camps (Wolves, Boars, Bandits, Slimes) that spawn their monsters, and eight Moonleaf herbs.    |
-| Dungeon   | `content/maps/dungeon.tmj`   | An entry hall with a Cave Slimes camp, a corridor two tiles wide, and the Warden's Hall to the north, where the Cave Warden (the boss) waits.                                |
+| Zone      | File                         | What is there                                                                                                                                                                                                                             |
+| --------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Town      | `content/maps/town.tmj`      | Plaza, three houses, Elder Maren the quest giver (the blue figure; ! means a quest is offered, ? that one is ready to turn in), trees you can walk behind, and the east gate to the overworld, plus (M8) a second east gate to the Wilds. |
+| Overworld | `content/maps/overworld.tmj` | Open ground, forest, rocks, a lake, a path from the town gate to a cave, four camps (Wolves, Boars, Bandits, Slimes) that spawn their monsters, and eight Moonleaf herbs.                                                                 |
+| Dungeon   | `content/maps/dungeon.tmj`   | An entry hall with a Cave Slimes camp, a corridor two tiles wide, and the Warden's Hall to the north, where the Cave Warden (the boss) waits.                                                                                             |
 
-`content/world.json` records the same three zones and points at these files. It also holds `moveSpeedPerTick` (0.15), `playerRadius` (0.28), and `transitionLockTicks` (15).
+`content/world.json` records the same zones (four since M8) and points at these files. It also holds `moveSpeedPerTick` (0.15), `playerRadius` (0.28), and `transitionLockTicks` (15).
 
 A tile layer named `collision` (or any tile layer with `blocks` true) blocks one rectangle per occupied cell. The overworld lake is one polygon per water tile, so the whole tile is blocked, including the north edge a coarse circle used to leave open. `triggers` are zone exits (`targetZone`, `targetSpawn`). `spawns` are named points. `markers` label the quest NPC, the monster camps (with a `label` such as Wolves), the cave mouth, the herbs (`herb`), the boss room (`boss-room`), and the boss's spawn (`boss-spawn`). Object positions are Tiled's isometric pixels; the core converts them to tile space.
 

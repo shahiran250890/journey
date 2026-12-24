@@ -1424,7 +1424,7 @@ function overworld() {
         ...herbs.map((spot, index) =>
           pointObject(`herb-${index + 1}`, 'herb', spot.x + 0.5, spot.y + 0.5, rows),
         ),
-        pointObject('sign-to-wilds', 'sign', 44.5, 13.6, rows, [
+        pointObject('sign-to-wilds', 'sign', 44.5, 14.6, rows, [
           { name: 'label', type: 'string', value: 'To the Wilds' },
         ]),
         pointObject('south-meadow', 'point-of-interest', 8.5, 36.5, rows, [
@@ -1957,7 +1957,7 @@ function wilds() {
           pointObject('sign-to-town', 'sign', 3.5, 13.6, rows, [
             { name: 'label', type: 'string', value: 'To Town' },
           ]),
-          pointObject('sign-to-overworld', 'sign', 21.6, 29.5, rows, [
+          pointObject('sign-to-overworld', 'sign', 18.5, 30.0, rows, [
             { name: 'label', type: 'string', value: 'To the Overworld' },
           ]),
           pointObject('crossroads', 'point-of-interest', 19.5, 15.5, rows, [

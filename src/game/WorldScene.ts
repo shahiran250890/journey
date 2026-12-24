@@ -433,7 +433,7 @@ export class WorldScene extends Phaser.Scene {
         strokeThickness: 2,
       });
       sign.setOrigin(0.5, 1);
-      sign.setDepth(footDepth(marker.x, marker.y, map.tileHeight) + 2);
+      sign.setDepth(footDepth(marker.x, marker.y, map.tileHeight) + 2 * map.tileHeight + 4);
       this.scenery.push(sign);
     }
     for (const marker of map.markers) {

@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { shippedClassWorld } from '../classes/world.fixture.ts';
 import { Simulation } from '../simulation.ts';
 import { circleHitsAny, circleHitsShape } from './collision.ts';
 import { parseTiledMap, parseTileset } from './tiled.ts';
@@ -16,7 +17,7 @@ function loadMaps(): {
 } {
   const tilesetJson = JSON.parse(readFileSync('content/maps/journey-iso.tsj', 'utf8')) as unknown;
   const tileset = parseTileset(tilesetJson);
-  const maps = ['town', 'overworld', 'dungeon'].map((name) => {
+  const maps = ['town', 'overworld', 'dungeon', 'wilds'].map((name) => {
     const json = JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')) as unknown;
     return parseTiledMap(json, { 'journey-iso.tsj': tilesetJson });
   });
@@ -215,9 +216,11 @@ describe('shipped isometric maps', () => {
     expect(town?.markers.map((marker) => marker.kind)).toContain('quest-npc');
     expect(overworld?.markers.map((marker) => marker.kind)).toContain('dungeon-entrance');
     const camps = overworld?.markers.filter((marker) => marker.kind === 'monster-spawn') ?? [];
+    // M8: the South Meadow adds a fifth overworld camp, Meadow Slimes.
     expect(camps.map((camp) => camp.properties.monster).sort()).toEqual([
       'bandit',
       'boar',
+      'slime',
       'slime',
       'wolf',
     ]);
@@ -229,6 +232,7 @@ describe('shipped isometric maps', () => {
       ['bandit', 'Bandits'],
       ['boar', 'Boars'],
       ['slime', 'Slimes'],
+      ['slime', 'Meadow Slimes'],
       ['wolf', 'Wolves'],
     ]);
     // Milestone 5 opened the dungeon: a boss room and the boss's spawn mark.
@@ -319,7 +323,7 @@ describe('shipped isometric maps', () => {
     const road = overworld.spawns.find((spawn) => spawn.id === 'default');
     if (!road) throw new Error('missing default spawn');
     const camps = overworld.markers.filter((marker) => marker.kind === 'monster-spawn');
-    expect(camps).toHaveLength(4);
+    expect(camps).toHaveLength(5);
     for (const camp of camps) {
       // A 0.95 clearance circle at each tile center fits only where the open
       // corridor is about two tiles wide, well past the 0.28 player radius.
@@ -375,9 +379,9 @@ describe('shipped isometric maps', () => {
     const town = byId.get('town');
     if (!overworld || !town) throw new Error('missing zone');
     const camps = overworld.markers.filter((marker) => marker.kind === 'monster-spawn');
-    expect(camps).toHaveLength(4);
+    expect(camps).toHaveLength(5);
     expect(overworld.spawns.map((spawn) => spawn.id).sort()).toEqual(
-      ['default', 'dungeon-entrance', 'from-dungeon', 'from-town'].sort(),
+      ['default', 'dungeon-entrance', 'from-dungeon', 'from-town', 'from-wilds'].sort(),
     );
     const clearance = 0.95;
     for (const spawn of overworld.spawns) {
@@ -546,5 +550,193 @@ describe('shipped isometric maps', () => {
         ).not.toBeNull();
       }
     }
+  });
+});
+
+describe('Milestone 8: new region and overworld expansion', () => {
+  const { maps } = loadMaps();
+  const byId = new Map(maps.map((map) => [map.id, map]));
+  const need = (id: string): ZoneMap => {
+    const map = byId.get(id);
+    if (!map) throw new Error(`missing ${id}`);
+    return map;
+  };
+  const clearance = 0.95;
+
+  it('ships the approved sizes for town and dungeon, and the proposed M8 sizes', () => {
+    expect([need('town').width, need('town').height]).toEqual([26, 22]);
+    expect([need('dungeon').width, need('dungeon').height]).toEqual([20, 28]);
+    expect([need('overworld').width, need('overworld').height]).toEqual([48, 40]);
+    expect([need('wilds').width, need('wilds').height]).toEqual([40, 34]);
+  });
+
+  it('opens only the two widened passages in the original overworld tiles', () => {
+    // The generator diff against Milestone 7 shows exactly these 14 old trees
+    // removed (props and collision); no ground tile of the old 40x34 changed.
+    const opened = [
+      [36, 14],
+      [37, 14],
+      [38, 14],
+      [39, 14],
+      [36, 15],
+      [37, 15],
+      [36, 16],
+      [38, 17],
+      [4, 28],
+      [4, 29],
+      [4, 30],
+      [5, 30],
+      [7, 32],
+      [7, 33],
+    ] as const;
+    const overworld = need('overworld');
+    for (const [column, row] of opened) {
+      expect(tileOpen(overworld, column, row), `passage ${column},${row}`).toBe(true);
+    }
+    // The old camps and the dungeon mouth are where they were.
+    const camps = overworld.markers
+      .filter((marker) => marker.kind === 'monster-spawn')
+      .map((marker) => [marker.id, marker.x, marker.y]);
+    expect(camps.slice(0, 4)).toEqual([
+      ['wolves', 7, 24.5],
+      ['boars', 33, 20.5],
+      ['bandits', 11, 6.5],
+      ['slimes', 18.5, 23],
+    ]);
+  });
+
+  it('links town, overworld and the Wilds both ways', () => {
+    const town = need('town');
+    const overworld = need('overworld');
+    const wilds = need('wilds');
+    const link = (map: ZoneMap, id: string, zone: string, spawn: string) => {
+      const trigger = map.triggers.find((candidate) => candidate.id === id);
+      expect(trigger, `${map.id} ${id}`).toBeDefined();
+      expect(trigger?.targetZone).toBe(zone);
+      expect(trigger?.targetSpawn).toBe(spawn);
+      if (!trigger) return;
+      // The arrival spawn is outside every exit, so nobody bounces straight back.
+      const arrival = need(zone).spawns.find((candidate) => candidate.id === spawn);
+      expect(arrival, `${zone} spawn ${spawn}`).toBeDefined();
+    };
+    link(town, 'to-wilds', 'wilds', 'from-town');
+    link(town, 'to-overworld', 'overworld', 'from-town');
+    link(overworld, 'to-wilds', 'wilds', 'from-overworld');
+    link(wilds, 'to-town', 'town', 'from-wilds');
+    link(wilds, 'to-overworld', 'overworld', 'from-wilds');
+    for (const [map, spawnId, triggerId] of [
+      [town, 'from-wilds', 'to-wilds'],
+      [overworld, 'from-wilds', 'to-wilds'],
+      [wilds, 'from-town', 'to-town'],
+      [wilds, 'from-overworld', 'to-overworld'],
+    ] as const) {
+      const spawn = map.spawns.find((candidate) => candidate.id === spawnId);
+      const trigger = map.triggers.find((candidate) => candidate.id === triggerId);
+      if (!spawn || !trigger) throw new Error(`missing ${map.id} ${spawnId}/${triggerId}`);
+      expect(circleHitsShape(spawn, RADIUS, trigger.shape), `${map.id} ${spawnId}`).toBe(false);
+    }
+  });
+
+  it('walks from town into the Wilds and back, and from the overworld into the Wilds and back', () => {
+    const town = need('town');
+    const overworld = need('overworld');
+    const wilds = need('wilds');
+    const exit = (map: ZoneMap, id: string) => {
+      const trigger = map.triggers.find((candidate) => candidate.id === id);
+      if (!trigger) throw new Error(`missing ${map.id} ${id}`);
+      return trigger;
+    };
+    const sim = simulation(maps, 'town', 'default');
+    walkToZone(sim, town, exit(town, 'to-wilds'), 'wilds');
+    expect(sim.getState().zoneId).toBe('wilds');
+    walkToZone(sim, wilds, exit(wilds, 'to-town'), 'town');
+    expect(sim.getState().zoneId).toBe('town');
+
+    const fromOverworld = simulation(maps, 'overworld', 'default');
+    walkToZone(fromOverworld, overworld, exit(overworld, 'to-wilds'), 'wilds');
+    expect(fromOverworld.getState().zoneId).toBe('wilds');
+    walkToZone(fromOverworld, wilds, exit(wilds, 'to-overworld'), 'overworld');
+    expect(fromOverworld.getState().zoneId).toBe('overworld');
+  });
+
+  it('reaches every Wilds camp, both gates and the reserved M10 site with two-tile clearance', () => {
+    const wilds = need('wilds');
+    const camps = wilds.markers.filter((marker) => marker.kind === 'monster-spawn');
+    expect(camps.map((camp) => camp.properties.monster).sort()).toEqual([
+      'bandit',
+      'boar',
+      'slime',
+      'wolf',
+    ]);
+    const targets: { name: string; point: Vec }[] = camps.map((camp) => ({
+      name: camp.id,
+      point: camp,
+    }));
+    for (const trigger of wilds.triggers) {
+      targets.push({ name: trigger.id, point: triggerPoint(wilds, trigger) });
+    }
+    const site = wilds.markers.find((marker) => marker.id === 'hidden-dungeon-site');
+    expect(site?.kind).toBe('reserved-site');
+    expect(site?.properties.status).toBe('proposed');
+    if (site) targets.push({ name: site.id, point: { x: 35, y: 6.5 } });
+    // No entrance or dungeon exists yet: the reserved site is not an exit.
+    expect(wilds.triggers.map((trigger) => trigger.targetZone).sort()).toEqual([
+      'overworld',
+      'town',
+    ]);
+    for (const spawn of wilds.spawns) {
+      for (const target of targets) {
+        expect(
+          pathBetween(wilds, spawn, target.point, clearance),
+          `${spawn.id} cannot reach ${target.name} with two-tile clearance`,
+        ).not.toBeNull();
+      }
+    }
+  });
+
+  it('reaches the East Road gate and the South Meadow from every overworld spawn with two-tile clearance', () => {
+    const overworld = need('overworld');
+    const gate = overworld.triggers.find((trigger) => trigger.id === 'to-wilds');
+    if (!gate) throw new Error('missing to-wilds');
+    const meadow = overworld.markers.find((marker) => marker.id === 'z-meadow-slimes');
+    if (!meadow) throw new Error('missing meadow camp');
+    for (const spawn of overworld.spawns) {
+      // The gate trigger touches the map edge, so aim one tile inside it.
+      void gate;
+      for (const target of [{ x: 45.5, y: 15.5 }, meadow]) {
+        expect(
+          pathBetween(overworld, spawn, target, clearance),
+          `${spawn.id} cannot reach the new overworld space`,
+        ).not.toBeNull();
+      }
+    }
+  });
+
+  it('leaves no 1-tile squeeze in the Wilds or the expanded overworld', () => {
+    for (const map of [need('wilds'), need('overworld'), need('town')]) {
+      const squeezes: string[] = [];
+      for (let row = 0; row < map.height; row += 1) {
+        for (let column = 0; column < map.width; column += 1) {
+          if (!tileOpen(map, column, row)) continue;
+          const pinchedX = !tileOpen(map, column - 1, row) && !tileOpen(map, column + 1, row);
+          const pinchedY = !tileOpen(map, column, row - 1) && !tileOpen(map, column, row + 1);
+          const edge =
+            column === 0 || row === 0 || column === map.width - 1 || row === map.height - 1;
+          if ((pinchedX || pinchedY) && !edge) squeezes.push(`${column},${row}`);
+        }
+      }
+      expect(squeezes, `${map.id} 1-tile squeezes`).toEqual([]);
+    }
+  });
+
+  it('loads a character saved in the Wilds, and still refuses an unknown zone', () => {
+    const { sim } = shippedClassWorld();
+    const save = sim.toSave();
+    sim.restore({ ...save, placed: true, zoneId: 'wilds', x: 10.5, y: 15.5 });
+    expect(sim.getState().zoneId).toBe('wilds');
+    expect(sim.getState().player.x).toBeCloseTo(10.5, 5);
+    expect(() => sim.restore({ ...save, placed: true, zoneId: 'moon', x: 5, y: 5 })).toThrow(
+      /unknown zone/,
+    );
   });
 });

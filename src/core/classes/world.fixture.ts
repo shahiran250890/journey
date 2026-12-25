@@ -17,7 +17,7 @@ export function shippedClassWorld(seed = 7) {
       unknown
     >,
   };
-  const maps = ['town', 'overworld', 'dungeon'].map((name) =>
+  const maps = ['town', 'overworld', 'dungeon', 'wilds'].map((name) =>
     parseTiledMap(JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')), external),
   );
   const quests = questRulesFromContent(content, maps);

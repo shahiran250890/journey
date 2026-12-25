@@ -38,6 +38,13 @@ describe('import refuses a save this build cannot run', () => {
     ).toMatchObject({ ok: true });
   });
 
+  it('accepts a save placed in the M8 Wilds, or with a drop there', () => {
+    expect(importOf({ ...placed(), zoneId: 'wilds', x: 10.5, y: 15.5 })).toMatchObject({
+      ok: true,
+    });
+    expect(refs.zoneIds.has('wilds')).toBe(true);
+  });
+
   it('refuses an unknown zone with a reason', () => {
     expect(importOf({ ...placed(), zoneId: 'moon' })).toEqual({
       ok: false,

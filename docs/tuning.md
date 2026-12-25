@@ -439,3 +439,38 @@ A by-hand playthrough of the whole list on the live build is part of Laila's M7 
 - **Export file name in local time.** `journey-slot-N-<time>.json` now uses the player's local date and time instead of UTC.
 - **Import size check before reading.** The chosen file's byte size is checked against the 2 MB limit before it is read; the check on the text now also counts bytes, not characters.
 - Decisions kept after the M7 QA, all still proposed where they are values: boss `levelScaling` 0.30 HP / 0.10 damage per level, three save slots and the `journey-slot-N-<time>.json` name, and the 8-tick catch-up cap.
+
+## Milestone 8: new region and overworld expansion (all new values proposed)
+
+Shahiran chose "M8 adds a new region plus a modest expansion of the current overworld." Every M8 size and placement below is **proposed**.
+
+### Map sizes
+
+| Zone                     | Before | M8 (proposed)                                            |
+| ------------------------ | ------ | -------------------------------------------------------- |
+| Town                     | 26×22  | 26×22 (unchanged)                                        |
+| Overworld                | 40×34  | 48×40 (8 columns added on the east, 6 rows on the south) |
+| Dungeon                  | 20×28  | 20×28 (unchanged)                                        |
+| The Wilds (new, `wilds`) | –      | 40×34                                                    |
+
+The overworld grows only east and south, so no existing tile coordinate moves. The original 40×34 tiles are unchanged except 14 trees removed to widen two passages to two-tile clearance: the East Road passage (36–39, 14; 36–37, 15; 36, 16; 38, 17) and the South Meadow passage south of the wolf camp (4, 28–30; 5, 30; 7, 32–33). The eight Moonleaf herbs, the four original camps, the town and dungeon exits and every spawn stay where they were.
+
+### Connections
+
+- Town east edge, rows 4–6: a new gate to the Wilds (`to-wilds` → `wilds`/`from-town`). A road runs from the square east to it. The old east gate to the overworld (rows 14–16) is unchanged.
+- Overworld east edge, rows 14–16: the East Road ends at a gate to the Wilds (`to-wilds` → `wilds`/`from-overworld`). Returning arrives at `from-wilds` (43.5, 15.5).
+- The Wilds: west gate back to town (`to-town` → `town`/`from-wilds`, arrival 18.5, 5.5) and south gate back to the overworld (`to-overworld` → `overworld`/`from-wilds`).
+
+### New content
+
+- Overworld South Meadow (south strip, rows 34–37): a trail south from the wolf camp, a Meadow Slimes camp (camp id `z-meadow-slimes`, normal slimes, 4 as the slime `count`), a small pond, and a few rocks and bushes. The camp id sorts after `wolves`, so the seeded spawn positions of the existing camps do not change.
+- Overworld East Road (east strip, rows 14–17): the road from the old east-edge gap to the Wilds gate.
+- The Wilds: four camps reusing the existing monster types and stats unchanged (Wilds Wolves, Wilds Bandits, Wilds Boars, Wilds Slimes), a crossroads clearing where the roads meet, and a lake in the south-east. No new monster stats, loot or quests.
+
+### Reserved for M10
+
+The north-east hollow of the Wilds (tiles 32–37, 3–8) is kept clear, ringed with rocks, with a sealed stone at its back. A marker `hidden-dungeon-site` (`reserved-site`, status proposed) covers tiles 33–37, 4–8. It is not an exit and nothing is built there.
+
+### Saves
+
+No save version change; saves stay at version 9. A placed character or ground item in `wilds` is accepted because the zone list comes from `content/world.json`; unknown zones are still refused as damaged.

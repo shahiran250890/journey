@@ -549,7 +549,7 @@ describe('shipped combat content', () => {
         unknown
       >,
     };
-    const maps = ['town', 'overworld', 'dungeon'].map((name) =>
+    const maps = ['town', 'overworld', 'dungeon', 'wilds'].map((name) =>
       parseTiledMap(JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')), external),
     );
     const content = loadShippedContent();
@@ -572,13 +572,26 @@ describe('shipped combat content', () => {
     const overworld = maps.find((map) => map.id === 'overworld');
     if (!overworld) throw new Error('missing overworld');
     const counts = { wolf: 0, boar: 0, bandit: 0, slime: 0 };
-    // The dungeon has its own slime camp and the boss; this checks the overworld.
+    // The dungeon has its own slime camp and the boss, and the M8 Wilds have
+    // their own camps; this checks the overworld.
     const dungeonKinds = started.monsters
       .filter((actor) => actor.zoneId === 'dungeon')
       .map((actor) => actor.kind)
       .sort();
     expect(dungeonKinds).toEqual(['dungeon-boss', 'slime', 'slime', 'slime', 'slime']);
-    for (const actor of started.monsters.filter((monster) => monster.zoneId !== 'dungeon')) {
+    const wilds = maps.find((map) => map.id === 'wilds');
+    if (!wilds) throw new Error('missing wilds');
+    const wildsCounts = { wolf: 0, boar: 0, bandit: 0, slime: 0 };
+    for (const actor of started.monsters.filter((monster) => monster.zoneId === 'wilds')) {
+      expect(circleHitsAny({ x: actor.x, y: actor.y }, actor.bodyRadius, wilds.blockers)).toBe(
+        false,
+      );
+      wildsCounts[actor.kind as keyof typeof wildsCounts] += 1;
+    }
+    expect(wildsCounts).toEqual({ wolf: 3, boar: 2, bandit: 2, slime: 4 });
+    for (const actor of started.monsters.filter(
+      (monster) => monster.zoneId !== 'dungeon' && monster.zoneId !== 'wilds',
+    )) {
       expect(actor.zoneId).toBe('overworld');
       expect(actor.alive).toBe(true);
       expect(circleHitsAny({ x: actor.x, y: actor.y }, actor.bodyRadius, overworld.blockers)).toBe(
@@ -586,7 +599,8 @@ describe('shipped combat content', () => {
       );
       counts[actor.kind as keyof typeof counts] += 1;
     }
-    expect(counts).toEqual({ wolf: 3, boar: 2, bandit: 2, slime: 4 });
+    // M8 added the Meadow Slimes camp in the overworld's South Meadow.
+    expect(counts).toEqual({ wolf: 3, boar: 2, bandit: 2, slime: 8 });
     const home = started.player;
     sim.enqueue({ type: 'teleport', zoneId: 'overworld', spawnId: 'default' });
     sim.tick();

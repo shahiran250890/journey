@@ -490,6 +490,61 @@ function drawBuilding(tilesWide, tilesHigh, rise, roof, wall) {
   };
 }
 
+/** M8 QA: the reserved M10 spot used the `sealed` tile, a small house with a
+ * dark door that read as a cave entrance. This is a solid boulder with two
+ * crossed wooden planks nailed over it: clearly sealed, no opening. */
+function drawSealedBoulder() {
+  const img = createImage(120, 112);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 6, 46, 12, [0, 0, 0, 70]);
+  fillEllipse(img, footX, footY - 44, 48, 40, paint.rockDark);
+  fillEllipse(img, footX - 4, footY - 50, 42, 34, paint.rock);
+  fillEllipse(img, footX - 14, footY - 62, 22, 14, shade(paint.rock, 22));
+  const plank = [150, 104, 58, 255];
+  const plankDark = [96, 62, 32, 255];
+  const nail = [40, 36, 34, 255];
+  const bar = (x0, y0, x1, y1, half) => {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const len = Math.hypot(dx, dy);
+    const nx = (-dy / len) * half;
+    const ny = (dx / len) * half;
+    fillPolygon(
+      img,
+      [
+        { x: x0 + nx, y: y0 + ny },
+        { x: x1 + nx, y: y1 + ny },
+        { x: x1 - nx, y: y1 - ny },
+        { x: x0 - nx, y: y0 - ny },
+      ],
+      plank,
+    );
+    fillPolygon(
+      img,
+      [
+        { x: x0 - nx, y: y0 - ny },
+        { x: x1 - nx, y: y1 - ny },
+        { x: x1 - nx * 0.55, y: y1 - ny * 0.55 },
+        { x: x0 - nx * 0.55, y: y0 - ny * 0.55 },
+      ],
+      plankDark,
+    );
+  };
+  bar(footX - 36, footY - 70, footX + 36, footY - 22, 6);
+  bar(footX - 36, footY - 22, footX + 36, footY - 70, 6);
+  for (const [x, y] of [
+    [footX - 31, footY - 67],
+    [footX + 31, footY - 25],
+    [footX - 31, footY - 25],
+    [footX + 31, footY - 67],
+    [footX, footY - 46],
+  ]) {
+    fillEllipse(img, x, y, 2.2, 2.2, nail);
+  }
+  return { img, originX: 0.5, originY: 1 };
+}
+
 function drawCave() {
   const img = createImage(150, 168);
   const footX = img.w / 2;
@@ -589,6 +644,7 @@ const id = {
   pillar: addTile('pillar', drawBuilding(1, 1, 70, paint.stone, shade(paint.stone, -10))),
   sealed: addTile('sealed', drawBuilding(2, 1, 58, paint.roofBrown, paint.stoneDark)),
   well: addTile('well', drawWell()),
+  sealedRock: addTile('sealed-rock', drawSealedBoulder()),
 };
 writeFileSync(
   path.join(tileDir, 'hero.png'),
@@ -797,6 +853,23 @@ function town() {
     props[15][x] = null;
     blocked[15][x] = false;
   }
+  // M8: the east gate, a road from the square's east side to the east edge,
+  // leads to the new region (the Wilds). The west, north and south stay as they were.
+  for (let y = 4; y <= 6; y += 1) {
+    for (let x = width - 4; x < width; x += 1) {
+      props[y][x] = null;
+      blocked[y][x] = false;
+      // Cobbles, not dirt, so this gate looks different from the overworld gate.
+      ground[y][x] = 'cobble';
+    }
+  }
+  for (let y = 5; y <= 7; y += 1) {
+    for (let x = 15; x <= width - 3; x += 1) {
+      props[y][x] = null;
+      blocked[y][x] = false;
+      ground[y][x] = 'cobble';
+    }
+  }
   stampBuilding(props, blocked, 3, 3, 3, 2, 'houseRed');
   stampBuilding(props, blocked, 8, 3, 2, 2, 'houseBlue');
   stampBuilding(props, blocked, 15, 3, 3, 2, 'houseBrown');
@@ -830,6 +903,10 @@ function town() {
           { name: 'targetZone', type: 'string', value: 'overworld' },
           { name: 'targetSpawn', type: 'string', value: 'from-town' },
         ]),
+        polygonObject('to-wilds', 'zone-exit', rectPoints(22.2, 4, 26, 7), rows, [
+          { name: 'targetZone', type: 'string', value: 'wilds' },
+          { name: 'targetSpawn', type: 'string', value: 'from-town' },
+        ]),
       ],
       opacity: 1,
       type: 'objectgroup',
@@ -845,6 +922,7 @@ function town() {
         // Two tiles clear of the quest giver so the respawn path is 2+ tiles wide.
         pointObject('default', 'spawn', 13, 11, rows),
         pointObject('from-overworld', 'spawn', 18.5, 15.5, rows),
+        pointObject('from-wilds', 'spawn', 18.5, 5.5, rows),
       ],
       opacity: 1,
       type: 'objectgroup',
@@ -857,6 +935,12 @@ function town() {
       id: 6,
       name: 'markers',
       objects: [
+        pointObject('sign-to-wilds', 'sign', 21.5, 3.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Wilds' },
+        ]),
+        pointObject('sign-to-overworld', 'sign', 21.5, 13.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Overworld' },
+        ]),
         pointObject('town-quest-npc', 'quest-npc', 11.5, 9.5, rows, [
           { name: 'label', type: 'string', value: 'Elder Maren' },
         ]),
@@ -1137,9 +1221,9 @@ function pickHerbSpots(ground, blocked, zones, count, roadStart) {
 function overworld() {
   const width = 40;
   const height = 34;
-  const ground = blank(width, height, 'grass');
-  const props = blank(width, height, null);
-  const blocked = blank(width, height, false);
+  let ground = blank(width, height, 'grass');
+  let props = blank(width, height, null);
+  let blocked = blank(width, height, false);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       if (hash(x, y) > 0.5) ground[y][x] = 'grassAlt';
@@ -1159,7 +1243,7 @@ function overworld() {
     }
   }
   const lake = { x: 27.5, y: 28.2, r: 3.7 };
-  const lakeTiles = [];
+  let lakeTiles = [];
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const dx = x + 0.5 - lake.x;
@@ -1267,6 +1351,13 @@ function overworld() {
     [33, 10],
   ]);
   const herbs = pickHerbSpots(ground, blocked, zones, 8, { x: 18, y: 14 });
+  // M8 expansion (east and south). Herbs are picked before it, on the old map.
+  const grown = expandOverworld(ground, props, blocked, lakeTiles);
+  ground = grown.ground;
+  props = grown.props;
+  blocked = grown.blocked;
+  lakeTiles = grown.lakeTiles;
+  const newZones = grown.zones;
   const map = buildMap('overworld', ground, props, blocked, (rows) => [
     {
       draworder: 'topdown',
@@ -1296,6 +1387,10 @@ function overworld() {
           { name: 'targetZone', type: 'string', value: 'dungeon' },
           { name: 'targetSpawn', type: 'string', value: 'default' },
         ]),
+        polygonObject('to-wilds', 'zone-exit', rectPoints(45.8, 14, 48, 17), rows, [
+          { name: 'targetZone', type: 'string', value: 'wilds' },
+          { name: 'targetSpawn', type: 'string', value: 'from-overworld' },
+        ]),
       ],
       opacity: 1,
       type: 'objectgroup',
@@ -1309,6 +1404,7 @@ function overworld() {
       name: 'spawns',
       objects: [
         pointObject('default', 'spawn', 18.5, 14.5, rows),
+        pointObject('from-wilds', 'spawn', 43.5, 15.5, rows),
         pointObject('from-town', 'spawn', 5.5, 17.5, rows),
         pointObject('from-dungeon', 'spawn', 30.5, 11.5, rows),
         pointObject('dungeon-entrance', 'spawn', 33.2, 10.6, rows),
@@ -1328,7 +1424,13 @@ function overworld() {
         ...herbs.map((spot, index) =>
           pointObject(`herb-${index + 1}`, 'herb', spot.x + 0.5, spot.y + 0.5, rows),
         ),
-        ...zones.map((zone) =>
+        pointObject('sign-to-wilds', 'sign', 44.5, 14.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Wilds' },
+        ]),
+        pointObject('south-meadow', 'point-of-interest', 8.5, 36.5, rows, [
+          { name: 'label', type: 'string', value: 'South Meadow' },
+        ]),
+        ...[...zones, ...newZones].map((zone) =>
           polygonObject(
             zone.name,
             'monster-spawn',
@@ -1457,7 +1559,437 @@ function dungeon() {
   writeFileSync(path.join(mapDir, 'dungeon.tmj'), `${JSON.stringify(map, null, 2)}\n`);
 }
 
+/**
+ * M8: modest overworld expansion, 40x34 -> 48x40 (proposed). The original
+ * 40x34 tiles stay exactly as they were (the map only grows east and south,
+ * so no tile coordinate moves). The new east strip carries the old east-edge
+ * gap on as the East Road to the Wilds; the new south strip is the South
+ * Meadow, reached from the south end of the wolf camp.
+ */
+function expandOverworld(ground, props, blocked, lakeTiles) {
+  const oldWidth = ground[0].length;
+  const oldHeight = ground.length;
+  const width = 48;
+  const height = 40;
+  const grow = (grid, fill) => {
+    const next = blank(width, height, fill);
+    for (let y = 0; y < oldHeight; y += 1) {
+      for (let x = 0; x < oldWidth; x += 1) next[y][x] = grid[y][x];
+    }
+    return next;
+  };
+  ground = grow(ground, 'grass');
+  props = grow(props, null);
+  blocked = grow(blocked, false);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (x < oldWidth && y < oldHeight) continue;
+      if (hash(x, y) > 0.5) ground[y][x] = 'grassAlt';
+      const north = 1 - y / height;
+      const chance = 0.28 + north * 0.38;
+      const roll = hash(x + 11, y + 5);
+      if (roll < chance) {
+        props[y][x] = roll < chance * 0.45 ? 'pine' : 'tree';
+        blocked[y][x] = true;
+      } else if (hash(x + 4, y + 8) > 0.965) {
+        props[y][x] = 'rock';
+        blocked[y][x] = true;
+      } else if (hash(x + 2, y + 6) > 0.97) {
+        props[y][x] = 'bush';
+        blocked[y][x] = true;
+      }
+    }
+  }
+  // Solid tree border on the new outer edges.
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (x < oldWidth && y < oldHeight) continue;
+      if (x >= width - 2 || y >= height - 2 || y <= 1) {
+        props[y][x] = hash(x, y) > 0.45 ? 'pine' : 'tree';
+        blocked[y][x] = true;
+      }
+    }
+  }
+  // East Road: the gap in the old east edge (rows 15-16) runs on to the east
+  // gate of the Wilds.
+  for (let y = 14; y <= 17; y += 1) {
+    for (let x = oldWidth; x < width; x += 1) {
+      props[y][x] = null;
+      blocked[y][x] = false;
+      if (y === 15 || y === 16) ground[y][x] = 'path';
+    }
+  }
+  // M8 passages, opened two tiles wider so both new areas join the old map
+  // with two-tile clearance (a 3x3 open block at every step). Each clears old
+  // trees only; the ground tile itself is kept.
+  const openOld = (x, y) => {
+    props[y][x] = null;
+    blocked[y][x] = false;
+  };
+  // East Road: the old east-edge gap (rows 15-16) plus rows 14 and 17.
+  for (const [x, y] of [
+    [36, 14],
+    [37, 14],
+    [38, 14],
+    [39, 14],
+    [36, 15],
+    [37, 15],
+    [36, 16],
+    [37, 17],
+    [38, 17],
+  ]) {
+    openOld(x, y);
+  }
+  // South Meadow: the wolf camp's south end (rows 28-33, columns 3-7).
+  for (const [x, y] of [
+    [4, 28],
+    [4, 29],
+    [4, 30],
+    [5, 30],
+    [7, 31],
+    [7, 32],
+    [7, 33],
+  ]) {
+    openOld(x, y);
+  }
+  // South Meadow: a trail south from the wolf camp's south end, then a wide
+  // meadow with a small pond.
+  for (let y = oldHeight - 1; y <= 37; y += 1) {
+    for (let x = 3; x <= 6; x += 1) {
+      if (y < oldHeight) continue;
+      props[y][x] = null;
+      blocked[y][x] = false;
+      if (x === 4 || x === 5) ground[y][x] = 'path';
+    }
+  }
+  clearArea(ground, props, blocked, 3, 34, 27, 37);
+  // Keep the meadow open down to the tree line, so the trail, the camp and
+  // the pond are joined with two-tile clearance.
+  clearArea(ground, props, blocked, 3, 33, 20, 37);
+  const pondTiles = [];
+  for (let y = 35; y <= 36; y += 1) {
+    for (let x = 21; x <= 23; x += 1) {
+      if (x === 23 && y === 35) continue;
+      ground[y][x] = 'water';
+      props[y][x] = null;
+      blocked[y][x] = false;
+      pondTiles.push({ x, y });
+    }
+  }
+  for (const [x, y, name] of [
+    [16, 37, 'bush'],
+    [26, 35, 'rock'],
+  ]) {
+    props[y][x] = name;
+    blocked[y][x] = true;
+  }
+  const zones = [
+    { name: 'z-meadow-slimes', monster: 'slime', label: 'Meadow Slimes', x: 12, y: 35, w: 5, h: 3 },
+  ];
+  for (const zone of zones) {
+    for (let y = zone.y; y < zone.y + zone.h; y += 1) {
+      for (let x = zone.x; x < zone.x + zone.w; x += 1) {
+        props[y][x] = null;
+        blocked[y][x] = false;
+        if (ground[y][x] !== 'path') ground[y][x] = 'spawn';
+      }
+    }
+  }
+  const keep = new Set();
+  protectRect(keep, 3, 32, 6, 38);
+  protectRect(keep, 11, 34, 17, 38);
+  protectRect(keep, oldWidth - 3, 14, width - 1, 17);
+  closeAllSqueezes(ground, props, blocked, keep);
+  fillUnreachableLand(ground, props, blocked, [
+    [18, 14],
+    [4, 36],
+    [45, 15],
+  ]);
+  return { ground, props, blocked, lakeTiles: [...lakeTiles, ...pondTiles], zones };
+}
+
+/**
+ * M8: the Wilds, a new 40x34 (proposed) overworld-style region. Reached from
+ * the town's east gate (west edge) and from the overworld's East Road (south
+ * edge). Roads cross at a signpost clearing. Four camps reuse the four
+ * monster types, and the north-east hollow is kept clear for the M10 hidden
+ * dungeon entrance (a marker only; nothing is built there yet).
+ */
+function wilds() {
+  const width = 40;
+  const height = 34;
+  const ground = blank(width, height, 'grass');
+  const props = blank(width, height, null);
+  const blocked = blank(width, height, false);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (hash(x + 7, y + 3) > 0.5) ground[y][x] = 'grassAlt';
+      const roll = hash(x + 17, y + 9);
+      const chance = 0.34;
+      if (roll < chance) {
+        props[y][x] = roll < chance * 0.5 ? 'pine' : 'tree';
+        blocked[y][x] = true;
+      } else if (hash(x + 6, y + 2) > 0.96) {
+        props[y][x] = 'rock';
+        blocked[y][x] = true;
+      } else if (hash(x + 9, y + 1) > 0.965) {
+        props[y][x] = 'bush';
+        blocked[y][x] = true;
+      }
+      const border = x <= 1 || y <= 1 || x >= width - 2 || y >= height - 2;
+      if (border) {
+        props[y][x] = hash(x + 1, y) > 0.45 ? 'pine' : 'tree';
+        blocked[y][x] = true;
+      }
+    }
+  }
+  const lake = { x: 27.5, y: 24.5, r: 3.2 };
+  const lakeTiles = [];
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const dx = x + 0.5 - lake.x;
+      const dy = y + 0.5 - lake.y;
+      if (dx * dx + dy * dy <= lake.r * lake.r) {
+        ground[y][x] = 'water';
+        props[y][x] = null;
+        blocked[y][x] = false;
+        lakeTiles.push({ x, y });
+      }
+    }
+  }
+  const zones = [
+    { name: 'wilds-wolves', monster: 'wolf', label: 'Wilds Wolves', x: 5, y: 6, w: 6, h: 5 },
+    { name: 'wilds-bandits', monster: 'bandit', label: 'Wilds Bandits', x: 22, y: 4, w: 6, h: 5 },
+    { name: 'wilds-boars', monster: 'boar', label: 'Wilds Boars', x: 30, y: 13, w: 6, h: 5 },
+    { name: 'wilds-slimes', monster: 'slime', label: 'Wilds Slimes', x: 11, y: 23, w: 5, h: 4 },
+  ];
+  for (const zone of zones) {
+    for (let y = zone.y; y < zone.y + zone.h; y += 1) {
+      for (let x = zone.x; x < zone.x + zone.w; x += 1) {
+        if (ground[y][x] === 'water') continue;
+        props[y][x] = null;
+        blocked[y][x] = false;
+        if (ground[y][x] !== 'path') ground[y][x] = 'spawn';
+      }
+    }
+  }
+  // West road from the town gate, south road to the overworld, north road to
+  // the bandit camp and the reserved hollow.
+  carvePath(ground, props, blocked, [
+    [1, 15],
+    [19, 15],
+  ]);
+  carvePath(ground, props, blocked, [
+    [19, 15],
+    [19, 32],
+  ]);
+  carvePath(ground, props, blocked, [
+    [19, 15],
+    [19, 9],
+    [30, 9],
+    [34, 6],
+  ]);
+  // West gate (town) and south gate (overworld) openings in the border.
+  for (let y = 14; y <= 16; y += 1) {
+    for (let x = 0; x <= 1; x += 1) {
+      props[y][x] = null;
+      blocked[y][x] = false;
+      ground[y][x] = 'path';
+    }
+  }
+  for (let x = 18; x <= 20; x += 1) {
+    for (let y = height - 2; y < height; y += 1) {
+      props[y][x] = null;
+      blocked[y][x] = false;
+      ground[y][x] = 'path';
+    }
+  }
+  const campTrails = {
+    'wilds-wolves': [
+      [8, 11],
+      [8, 15],
+    ],
+    'wilds-bandits': [
+      [25, 9],
+      [25, 9],
+    ],
+    'wilds-boars': [
+      [30, 15],
+      [21, 15],
+    ],
+    'wilds-slimes': [
+      [16, 25],
+      [19, 25],
+    ],
+  };
+  const trailRadius = 2;
+  for (const zone of zones) {
+    clearArea(ground, props, blocked, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    clearTrail(ground, props, blocked, campTrails[zone.name], trailRadius);
+  }
+  // Crossroads signpost clearing.
+  clearArea(ground, props, blocked, 16, 12, 22, 18);
+  for (const [x, y] of [
+    [16, 12],
+    [22, 18],
+  ]) {
+    props[y][x] = 'rock';
+    blocked[y][x] = true;
+  }
+  // North-east hollow reserved for the M10 hidden dungeon entrance: a rock
+  // ring open to the south, with a sealed stone at its back.
+  clearArea(ground, props, blocked, 32, 3, 37, 8);
+  for (let x = 32; x <= 37; x += 1) {
+    props[3][x] = 'rock';
+    blocked[3][x] = true;
+  }
+  for (let y = 3; y <= 6; y += 1) {
+    for (const x of [32, 37]) {
+      props[y][x] = 'rock';
+      blocked[y][x] = true;
+    }
+  }
+  props[4][34] = 'sealedRock';
+  blocked[4][34] = true;
+  props[4][35] = 'rock';
+  blocked[4][35] = true;
+  // No 1-tile pocket between the sealed stone and the west rock wall.
+  props[4][33] = 'rock';
+  blocked[4][33] = true;
+  ground[4][34] = 'grassAlt';
+  ground[4][35] = 'grassAlt';
+  props[4][35] = null;
+  blocked[4][35] = false;
+  clearTrail(
+    ground,
+    props,
+    blocked,
+    [
+      [34, 8],
+      [34, 9],
+    ],
+    1,
+  );
+  closeCampSqueezes(ground, props, blocked, zones, campTrails);
+  const keep = new Set();
+  for (const zone of zones) {
+    protectRect(keep, zone.x - 1, zone.y - 1, zone.x + zone.w, zone.y + zone.h);
+    protectTrail(keep, campTrails[zone.name], trailRadius);
+  }
+  protectRect(keep, 31, 2, 38, 9);
+  protectRect(keep, 16, 12, 22, 18);
+  for (const [x, y] of [
+    [3, 15],
+    [19, 31],
+  ]) {
+    protectRect(keep, x - 1, y - 1, x + 1, y + 1);
+  }
+  closeAllSqueezes(ground, props, blocked, keep);
+  fillUnreachableLand(ground, props, blocked, [
+    [3, 15],
+    [19, 31],
+  ]);
+  const map = buildMap(
+    'wilds',
+    ground,
+    props,
+    blocked,
+    (rows) => [
+      {
+        draworder: 'topdown',
+        id: 4,
+        name: 'collision',
+        objects: lakeTiles.map((cell) =>
+          polygonObject('lake', 'water', rectPoints(cell.x, cell.y, cell.x + 1, cell.y + 1), rows, [
+            { name: 'blocks', type: 'bool', value: true },
+          ]),
+        ),
+        opacity: 1,
+        type: 'objectgroup',
+        visible: true,
+        x: 0,
+        y: 0,
+      },
+      {
+        draworder: 'topdown',
+        id: 5,
+        name: 'triggers',
+        objects: [
+          polygonObject('to-town', 'zone-exit', rectPoints(0, 14, 2.2, 17), rows, [
+            { name: 'targetZone', type: 'string', value: 'town' },
+            { name: 'targetSpawn', type: 'string', value: 'from-wilds' },
+          ]),
+          polygonObject('to-overworld', 'zone-exit', rectPoints(18, 31.8, 21, 34), rows, [
+            { name: 'targetZone', type: 'string', value: 'overworld' },
+            { name: 'targetSpawn', type: 'string', value: 'from-wilds' },
+          ]),
+        ],
+        opacity: 1,
+        type: 'objectgroup',
+        visible: true,
+        x: 0,
+        y: 0,
+      },
+      {
+        draworder: 'topdown',
+        id: 6,
+        name: 'spawns',
+        objects: [
+          pointObject('default', 'spawn', 4.5, 15.5, rows),
+          pointObject('from-town', 'spawn', 4.5, 15.5, rows),
+          pointObject('from-overworld', 'spawn', 19.5, 29.5, rows),
+        ],
+        opacity: 1,
+        type: 'objectgroup',
+        visible: true,
+        x: 0,
+        y: 0,
+      },
+      {
+        draworder: 'topdown',
+        id: 7,
+        name: 'markers',
+        objects: [
+          polygonObject('hidden-dungeon-site', 'reserved-site', rectPoints(33, 4, 37, 8), rows, [
+            { name: 'label', type: 'string', value: 'Reserved for the hidden dungeon (M10)' },
+            { name: 'status', type: 'string', value: 'proposed' },
+          ]),
+          pointObject('sign-to-town', 'sign', 3.5, 13.6, rows, [
+            { name: 'label', type: 'string', value: 'To Town' },
+          ]),
+          pointObject('sign-to-overworld', 'sign', 18.5, 30.0, rows, [
+            { name: 'label', type: 'string', value: 'To the Overworld' },
+          ]),
+          pointObject('crossroads', 'point-of-interest', 19.5, 15.5, rows, [
+            { name: 'label', type: 'string', value: 'Wilds Crossroads' },
+          ]),
+          ...zones.map((zone) =>
+            polygonObject(
+              zone.name,
+              'monster-spawn',
+              rectPoints(zone.x, zone.y, zone.x + zone.w, zone.y + zone.h),
+              rows,
+              [
+                { name: 'monster', type: 'string', value: zone.monster },
+                { name: 'label', type: 'string', value: zone.label },
+              ],
+            ),
+          ),
+        ],
+        opacity: 1,
+        type: 'objectgroup',
+        visible: true,
+        x: 0,
+        y: 0,
+      },
+    ],
+    [{ name: 'status', type: 'string', value: 'proposed' }],
+  );
+  writeFileSync(path.join(mapDir, 'wilds.tmj'), `${JSON.stringify(map, null, 2)}\n`);
+}
+
 town();
 overworld();
 dungeon();
-console.log(`wrote ${drawn.length} tiles and 3 maps`);
+wilds();
+console.log(`wrote ${drawn.length} tiles and 4 maps`);

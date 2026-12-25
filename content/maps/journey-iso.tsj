@@ -3,7 +3,7 @@
   "margin": 0,
   "name": "journey-iso",
   "spacing": 0,
-  "tilecount": 20,
+  "tilecount": 21,
   "tileheight": 32,
   "tilewidth": 64,
   "type": "tileset",
@@ -355,6 +355,24 @@
       "image": "tiles/well.png",
       "imagewidth": 64,
       "imageheight": 72,
+      "properties": [
+        {
+          "name": "originX",
+          "type": "float",
+          "value": 0.5
+        },
+        {
+          "name": "originY",
+          "type": "float",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "image": "tiles/sealed-rock.png",
+      "imagewidth": 120,
+      "imageheight": 112,
       "properties": [
         {
           "name": "originX",

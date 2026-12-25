@@ -10,7 +10,7 @@ Nothing in `content/maps/` was copied from a third-party pack.
 
 ## Maps
 
-`content/maps/town.tmj`, `overworld.tmj`, and `dungeon.tmj` are Tiled JSON maps authored for this project. `scripts/generate-maps.mjs` redraws them and the tiles. The committed files are what the game loads.
+`content/maps/town.tmj`, `overworld.tmj`, `dungeon.tmj`, and `wilds.tmj` are Tiled JSON maps authored for this project. `scripts/generate-maps.mjs` redraws them and the tiles. The committed files are what the game loads.
 
 ## Software
 

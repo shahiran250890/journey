@@ -20,6 +20,12 @@
       "role": "dungeon",
       "features": ["end-boss"],
       "map": "maps/dungeon.tmj"
+    },
+    {
+      "id": "wilds",
+      "role": "open-zone",
+      "status": "proposed",
+      "map": "maps/wilds.tmj"
     }
   ]
 }

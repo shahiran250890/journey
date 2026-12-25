@@ -66,7 +66,7 @@ function shippedWorld(seed = 7) {
       unknown
     >,
   };
-  const maps = ['town', 'overworld', 'dungeon'].map((name) =>
+  const maps = ['town', 'overworld', 'dungeon', 'wilds'].map((name) =>
     parseTiledMap(JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')), external),
   );
   const quests = questRulesFromContent(content, maps);
@@ -209,7 +209,10 @@ describe('quests in the simulation', () => {
     run(sim);
     sim.enqueue({ type: 'kill-all' });
     run(sim, 2);
-    const wolvesInWorld = sim.getState().monsters.filter((monster) => monster.kind === 'wolf');
+    // kill-all clears the current zone only; M8 added wolves in the Wilds.
+    const wolvesInWorld = sim
+      .getState()
+      .monsters.filter((monster) => monster.kind === 'wolf' && monster.zoneId === 'overworld');
     const progress = sim.getState().quests.find((quest) => quest.id === wolves.id)?.progress;
     expect(progress).toBe(Math.min(wolves.count, wolvesInWorld.length));
     expect(sim.getState().notices.some((notice) => notice.text.includes(wolves.title))).toBe(true);

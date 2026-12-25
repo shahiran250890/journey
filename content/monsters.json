@@ -7,8 +7,8 @@
     {
       "id": "wolf",
       "name": "Wolf",
-      "hp": 36,
-      "damage": 9,
+      "hp": 39,
+      "damage": 9.7,
       "defence": 0,
       "attackRange": 0.95,
       "attackCooldownTicks": 18,
@@ -23,8 +23,8 @@
     {
       "id": "boar",
       "name": "Boar",
-      "hp": 72,
-      "damage": 16,
+      "hp": 77,
+      "damage": 17.3,
       "defence": 3,
       "attackRange": 1.05,
       "attackCooldownTicks": 28,
@@ -39,8 +39,8 @@
     {
       "id": "bandit",
       "name": "Bandit",
-      "hp": 52,
-      "damage": 13,
+      "hp": 56,
+      "damage": 14,
       "defence": 2,
       "attackRange": 1.15,
       "attackCooldownTicks": 20,
@@ -55,8 +55,8 @@
     {
       "id": "slime",
       "name": "Slime",
-      "hp": 22,
-      "damage": 6,
+      "hp": 24,
+      "damage": 6.5,
       "defence": 0,
       "attackRange": 0.85,
       "attackCooldownTicks": 24,

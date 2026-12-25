@@ -55,6 +55,12 @@ export class CombatSession {
   private stats: CombatOptions['stats'];
   private gear: GearMods = emptyGearMods();
   private classStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
+  /** M9: the best owned mount's stat bonus (always on once owned). */
+  private mountStats: Stats = { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 };
+  /** M9: Cave Warden multipliers for the best owned mount grade. */
+  private mountBossScale = { hp: 1, damage: 1 };
+  /** The mount scaling the current boss HP and damage use: locked once a fight starts. */
+  private bossFightMountScale = { hp: 1, damage: 1 };
   private playerLevel = 1;
   /** The level the boss's HP and damage are scaled to: locked once a fight starts. */
   private bossFightLevel = 1;
@@ -129,10 +135,23 @@ export class CombatSession {
     this.recomputeHp(world, false);
   }
 
-  /** Character stats plus gear plus the class bonus: what combat reads. */
+  /** M9: the best owned mount's stat bonus. Max HP follows VIT; HP is not refilled. */
+  setMountStats(world: CombatSlice, stats: Stats): void {
+    this.mountStats = { ...stats };
+    this.recomputeHp(world, false);
+  }
+
+  /** M9: Cave Warden scaling for the best owned mount grade (1 = no mount). */
+  setMountBossScale(scale: { hp: number; damage: number }): void {
+    this.mountBossScale = { hp: scale.hp, damage: scale.damage };
+  }
+
+  /** Character stats plus gear plus the class and mount bonuses: what combat reads. */
   combatStats(): Stats {
     const stats = { ...this.stats };
-    for (const id of STAT_IDS) stats[id] += this.gear.stats[id] + this.classStats[id];
+    for (const id of STAT_IDS) {
+      stats[id] += this.gear.stats[id] + this.classStats[id] + this.mountStats[id];
+    }
     return stats;
   }
 
@@ -855,11 +874,16 @@ export class CombatSession {
     const state = boss.boss;
     if (state && !state.engaged && !state.provoked && boss.hp === boss.maxHp) {
       this.bossFightLevel = this.playerLevel;
-      const scaled = bossHpForLevel(def, this.bossFightLevel);
+      this.bossFightMountScale = { ...this.mountBossScale };
+      const scaled = Math.max(
+        1,
+        Math.round(bossHpForLevel(def, this.bossFightLevel) * this.bossFightMountScale.hp),
+      );
       boss.maxHp = scaled;
       boss.hp = scaled;
     }
-    const damageScale = bossDamageForLevel(def, this.bossFightLevel);
+    const damageScale =
+      bossDamageForLevel(def, this.bossFightLevel) * this.bossFightMountScale.damage;
     world.telegraphs = stepBoss(boss, def, {
       tick,
       zoneId: world.zoneId,

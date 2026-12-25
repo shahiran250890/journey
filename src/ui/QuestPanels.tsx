@@ -10,6 +10,7 @@ import {
 import {
   getQuestState,
   classlessOnly,
+  levelLocked,
   questObjective,
   rewardNeedsBag,
   rewardText,
@@ -149,14 +150,24 @@ export function QuestGiverRoot(props: {
               </span>
               {quest.oneTime ? <span className="quest-tag"> One time only</span> : null}
               {quest.category === 'class' ? <span className="quest-tag"> Class quest</span> : null}
+              {quest.category === 'mount' ? <span className="quest-tag"> Mount quest</span> : null}
             </p>
             <p className="quest-summary">{quest.summary}</p>
             {quest.status === 'active' ? (
               <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
             ) : null}
             <p className="quest-reward">Reward: {rewardText(quest)}</p>
+            {quest.status === 'available' && levelLocked(quest, quests.level) ? (
+              <p className="quest-warning" role="note">
+                Requires level {quest.minLevel}. You are level {quests.level}.
+              </p>
+            ) : null}
             {quest.status === 'available' ? (
-              <button type="button" onClick={() => props.onAccept(quest.id)}>
+              <button
+                type="button"
+                disabled={levelLocked(quest, quests.level)}
+                onClick={() => props.onAccept(quest.id)}
+              >
                 Accept
               </button>
             ) : null}

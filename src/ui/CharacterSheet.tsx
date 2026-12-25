@@ -71,7 +71,10 @@ function CharacterSheet(props: {
     if (sumStats(pending) > props.hud.unspent) setPending(zeroStats());
   }, [pending, props.hud.unspent]);
   const shown = addStats(props.hud.stats, pending);
-  const effective = addStats(addStats(shown, props.hud.gearStats), props.classView.bonus);
+  const effective = addStats(
+    addStats(addStats(shown, props.hud.gearStats), props.classView.bonus),
+    props.hud.mountStats,
+  );
   const derived = derivedCombat(effective, props.rules);
   const extras = sheetExtras({
     baseCritChance: derived.critChance,
@@ -80,7 +83,7 @@ function CharacterSheet(props: {
     critMultiplierBonus: props.hud.critMultiplierBonus,
     lifesteal: props.hud.lifesteal,
     healOnKillBonus: props.hud.healOnKillBonus,
-    moveSpeedMultiplier: props.hud.moveSpeedMultiplier,
+    moveSpeedMultiplier: props.hud.currentSpeedMultiplier,
   });
   const pendingCost = sumStats(pending);
   const xpLabel = props.hud.atCap ? 'MAX' : `${props.hud.xpIntoLevel} / ${props.hud.xpForNext}`;
@@ -125,6 +128,15 @@ function CharacterSheet(props: {
           );
         })}
       </ul>
+      {props.hud.mountGrade ? (
+        <p className="sheet-mount" aria-label="Mount">
+          Mount: {props.hud.mountName} · {props.hud.mounted ? 'riding' : 'not riding'} · bonus
+          always on:{' '}
+          {STAT_IDS.filter((id) => props.hud.mountStats[id] > 0)
+            .map((id) => `${id} +${props.hud.mountStats[id]}`)
+            .join(', ')}
+        </p>
+      ) : null}
       <ul className="sheet-stats">
         {STAT_IDS.map((id) => (
           <li key={id} aria-label={`${id} ${shown[id]}`}>
@@ -134,6 +146,7 @@ function CharacterSheet(props: {
               {pending[id] > 0 ? `+${pending[id]} pending` : ''}
               {props.hud.gearStats[id] > 0 ? ` gear +${props.hud.gearStats[id]}` : ''}
               {props.classView.bonus[id] > 0 ? ` class +${props.classView.bonus[id]}` : ''}
+              {props.hud.mountStats[id] > 0 ? ` mount +${props.hud.mountStats[id]}` : ''}
             </span>
             <button
               type="button"

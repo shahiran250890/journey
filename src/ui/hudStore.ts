@@ -53,6 +53,17 @@ export interface HudState {
   lifesteal: number;
   healOnKillBonus: number;
   moveSpeedMultiplier: number;
+  /** M9: best owned mount grade, or null. */
+  mountGrade: string | null;
+  /** M9: the best owned mount's name and stat bonus (zeros with no mount). */
+  mountName: string | null;
+  mountStats: Stats;
+  /** M9: riding now. */
+  mounted: boolean;
+  /** M9: riding is not allowed in the current zone (a dungeon). */
+  mountBlockedHere: boolean;
+  /** M9: current move speed multiplier, mount and Wind Charm together. */
+  currentSpeedMultiplier: number;
 }
 
 const listeners = new Set<() => void>();
@@ -88,6 +99,12 @@ let state: HudState = {
   lifesteal: 0,
   healOnKillBonus: 0,
   moveSpeedMultiplier: 1,
+  mountGrade: null,
+  mountName: null,
+  mountStats: { STR: 0, AGI: 0, INT: 0, VIT: 0, DEX: 0, LUK: 0 },
+  mounted: false,
+  mountBlockedHere: false,
+  currentSpeedMultiplier: 1,
 };
 
 export function getHudState(): HudState {

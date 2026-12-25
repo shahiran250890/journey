@@ -108,6 +108,25 @@
         "gold": 20,
         "itemRarity": "epic"
       }
+    },
+    {
+      "id": "mount-common-quest",
+      "kind": "mount",
+      "oneTime": true,
+      "minLevel": 5,
+      "status": "proposed",
+      "objective": {
+        "kind": "kill",
+        "target": "boar",
+        "count": 5
+      },
+      "title": "A Steed for the Road",
+      "summary": "Elder Maren keeps a steady horse for a traveller who has proven themselves. Reach level 5, drive off 5 boars, and the Common mount is yours. Press M to summon or dismiss it.",
+      "rewards": {
+        "xp": 100,
+        "gold": 40,
+        "mount": "common"
+      }
     }
   ]
 }

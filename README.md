@@ -1,6 +1,6 @@
 # Browser MMORPG POC
 
-Milestone 8 (new region) of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Meet a class threshold and finish the class quest to become a Warrior, Archer, or Mage and use its Q/F/R skills. A title screen offers Continue and New Game over three save slots, with export and import of a save file.
+Milestone 9 (animal mounts) of a single-player, desktop-browser MMORPG proof of concept. You can walk a starter town, an overworld, and a dungeon, fight the monsters camped in the overworld, level up, pick up gear, take quests from Elder Maren, and fight the Cave Warden at the end of the dungeon. The view is a fixed-angle isometric camera that follows the character. Trees, houses, and walls sort in front of or behind the character as you pass them. Meet a class threshold and finish the class quest to become a Warrior, Archer, or Mage and use its Q/F/R skills. A title screen offers Continue and New Game over three save slots, with export and import of a save file.
 
 ## Milestones
 
@@ -13,6 +13,7 @@ Milestone 8 (new region) of a single-player, desktop-browser MMORPG proof of con
 - [x] M6: classes (Warrior, Archer, Mage; thresholds and the special class quest; Q/F/R skills; rarity bonuses and looks; Class Change and its one-time town quest; boss gap-closers; save version 7), then the M6 QA fixes (mana from INT, boss level scaling, saved cooldowns, save version 8)
 - [x] M7: close-out (boss balance pass, polish, three save slots with a title screen, export and import, save version 9; QA against the definition of done is Laila's re-QA)
 - [ ] M8: new region, the Wilds (40×34), reached from a new town east gate and the overworld's East Road; modest overworld expansion to 48×40 (East Road and South Meadow); a spot reserved for the M10 hidden dungeon entrance. All M8 sizes and content are proposed.
+- [ ] M9: animal mounts (Elder Maren quest from level 5 grants the Common mount; M or the Mount button summons and dismisses it; mount stat bonus always on; save version 10) and a monster and Cave Warden rebalance. All M9 numbers are proposed.
 
 Requirements v0.3 are the source of the content (earlier notes in this file and in `docs/tuning.md` that cite v0.2 describe what each milestone shipped against). Where Muhammad approved different numbers for a milestone, the JSON uses those numbers. Numbers the spec does not give are marked `"status": "proposed"` in content and listed in `docs/tuning.md`.
 

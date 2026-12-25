@@ -474,3 +474,46 @@ The north-east hollow of the Wilds (tiles 32–37, 3–8) is kept clear, ringed 
 ### Saves
 
 No save version change; saves stay at version 9. A placed character or ground item in `wilds` is accepted because the zone list comes from `content/world.json`; unknown zones are still refused as damaged.
+
+## Milestone 9: animal mounts and monster/boss rebalance (all new values proposed)
+
+Shahiran approved starting M9 ("start M9", Dec 25). Every M9 number below is **proposed** and lives in `content/mounts.json`, `content/quests.json`, `content/monsters.json` and `content/boss.json`. Higher-grade mounts and the hidden dungeon are M10 and are not obtainable or built in M9.
+
+### Mount grades
+
+| Grade     | Riding speed | Stat bonus (always on once owned) | Cave Warden extra HP / damage |
+| --------- | ------------ | --------------------------------- | ----------------------------- |
+| Common    | +30%         | VIT +1                            | +5% / +3%                     |
+| Rare      | +45%         | VIT +2, AGI +1                    | +10% / +5%                    |
+| Epic      | +60%         | VIT +3, AGI +2, STR +1            | +15% / +8%                    |
+| Legendary | +75%         | VIT +4, AGI +3, STR +2, LUK +1    | +20% / +10%                   |
+
+Only the best owned grade counts; a higher grade replaces a lower one. The stat bonus applies whether riding or not, and riding adds only speed. In M9 only the Common mount can be obtained.
+
+### Getting and using a mount
+
+- New Elder Maren quest **A Steed for the Road** (`mount-common-quest`), offered from level 5 (proposed). Below level 5 it is listed with "Requires level 5" and Accept is disabled. Objective (proposed): drive off 5 boars. Reward (proposed): the Common mount, 100 XP, 40 gold. One-time: it stays done after debug "Reset quests".
+- **M** summons or dismisses the mount (proposed). A **M Mount** button at the bottom right does the same for touch and click; it appears once a mount is owned.
+- Speed: while riding, the gear multiplier (Wind Charm ×1.12) is multiplied by the mount's riding multiplier, then capped at ×2 total (`speedCapMultiplier`). With the shipped Wind Charm the cap is never reached (Legendary ×1.12 × 1.75 = ×1.96). Unmounted, the Wind Charm works as before.
+- Dungeons (proposed, not yet decided by Shahiran): entering a dungeon while mounted dismounts the player (`dungeon.autoDismountOnEnter: true`), and a mount cannot be summoned inside a dungeon (`dungeon.allowSummonInside: false`). Both are switches in `content/mounts.json`. Leaving the dungeon does not re-summon the mount.
+- Combat does not dismount: attacking, using a skill, or taking a hit keeps the player mounted (the early draft's dismount-on-combat was not in the approved plan).
+- Death and respawn keep the riding state (respawn is in town).
+
+### Monster rebalance
+
+| Monster | HP before → after | Damage before → after |
+| ------- | ----------------- | --------------------- |
+| Wolf    | 36 → 39 (+8.3%)   | 9 → 9.7 (+7.8%)       |
+| Boar    | 72 → 77 (+6.9%)   | 16 → 17.3 (+8.1%)     |
+| Bandit  | 52 → 56 (+7.7%)   | 13 → 14 (+7.7%)       |
+| Slime   | 22 → 24 (+9.1%)   | 6 → 6.5 (+8.3%)       |
+
+The Wilds and dungeon camps reuse these types, so they change too. XP, defence and counts are unchanged.
+
+### Cave Warden
+
+The existing per-level scaling (0.30 HP / 0.10 damage per level) is unchanged. On top of it, HP and damage are multiplied by the best owned mount grade factor in the table above, locked when a fight starts like the level. A player with no mount sees no change.
+
+### Saves
+
+Save version 10 adds `mountGrade` (null or common/rare/epic/legendary) and `mounted` (riding state is saved, proposed choice). Version 9 saves migrate with no mount. An unknown grade, a missing field, or `mounted: true` with no mount is refused as damaged, on load and on import. A save that loads mounted inside a dungeon loads dismounted.

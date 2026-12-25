@@ -2,9 +2,13 @@ export interface QuestView {
   id: string;
   kind: 'kill' | 'collect' | 'dungeon';
   /** standard, the special class quest, or the one-time Class Change town quest. */
-  category: 'standard' | 'class' | 'town';
+  category: 'standard' | 'class' | 'town' | 'mount';
   oneTime: boolean;
   requiresClassless: boolean;
+  /** M9: offered from this level (absent: any level). */
+  minLevel?: number;
+  /** The objective's target (monster id, herb, boss id). */
+  target?: string;
   title: string;
   summary: string;
   status: 'available' | 'active' | 'ready' | 'done';
@@ -16,6 +20,8 @@ export interface QuestView {
     item: { slot: string; rarity: string } | null;
     classChange: string | null;
     classChoice: boolean;
+    /** M9: the mount grade granted, if any. */
+    mount?: string | null;
   };
 }
 
@@ -37,6 +43,8 @@ export interface QuestState {
   bagFull: boolean;
   /** The player has a class (or a class choice waiting): the special class quest cannot be turned in. */
   classed: boolean;
+  /** M9: the player's level, for quests offered from a minimum level. */
+  level: number;
   bossDefeated: boolean;
   /** Shown while the player is in the boss's zone and the fight is on. */
   boss: BossView | null;
@@ -51,6 +59,7 @@ let state: QuestState = {
   gold: 0,
   bagFull: false,
   classed: false,
+  level: 1,
   bossDefeated: false,
   boss: null,
 };
@@ -88,6 +97,9 @@ export function questObjective(quest: QuestView, classed = false): string {
   if (quest.kind === 'dungeon')
     return quest.progress >= quest.count ? 'Boss defeated' : 'Defeat the boss';
   if (quest.category === 'town') return `${quest.progress}/${quest.count} bandits driven off`;
+  if (quest.category === 'mount' && quest.kind === 'kill') {
+    return `${quest.progress}/${quest.count} ${quest.target ?? 'monster'}s driven off`;
+  }
   const noun = quest.kind === 'collect' ? 'gathered' : 'slain';
   return `${quest.progress}/${quest.count} ${noun}`;
 }
@@ -100,10 +112,19 @@ export function rewardText(quest: QuestView): string {
   if (item) parts.push(`${title(item.rarity)} ${item.slot}`);
   if (quest.rewards.classChange) parts.push(`${title(quest.rewards.classChange)} Class Change`);
   if (quest.rewards.classChoice) parts.push('a class of your choice, Legendary or above');
+  if (quest.rewards.mount) {
+    const grade = quest.rewards.mount;
+    parts.push(`${grade.charAt(0).toUpperCase()}${grade.slice(1)} mount`);
+  }
   return parts.join(' · ');
 }
 
 /** A reward that needs a free bag slot (gear or the Class Change item). */
+/** M9: a level-gated quest the player is not yet high enough level to accept. */
+export function levelLocked(quest: QuestView, level: number): boolean {
+  return quest.minLevel !== undefined && quest.status === 'available' && level < quest.minLevel;
+}
+
 export function rewardNeedsBag(quest: QuestView): boolean {
   return quest.rewards.item !== null || quest.rewards.classChange !== null;
 }

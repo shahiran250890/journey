@@ -7,6 +7,7 @@ import { GameMenu, type GameMenuActions } from './GameMenu.tsx';
 import { Hud } from './Hud.tsx';
 import { InventoryRoot } from './Inventory.tsx';
 import { LootToasts } from './LootToasts.tsx';
+import { MountButton } from './MountButton.tsx';
 import { handleEscape } from './panelStore.ts';
 import { QuestGiverRoot, QuestHud, QuestLogRoot } from './QuestPanels.tsx';
 import { SaveBanner } from './SaveBanner.tsx';
@@ -25,6 +26,7 @@ export function mountUi(
     onAbandonQuest: (questId: string) => void;
     onUseItem: (itemId: string) => void;
     onUseSkill: (slot: 0 | 1 | 2) => void;
+    onToggleMount: () => void;
     onUnlockClass: (classId: string) => void;
     onChooseClass: (classId: string) => void;
     menu: GameMenuActions;
@@ -44,6 +46,7 @@ export function mountUi(
     <>
       <Hud tickHz={actions.tickHz} onRespawn={actions.onRespawn} onSetStyle={actions.onSetStyle} />
       <SkillBar tickHz={actions.tickHz} onUse={actions.onUseSkill} />
+      <MountButton onToggle={actions.onToggleMount} />
       <QuestHud />
       <LootToasts />
       <SaveBanner />

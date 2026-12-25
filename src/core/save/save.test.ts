@@ -22,7 +22,15 @@ const content = loadShippedContent();
 /** A current save with the version 7 fields taken out. */
 function version6Fields(): Omit<
   ReturnType<typeof freshCharacterSave>,
-  'class' | 'classChoicePending' | 'ground' | 'mana' | 'skillCooldowns' | 'savedAt' | 'playTicks'
+  | 'class'
+  | 'classChoicePending'
+  | 'ground'
+  | 'mana'
+  | 'skillCooldowns'
+  | 'savedAt'
+  | 'playTicks'
+  | 'mountGrade'
+  | 'mounted'
 > {
   const save: Partial<ReturnType<typeof freshCharacterSave>> = freshCharacterSave();
   delete save.savedAt;
@@ -32,6 +40,8 @@ function version6Fields(): Omit<
   delete save.class;
   delete save.classChoicePending;
   delete save.ground;
+  delete save.mountGrade;
+  delete save.mounted;
   return save as ReturnType<typeof version6Fields>;
 }
 const rules = progressionRulesFromContent(content.progression, content.combat.feedbackTicks);
@@ -176,7 +186,7 @@ describe('character save', () => {
       characterMigrations,
       CHARACTER_SAVE_VERSION,
     );
-    expect(migrated.version).toBe(9);
+    expect(migrated.version).toBe(10);
     expect(parseCharacterSave(migrated.data, rules)).toEqual(freshCharacterSave());
   });
 
@@ -199,7 +209,7 @@ describe('character save', () => {
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', { version: 3, data: v3 });
     const loaded = await characterStore(backend).load('slot-1');
-    expect(loaded?.revision).toBe(9);
+    expect(loaded?.revision).toBe(10);
     expect(loaded?.items).toEqual([]);
     expect(loaded?.gold).toBe(0);
     expect(loaded?.quests).toEqual([]);
@@ -255,10 +265,10 @@ describe('character save', () => {
   it('leaves a newer save untouched instead of treating it as corrupt', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const backend = createMemoryKeyValueStore();
-    const original = { version: 10, data: { future: true, hp: 12 } };
+    const original = { version: 11, data: { future: true, hp: 12 } };
     await backend.set('slot-1', original);
     const store = characterStore(backend);
-    expect(await readCharacterSlot(store, 'slot-1')).toEqual({ kind: 'newer', version: 10 });
+    expect(await readCharacterSlot(store, 'slot-1')).toEqual({ kind: 'newer', version: 11 });
     expect(await backend.get('slot-1')).toEqual(original);
     expect(await backend.get(NEWER_SAVE_BACKUP_SLOT)).toEqual(original);
     expect(warn).not.toHaveBeenCalled();
@@ -289,11 +299,13 @@ describe('character save versions 5 to 7', () => {
     delete save.ground;
     delete save.mana;
     delete save.skillCooldowns;
+    delete save.mountGrade;
+    delete save.mounted;
     return save;
   }
 
   it('migrates a version 4 character with no gold, no quests, and the boss unbeaten', async () => {
-    expect(CHARACTER_SAVE_VERSION).toBe(9);
+    expect(CHARACTER_SAVE_VERSION).toBe(10);
     const backend = createMemoryKeyValueStore();
     const old = v4Save();
     await backend.set('slot-1', { version: 4, data: old });
@@ -301,7 +313,7 @@ describe('character save versions 5 to 7', () => {
     expect(loaded.kind).toBe('ready');
     if (loaded.kind !== 'ready') return;
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(9);
+    expect(loaded.save.revision).toBe(10);
     expect(loaded.save.hp).toBe(37);
     expect(loaded.save.gold).toBe(0);
     expect(loaded.save.quests).toEqual([]);
@@ -349,7 +361,7 @@ describe('character save versions 5 to 7', () => {
     const loaded = await readCharacterSlot(store(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(9);
+    expect(loaded.save.revision).toBe(10);
     expect(loaded.save.gold).toBe(12);
     expect(loaded.save.world).toEqual({ bossDefeated: true, bossKills: 3, bossRespawnTicks: 0 });
   });
@@ -433,7 +445,7 @@ describe('character save version 7', () => {
     const loaded = await readCharacterSlot(store(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(9);
+    expect(loaded.save.revision).toBe(10);
     expect(loaded.save.class).toBeNull();
     expect(loaded.save.classChoicePending).toBe(false);
     expect(loaded.save.ground).toEqual([]);
@@ -541,11 +553,13 @@ describe('character save version 7', () => {
     delete v7.skillCooldowns;
     delete v7.savedAt;
     delete v7.playTicks;
+    delete v7.mountGrade;
+    delete v7.mounted;
     const backend = createMemoryKeyValueStore();
     await backend.set('slot-1', { version: 7, data: { ...v7, revision: 7 } });
     const loaded = await readCharacterSlot(store(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
-    expect(loaded.save.revision).toBe(9);
+    expect(loaded.save.revision).toBe(10);
     // The bar is clamped to the real maximum when the game applies the save.
     expect(loaded.save.mana).toBe(SAVE_LIMITS.mana);
     expect(loaded.save.skillCooldowns).toEqual({});

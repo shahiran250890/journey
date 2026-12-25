@@ -84,6 +84,15 @@ import {
 } from './world/collision.ts';
 import type { Aabb, SpawnPoint, Vec, ZoneMap } from './world/types.ts';
 import { SeededRng } from './rng.ts';
+import {
+  betterMount,
+  bossMountScaling,
+  mountBonusStats,
+  mountGradeDef,
+  mountSpeedMultiplier,
+  type MountRules,
+} from './mounts.ts';
+import { isMountGrade, type MountGrade } from './quests/types.ts';
 
 const ATTACK_STYLES = ['melee', 'magic', 'ranged'] as const;
 
@@ -143,7 +152,10 @@ export type Command =
   | { type: 'reset-class-quests' }
   | { type: 'set-extra-skill-unlock'; enabled: boolean }
   | { type: 'refill-mana' }
-  | { type: 'spawn-class-change'; rarity: string };
+  | { type: 'spawn-class-change'; rarity: string }
+  | { type: 'toggle-mount' }
+  /** Debug/tests: set the best owned mount grade directly (null removes the mount). */
+  | { type: 'set-mount-grade'; grade: MountGrade | null };
 
 export interface ZoneTransition {
   fromZone: string;
@@ -205,6 +217,10 @@ export interface WorldState {
   lastSkill: { skillId: string; tick: number } | null;
   /** The last skill refused for lack of mana, so the HUD can flash it. */
   skillRefused: { skillId: string; tick: number; need: number } | null;
+  /** M9: best owned mount grade, or null with no mount. Only the best grade counts. */
+  mountGrade: MountGrade | null;
+  /** M9: riding the mount now. Riding adds only speed. */
+  mounted: boolean;
 }
 
 export interface SimulationOptions {
@@ -222,6 +238,7 @@ export interface SimulationOptions {
   loot?: LootRules;
   quests?: QuestRules;
   classes?: ClassRules;
+  mounts?: MountRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -247,6 +264,7 @@ export class Simulation {
   private readonly progression: ProgressionRules | undefined;
   private readonly questRules: QuestRules | undefined;
   private readonly classRules: ClassRules | undefined;
+  private readonly mountRules: MountRules | undefined;
   private state: WorldState;
   private previous: WorldState;
   private pendingMove: { x: number; y: number } | null = null;
@@ -290,6 +308,7 @@ export class Simulation {
     this.progression = options.progression;
     this.questRules = options.quests;
     this.classRules = options.classes;
+    this.mountRules = options.mounts;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
       AGI: 10,
@@ -342,6 +361,8 @@ export class Simulation {
       extraSkillsUnlocked: false,
       lastSkill: null,
       skillRefused: null,
+      mountGrade: null,
+      mounted: false,
     };
     this.state.nearQuestGiver = this.computeNearGiver();
     this.previous = structuredClone(this.state);
@@ -579,6 +600,17 @@ export class Simulation {
       this.queue.push({ type: 'spawn-class-change', rarity: command.rarity });
       return;
     }
+    if (command.type === 'toggle-mount') {
+      this.queue.push({ type: 'toggle-mount' });
+      return;
+    }
+    if (command.type === 'set-mount-grade') {
+      if (command.grade !== null && !isMountGrade(command.grade)) {
+        throw new Error('unknown mount grade');
+      }
+      this.queue.push({ type: 'set-mount-grade', grade: command.grade });
+      return;
+    }
     if (command.type === 'grant-loot' || command.type === 'clear-inventory') {
       if (!this.loot) throw new Error('loot is not configured');
       this.queue.push(command);
@@ -638,7 +670,7 @@ export class Simulation {
       if (readyAt > tick) skillCooldowns[id] = readyAt - tick;
     }
     return {
-      revision: 9,
+      revision: 10,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -668,6 +700,8 @@ export class Simulation {
       skillCooldowns,
       savedAt: this.savedAt,
       playTicks: this.playTicksAt(tick),
+      mountGrade: this.state.mountGrade,
+      mounted: this.state.mounted,
     };
   }
 
@@ -737,7 +771,13 @@ export class Simulation {
     for (const [id, left] of Object.entries(save.skillCooldowns)) {
       if (known.has(id) && left > 0) this.state.vitals.skillReadyAt[id] = this.state.tick + left;
     }
+    this.state.mountGrade = this.mountRules ? save.mountGrade : null;
+    this.state.mounted =
+      this.state.mountGrade !== null &&
+      save.mounted &&
+      !(this.inDungeon(save.zoneId) && this.mountRules?.dungeon.autoDismountOnEnter === true);
     this.syncClassStats();
+    this.syncMountStats();
     this.session?.applyStats(this.slice(), built.stats, false);
     this.session?.setMana(this.slice(), save.mana);
     this.state.gold = save.gold;
@@ -806,7 +846,10 @@ export class Simulation {
     this.state.classOffer = [];
     this.state.extraSkillsUnlocked = false;
     this.session?.clearSkillCooldowns(this.slice());
+    this.state.mountGrade = null;
+    this.state.mounted = false;
     this.syncClassStats();
+    this.syncMountStats();
     this.session?.applyStats(this.slice(), this.state.progress.stats, true);
     this.syncXpBar();
     this.state.gold = 0;
@@ -865,6 +908,16 @@ export class Simulation {
       return;
     }
     if (this.applyClassCommand(command, tick)) return;
+    if (command.type === 'toggle-mount') {
+      this.toggleMount(tick);
+      return;
+    }
+    if (command.type === 'set-mount-grade') {
+      this.state.mountGrade = this.mountRules ? command.grade : null;
+      if (this.state.mountGrade === null) this.state.mounted = false;
+      this.syncMountStats();
+      return;
+    }
     if (command.type === 'teleport') {
       if (!this.state.vitals.alive) return;
       this.applyTeleport(command);
@@ -928,7 +981,13 @@ export class Simulation {
   private applyMove(move: { x: number; y: number }): void {
     const length = Math.hypot(move.x, move.y);
     if (length === 0) return;
-    const scale = (this.moveSpeedPerTick * this.state.gear.moveSpeedMultiplier) / length;
+    const speed = mountSpeedMultiplier(
+      this.mountRules,
+      this.state.mountGrade,
+      this.state.mounted,
+      this.state.gear.moveSpeedMultiplier,
+    );
+    const scale = (this.moveSpeedPerTick * speed) / length;
     const delta = { x: move.x * scale, y: move.y * scale };
     const zone = this.zoneMaps.get(this.state.zoneId);
     if (!zone) {
@@ -984,6 +1043,7 @@ export class Simulation {
         tick: this.state.tick + 1,
       };
     }
+    this.dismountIfDungeon(this.state.tick + 1);
   }
 
   private enterZone(zoneId: string, spawnId: string, tick: number): void {
@@ -995,6 +1055,7 @@ export class Simulation {
     this.snapInterpolation = true;
     this.session?.clearTransient(this.slice());
     this.state.lastTransition = { fromZone, toZone: zoneId, spawnId, tick };
+    this.dismountIfDungeon(tick);
   }
 
   /**
@@ -1214,6 +1275,11 @@ export class Simulation {
     }
     if (command.type === 'accept-quest') {
       if (!this.canTalk()) return true;
+      const offered = rules.quests.find((quest) => quest.id === command.questId);
+      if (offered?.minLevel !== undefined && this.state.progress.level < offered.minLevel) {
+        this.notify(tick, `${offered.title} needs level ${offered.minLevel}`);
+        return true;
+      }
       const next = acceptQuest(this.state.quests, command.questId);
       if (next) {
         this.state.quests = next;
@@ -1258,6 +1324,15 @@ export class Simulation {
       }
       if (rewards.classChange) {
         this.loot?.grantClassChange(this.lootSlice(), tick, this.state.player, rewards.classChange);
+      }
+      if (rewards.mount) {
+        const before = this.state.mountGrade;
+        this.state.mountGrade = this.mountRules ? betterMount(before, rewards.mount) : before;
+        this.syncMountStats();
+        if (this.state.mountGrade !== before) {
+          const name = mountGradeDef(this.mountRules, this.state.mountGrade)?.name ?? '';
+          this.notify(tick, `You received the ${name} mount. Press M to summon or dismiss it.`);
+        }
       }
       if (rewards.classChoice) {
         this.state.classChoicePending = true;
@@ -1444,6 +1519,64 @@ export class Simulation {
     const rules = this.classRules;
     if (!rules || !this.session) return;
     this.session.setClassStats(this.slice(), classBonusStats(this.state.characterClass, rules));
+  }
+
+  /** M9: pushes the best owned mount's stat bonus and boss scaling into combat. */
+  private syncMountStats(): void {
+    if (!this.session) return;
+    this.session.setMountStats(
+      this.slice(),
+      mountBonusStats(this.mountRules, this.state.mountGrade),
+    );
+    this.session.setMountBossScale(bossMountScaling(this.mountRules, this.state.mountGrade));
+  }
+
+  /** Mount rules, or undefined when mounts are not configured. */
+  getMountRules(): MountRules | undefined {
+    return this.mountRules;
+  }
+
+  /** The current move speed multiplier (gear, and the mount while riding). */
+  moveSpeedMultiplier(): number {
+    return mountSpeedMultiplier(
+      this.mountRules,
+      this.state.mountGrade,
+      this.state.mounted,
+      this.state.gear.moveSpeedMultiplier,
+    );
+  }
+
+  private inDungeon(zoneId: string): boolean {
+    return this.mountRules?.dungeonZoneIds.includes(zoneId) ?? zoneId === 'dungeon';
+  }
+
+  /** Proposed: entering a dungeon while mounted dismounts the player. */
+  private dismountIfDungeon(tick: number): void {
+    if (!this.state.mounted || !this.inDungeon(this.state.zoneId)) return;
+    if (this.mountRules?.dungeon.autoDismountOnEnter !== true) return;
+    this.state.mounted = false;
+    this.notify(tick, 'You dismount before entering the dungeon.');
+  }
+
+  /** M: summon or dismiss the mount. Combat does not dismount. */
+  private toggleMount(tick: number): void {
+    if (!this.mountRules || !this.state.vitals.alive) return;
+    if (this.state.mountGrade === null) {
+      this.notify(tick, 'You have no mount yet.');
+      return;
+    }
+    if (this.state.mounted) {
+      this.state.mounted = false;
+      this.notify(tick, 'Mount dismissed.');
+      return;
+    }
+    if (this.inDungeon(this.state.zoneId) && !this.mountRules.dungeon.allowSummonInside) {
+      this.notify(tick, 'You cannot summon your mount inside a dungeon.');
+      return;
+    }
+    this.state.mounted = true;
+    const name = mountGradeDef(this.mountRules, this.state.mountGrade)?.name ?? '';
+    this.notify(tick, `${name} mount summoned.`);
   }
 
   private useSkill(slotIndex: 0 | 1 | 2, tick: number): void {

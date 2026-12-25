@@ -58,7 +58,7 @@ test('migrates a version 4 save to the current version and writes it back', asyn
   expect(migrated?.data.class).toBeNull();
   // The game writes back its running log: every shipped quest, all available.
   const quests = migrated?.data.quests as { status: string; progress: number }[];
-  expect(quests).toHaveLength(5);
+  expect(quests).toHaveLength(6);
   expect(quests.every((quest) => quest.status === 'available' && quest.progress === 0)).toBe(true);
   expect(migrated?.data.world).toEqual({ bossDefeated: false, bossKills: 0, bossRespawnTicks: 0 });
 });

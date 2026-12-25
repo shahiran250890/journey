@@ -1,0 +1,40 @@
+{
+  "status": "proposed",
+  "grades": [
+    {
+      "id": "common",
+      "name": "Common",
+      "speedBonus": 0.3,
+      "stats": { "VIT": 1 },
+      "bossScaling": { "hp": 0.05, "damage": 0.03 }
+    },
+    {
+      "id": "rare",
+      "name": "Rare",
+      "speedBonus": 0.45,
+      "stats": { "VIT": 2, "AGI": 1 },
+      "bossScaling": { "hp": 0.1, "damage": 0.05 }
+    },
+    {
+      "id": "epic",
+      "name": "Epic",
+      "speedBonus": 0.6,
+      "stats": { "VIT": 3, "AGI": 2, "STR": 1 },
+      "bossScaling": { "hp": 0.15, "damage": 0.08 }
+    },
+    {
+      "id": "legendary",
+      "name": "Legendary",
+      "speedBonus": 0.75,
+      "stats": { "VIT": 4, "AGI": 3, "STR": 2, "LUK": 1 },
+      "bossScaling": { "hp": 0.2, "damage": 0.1 }
+    }
+  ],
+  "speedCapMultiplier": 2,
+  "summonKey": "KeyM",
+  "dungeon": {
+    "status": "proposed",
+    "autoDismountOnEnter": true,
+    "allowSummonInside": false
+  }
+}

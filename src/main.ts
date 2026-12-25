@@ -385,6 +385,7 @@ async function startGame(boot: Boot, slotId: SaveSlotId, mode: 'load' | 'new'): 
     onKillBoss: () => enqueueSafely(simulation, { type: 'kill-boss' }),
     onUseItem: (itemId) => enqueueSafely(simulation, { type: 'use-item', itemId }),
     onUseSkill: (slot) => enqueueSafely(simulation, { type: 'use-skill', slot }),
+    onToggleMount: () => enqueueSafely(simulation, { type: 'toggle-mount' }),
     onUnlockClass: (classId) => enqueueSafely(simulation, { type: 'unlock-class', classId }),
     onChooseClass: (classId) => enqueueSafely(simulation, { type: 'choose-class', classId }),
     onSetClass: (classId, rarity) =>

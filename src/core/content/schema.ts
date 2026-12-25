@@ -548,6 +548,25 @@ const questsSchema = z
             .strict(),
         })
         .strict(),
+      z
+        .object({
+          id: z.literal('mount-common-quest'),
+          kind: z.literal('mount'),
+          oneTime: z.literal(true),
+          minLevel: z.number().int().positive(),
+          status: z.literal('proposed'),
+          objective: questObjectiveSchema,
+          title: z.string().min(1),
+          summary: z.string().min(1),
+          rewards: z
+            .object({
+              xp: z.number().int().nonnegative(),
+              gold: z.number().int().nonnegative(),
+              mount: z.literal('common'),
+            })
+            .strict(),
+        })
+        .strict(),
     ]),
   })
   .strict();
@@ -669,6 +688,53 @@ const bossSchema = z
       .refine((volley) => volley.maxRange > volley.minRange, {
         message: 'volley maxRange must be above minRange',
       }),
+    /** M9: extra boss HP and damage by best owned mount grade. Proposed. */
+    mountGradeScaling: z
+      .object({
+        status: z.literal('proposed'),
+        by: z.literal('best owned mount grade'),
+        note: z.string().min(1),
+      })
+      .strict(),
+  })
+  .strict();
+
+function mountGradeSchema(id: 'common' | 'rare' | 'epic' | 'legendary', name: string) {
+  return z
+    .object({
+      id: z.literal(id),
+      name: z.literal(name),
+      /** Added to riding speed: 0.3 is +30%. */
+      speedBonus: z.number().nonnegative().max(3),
+      stats: z.partialRecord(statId, z.number().int().nonnegative()),
+      /** Extra Cave Warden HP and damage for a player whose best mount is this grade. */
+      bossScaling: z
+        .object({ hp: z.number().nonnegative().max(2), damage: z.number().nonnegative().max(2) })
+        .strict(),
+    })
+    .strict();
+}
+
+/** M9 animal mounts. Every number is proposed. */
+const mountsSchema = z
+  .object({
+    status: z.literal('proposed'),
+    grades: z.tuple([
+      mountGradeSchema('common', 'Common'),
+      mountGradeSchema('rare', 'Rare'),
+      mountGradeSchema('epic', 'Epic'),
+      mountGradeSchema('legendary', 'Legendary'),
+    ]),
+    /** Total move speed multiplier cap while riding (mount and Wind Charm together). */
+    speedCapMultiplier: z.number().min(1).max(10),
+    summonKey: z.literal('KeyM'),
+    dungeon: z
+      .object({
+        status: z.literal('proposed'),
+        autoDismountOnEnter: z.boolean(),
+        allowSummonInside: z.boolean(),
+      })
+      .strict(),
   })
   .strict();
 
@@ -1107,6 +1173,7 @@ export const contentSchema = z
     world: worldSchema,
     combat: combatSchema,
     monsters: monstersSchema,
+    mounts: mountsSchema,
   })
   .strict()
   .superRefine((content, context) => {

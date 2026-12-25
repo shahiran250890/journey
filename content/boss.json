@@ -88,5 +88,10 @@
     "maxRange": 9,
     "cooldownTicks": 110,
     "recoverTicks": 10
+  },
+  "mountGradeScaling": {
+    "status": "proposed",
+    "by": "best owned mount grade",
+    "note": "Multiplies the boss HP and damage after the per-level scaling. The amounts per grade are in content/mounts.json. A player with no mount sees no change."
   }
 }

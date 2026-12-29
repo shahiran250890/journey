@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PropBaker } from './propBaker.ts';
+import { mountBonusStats, mountGradeDef } from '../core/mounts.ts';
 import { FixedTickClock } from '../core/clock.ts';
 import type { AttackStyle, WorldState } from '../core/simulation.ts';
 import { Simulation } from '../core/simulation.ts';
@@ -79,6 +80,8 @@ export class WorldScene extends Phaser.Scene {
   private clock: FixedTickClock | null = null;
   private debugSimHeld = false;
   private player: Phaser.GameObjects.Sprite | null = null;
+  /** M9: the mount drawn under the rider while riding. */
+  private mountSprite: Phaser.GameObjects.Sprite | null = null;
   private keys: MoveKeys | null = null;
   private scenery: Phaser.GameObjects.GameObject[] = [];
   // M8 QA: gate sign labels, with the world spot each one is drawn at by default.
@@ -134,6 +137,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.load.image('dungeon-boss', tileUrl('boss.png'));
     this.load.image('herb', tileUrl('herb.png'));
+    this.load.image('mount', tileUrl('mount.png'));
   }
 
   init(): void {
@@ -151,6 +155,10 @@ export class WorldScene extends Phaser.Scene {
     this.player = this.add.sprite(0, 0, 'hero');
     this.player.setOrigin(0.5, 1);
     this.player.setScale(1.25);
+    this.mountSprite = this.add.sprite(0, 0, 'mount');
+    this.mountSprite.setOrigin(0.5, 1);
+    this.mountSprite.setScale(1.25);
+    this.mountSprite.setVisible(false);
     this.collision = this.add.graphics();
     this.collision.setDepth(1_000_000);
     this.fx = this.add.graphics();
@@ -199,6 +207,8 @@ export class WorldScene extends Phaser.Scene {
     this.placePlayer(1, true);
     document.addEventListener('focusin', this.onFocusIn);
     document.addEventListener('focusout', this.onFocusOut);
+    // M9: M summons or dismisses the mount (proposed key).
+    window.addEventListener('keydown', this.onMountKey);
     // Phaser cancels the canvas mousedown, so the browser never moves focus
     // off a debug field. Clicking the game releases it by hand.
     const canvas = this.game.canvas;
@@ -207,6 +217,7 @@ export class WorldScene extends Phaser.Scene {
       canvas.removeEventListener('pointerdown', this.onCanvasPointerDown, true);
       document.removeEventListener('focusin', this.onFocusIn);
       document.removeEventListener('focusout', this.onFocusOut);
+      window.removeEventListener('keydown', this.onMountKey);
       const target = globalThis as { __journeyAdvance?: unknown };
       delete target.__journeyAdvance;
     });
@@ -414,6 +425,14 @@ export class WorldScene extends Phaser.Scene {
       lifesteal: state.gear.lifesteal,
       healOnKillBonus: state.gear.healOnKillBonus,
       moveSpeedMultiplier: state.gear.moveSpeedMultiplier,
+      mountGrade: state.mountGrade,
+      mountName: mountGradeDef(sim.getMountRules(), state.mountGrade)?.name ?? null,
+      mountStats: mountBonusStats(sim.getMountRules(), state.mountGrade),
+      mounted: state.mounted,
+      mountBlockedHere:
+        (sim.getMountRules()?.dungeonZoneIds.includes(state.zoneId) ?? false) &&
+        sim.getMountRules()?.dungeon.allowSummonInside === false,
+      currentSpeedMultiplier: sim.moveSpeedMultiplier(),
       capacity: state.lootCapacity,
       items: state.items.map((item) => ({
         instanceId: item.instanceId,
@@ -572,8 +591,17 @@ export class WorldScene extends Phaser.Scene {
     if (!sim || !player) return;
     const world = sim.interpolatePlayer(alpha);
     const screen = isoProject(world.x, world.y, this.metrics);
-    player.setPosition(screen.x, screen.y);
-    player.setDepth(footDepth(world.x, world.y, this.metrics.tileHeight) + 0.5);
+    const depth = footDepth(world.x, world.y, this.metrics.tileHeight);
+    const riding = sim.getState().mounted;
+    // M9: riding lifts the rider onto the mount drawn under them.
+    player.setPosition(screen.x, screen.y - (riding ? MOUNT_RIDER_LIFT : 0));
+    player.setDepth(depth + 0.5);
+    const mount = this.mountSprite;
+    if (mount) {
+      mount.setVisible(riding);
+      mount.setPosition(screen.x, screen.y);
+      mount.setDepth(depth + 0.4);
+    }
     this.rendered = world;
     this.cameras.main.setLerp(snapCamera ? 1 : 0.1, snapCamera ? 1 : 0.1);
     if (snapCamera) this.cameras.main.centerOn(screen.x, screen.y);
@@ -588,6 +616,7 @@ export class WorldScene extends Phaser.Scene {
     else if (look) player.setTint(mixColor(0xffffff, look.classColor, look.tint));
     else player.clearTint();
     player.setAlpha(state.tick < state.vitals.iframesUntil ? 0.55 : 1);
+    this.mountSprite?.setAlpha(player.alpha);
   }
 
   /** Class cosmetics: tint toward the class colour, a rarity-coloured glow, and aura rings. */
@@ -1050,6 +1079,14 @@ export class WorldScene extends Phaser.Scene {
         landTick: telegraph.landTick,
       })),
       boss: bossProbe(state),
+      mountGrade: state.mountGrade,
+      mounted: state.mounted,
+      moveSpeedMultiplier: this.sim?.moveSpeedMultiplier() ?? 1,
+      monsterDamage: Object.fromEntries(
+        state.monsters
+          .filter((monster) => monster.zoneId === state.zoneId)
+          .map((monster) => [monster.id, monster.damage]),
+      ),
       characterClass: state.characterClass ? { ...state.characterClass } : null,
       classOffer: [...state.classOffer],
       classChoicePending: state.classChoicePending,
@@ -1213,6 +1250,14 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private readonly onMountKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (blocksGameplayInput(event.target) || anyPanelOpen() || isPanelOpen('game-menu')) return;
+    this.sim?.enqueue({ type: 'toggle-mount' });
+  };
+
   private armKeyCapture(): void {
     const keyboard = this.input.keyboard;
     if (!keyboard) return;
@@ -1316,6 +1361,8 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
       category: def.category,
       oneTime: def.oneTime,
       requiresClassless: def.requiresClassless,
+      ...(def.minLevel !== undefined ? { minLevel: def.minLevel } : {}),
+      target: def.target,
       title: def.title,
       summary: def.summary,
       status: entry.status,
@@ -1329,6 +1376,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
           : null,
         classChange: def.rewards.classChange,
         classChoice: def.rewards.classChoice,
+        mount: def.rewards.mount ?? null,
       },
     });
   }
@@ -1340,6 +1388,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     gold: state.gold,
     bagFull: !sim.bagHasRoom(),
     classed: state.characterClass !== null || state.classChoicePending,
+    level: state.progress.level,
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive
@@ -1467,3 +1516,6 @@ function classView(sim: Simulation, state: WorldState): ClassState {
     extraUnlocked: state.extraSkillsUnlocked,
   };
 }
+
+/** M9: screen pixels (at sprite scale 1.25) the rider is lifted while mounted. */
+const MOUNT_RIDER_LIFT = 26;

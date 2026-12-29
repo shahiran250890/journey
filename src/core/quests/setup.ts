@@ -50,6 +50,30 @@ export function questRulesFromContent(
       });
       continue;
     }
+    if (quest.kind === 'mount') {
+      // M9: the Elder Maren mount quest. One-time; offered from its minimum level.
+      quests.push({
+        id: quest.id,
+        category: 'mount',
+        oneTime: true,
+        requiresClassless: false,
+        minLevel: quest.minLevel,
+        kind: quest.objective.kind,
+        target: quest.objective.target,
+        count: quest.objective.count,
+        title: quest.title,
+        summary: quest.summary,
+        rewards: {
+          xp: quest.rewards.xp,
+          gold: quest.rewards.gold,
+          item: null,
+          classChange: null,
+          classChoice: false,
+          mount: quest.rewards.mount,
+        },
+      });
+      continue;
+    }
     if (!quest.enabled) continue;
     const town = quest.kind === 'town';
     quests.push({

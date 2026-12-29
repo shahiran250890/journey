@@ -178,6 +178,7 @@ describe('quests in the simulation', () => {
       ['standard', 'dungeon'],
       ['class', 'dungeon'],
       ['town', 'kill'],
+      ['mount', 'kill'],
     ]);
     expect(quests.herbs.spots).toHaveLength(8);
   });
@@ -283,7 +284,7 @@ describe('quests in the simulation', () => {
     sim.enqueue({ type: 'kill-boss' });
     run(sim, 2);
     const save = sim.toSave();
-    expect(save.revision).toBe(9);
+    expect(save.revision).toBe(10);
     expect(save.gold).toBe(first.rewards.gold);
     expect(save.quests.find((quest) => quest.id === first.id)?.status).toBe('done');
     expect(save.world).toMatchObject({ bossDefeated: true, bossKills: 1 });

@@ -23,7 +23,7 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 9;
+export const CHARACTER_SAVE_VERSION = 10;
 /** The three save slots (M7). Slot 1 keeps the key every earlier version used. */
 export const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'] as const;
 export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
@@ -341,14 +341,34 @@ const characterSaveSchema = z
   })
   .strict();
 
-export type CharacterSave = z.infer<typeof characterSaveSchema>;
+const characterSaveV9Schema = characterSaveSchema;
+
+/**
+ * Version 10 (M9) stores the best owned mount grade and whether the player is
+ * riding. An invalid grade is refused (the save is damaged), never clamped.
+ */
+const characterSaveV10Schema = z
+  .object({
+    revision: z.literal(10),
+    ...characterSaveSchema.omit({ revision: true }).shape,
+    /** Null: no mount owned. */
+    mountGrade: z.enum(['common', 'rare', 'epic', 'legendary']).nullable(),
+    /** Riding now. Only meaningful with a mount. */
+    mounted: z.boolean(),
+  })
+  .strict()
+  .refine((save) => save.mountGrade !== null || !save.mounted, {
+    message: 'save is mounted with no mount',
+  });
+
+export type CharacterSave = z.infer<typeof characterSaveV10Schema>;
 
 const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK: 10 };
 
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 9,
+    revision: 10,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -375,6 +395,8 @@ export function freshCharacterSave(): CharacterSave {
     skillCooldowns: {},
     savedAt: null,
     playTicks: 0,
+    mountGrade: null,
+    mounted: false,
   };
 }
 
@@ -400,7 +422,7 @@ function version2Character(): z.infer<typeof characterSaveV2Schema> {
  * points agree with the progression rules. Anything else is corrupt.
  */
 export function parseCharacterSave(data: unknown, rules: ProgressionRules): CharacterSave {
-  const save = characterSaveSchema.parse(data);
+  const save = characterSaveV10Schema.parse(data);
   const built = progressAtLevel(save.level, save.baseStats, save.allocated, rules);
   if (built.level !== save.level) throw new Error('save level is outside the curve');
   if (built.droppedAllocation) throw new Error('save allocations do not fit the level');
@@ -553,6 +575,15 @@ export const characterMigrations: readonly Migration[] = [
       // screen (unknown until the next write) and the time played (from zero).
       const save = characterSaveV8Schema.parse(data);
       return { ...save, revision: 9 as const, savedAt: null, playTicks: 0 };
+    },
+  },
+  {
+    fromVersion: 9,
+    toVersion: 10,
+    migrate(data) {
+      // Version 10 (M9) adds mounts. A version 9 character owns no mount.
+      const save = characterSaveV9Schema.parse(data);
+      return { ...save, revision: 10 as const, mountGrade: null, mounted: false };
     },
   },
 ];

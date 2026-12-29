@@ -20,13 +20,23 @@ export interface QuestReward {
   classChange: RarityId | null;
   /** The special class quest: the player picks a class at Legendary or above. */
   classChoice: boolean;
+  /** M9: the mount grade the quest grants (Common only in M9). Absent or null: none. */
+  mount?: MountGrade | null;
 }
 
 /**
  * standard: kill, collect, dungeon. class: the special class quest (Path B).
  * town: the one-time Class Change quest.
  */
-export type QuestCategory = 'standard' | 'class' | 'town';
+export type QuestCategory = 'standard' | 'class' | 'town' | 'mount';
+
+/** M9 mount grades, lowest first. */
+export const MOUNT_GRADES = ['common', 'rare', 'epic', 'legendary'] as const;
+export type MountGrade = (typeof MOUNT_GRADES)[number];
+
+export function isMountGrade(value: unknown): value is MountGrade {
+  return typeof value === 'string' && (MOUNT_GRADES as readonly string[]).includes(value);
+}
 
 export interface QuestDef {
   id: string;
@@ -35,6 +45,8 @@ export interface QuestDef {
   oneTime: boolean;
   /** The quest cannot be turned in while the player has a class. */
   requiresClassless: boolean;
+  /** M9: the quest is offered only from this level. Absent: any level. */
+  minLevel?: number;
   kind: QuestKind;
   /** A monster id for kill, `herb` for collect, the boss id for dungeon. */
   target: string;

@@ -8,6 +8,7 @@ import { combatOptionsFromContent } from '../core/combat/setup.ts';
 import type { ContentBundle } from '../core/content/load.ts';
 import { lootRulesFromContent } from '../core/loot/roll.ts';
 import { progressionRulesFromContent } from '../core/progression.ts';
+import { mountRulesFromContent } from '../core/mounts.ts';
 import { questRulesFromContent } from '../core/quests/setup.ts';
 import { Simulation } from '../core/simulation.ts';
 import { parseTiledMap } from '../core/world/tiled.ts';
@@ -29,5 +30,6 @@ export function createJourneySimulation(content: ContentBundle, seed: number): S
     loot: lootRulesFromContent(content),
     quests: questRulesFromContent(content, maps),
     classes: classRulesFromContent(content),
+    mounts: mountRulesFromContent(content),
   });
 }

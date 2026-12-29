@@ -159,7 +159,7 @@ describe('mana', () => {
     const left = (state.vitals.skillReadyAt['multi-shot'] ?? 0) - state.tick;
     expect(left).toBeGreaterThan(0);
     const save = sim.toSave();
-    expect(save.revision).toBe(9);
+    expect(save.revision).toBe(10);
     expect(save.mana).toBe(state.vitals.mana);
     expect(save.mana).toBeLessThan(state.vitals.maxMana);
     expect(save.skillCooldowns['multi-shot']).toBe(left);

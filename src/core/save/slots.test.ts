@@ -46,12 +46,14 @@ function version8Data(): Record<string, unknown> {
   const save: Record<string, unknown> = { ...freshCharacterSave(), revision: 8, gold: 12 };
   delete save.savedAt;
   delete save.playTicks;
+  delete save.mountGrade;
+  delete save.mounted;
   return save;
 }
 
 describe('save version 9 (M7 save slots)', () => {
   it('is version 9 with three slots, slot 1 keeping the old key', () => {
-    expect(CHARACTER_SAVE_VERSION).toBe(9);
+    expect(CHARACTER_SAVE_VERSION).toBe(10);
     expect(SAVE_SLOT_IDS).toEqual(['slot-1', 'slot-2', 'slot-3']);
     expect(content.savePolicy.slots).toBe(SAVE_SLOT_IDS.length);
   });
@@ -62,7 +64,7 @@ describe('save version 9 (M7 save slots)', () => {
     const loaded = await readCharacterSlot(slotStore(backend), 'slot-1');
     if (loaded.kind !== 'ready') throw new Error(`expected ready, got ${loaded.kind}`);
     expect(loaded.repaired).toBe(true);
-    expect(loaded.save.revision).toBe(9);
+    expect(loaded.save.revision).toBe(10);
     expect(loaded.save.savedAt).toBeNull();
     expect(loaded.save.playTicks).toBe(0);
     expect(loaded.save.gold).toBe(12);
@@ -144,7 +146,7 @@ describe('Continue and New Game slot choice', () => {
     expect(
       continueSlot([
         { slotId: 'slot-1', kind: 'corrupt' },
-        { slotId: 'slot-2', kind: 'newer', version: 10 },
+        { slotId: 'slot-2', kind: 'newer', version: 11 },
         { slotId: 'slot-3', kind: 'empty' },
       ]),
     ).toBeNull();
@@ -183,7 +185,7 @@ describe('export and import a save file', () => {
     const back = readSaveFile(text, rules);
     if (!back.ok) throw new Error(back.reason);
     expect(back.fromVersion).toBe(8);
-    expect(back.save).toMatchObject({ revision: 9, gold: 12, savedAt: null, playTicks: 0 });
+    expect(back.save).toMatchObject({ revision: 10, gold: 12, savedAt: null, playTicks: 0 });
   });
 
   it('refuses other files, newer saves, and damaged saves with a reason', () => {

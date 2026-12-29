@@ -6,6 +6,7 @@ import combat from '../../../content/combat.json' with { type: 'json' };
 import controls from '../../../content/controls.json' with { type: 'json' };
 import gear from '../../../content/gear.json' with { type: 'json' };
 import monsters from '../../../content/monsters.json' with { type: 'json' };
+import mounts from '../../../content/mounts.json' with { type: 'json' };
 import progression from '../../../content/progression.json' with { type: 'json' };
 import quests from '../../../content/quests.json' with { type: 'json' };
 import rarity from '../../../content/rarity.json' with { type: 'json' };
@@ -127,6 +128,7 @@ export function shippedContentInput(): ContentDraft {
     world,
     combat,
     monsters,
+    mounts,
   }) as unknown as ContentDraft;
 }
 

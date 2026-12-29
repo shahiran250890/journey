@@ -644,8 +644,10 @@ body,
   box-sizing: border-box;
   width: min(520px, calc(100vw - 32px));
   max-height: calc(100vh - 140px);
-  overflow: auto;
-  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
   background: rgba(16, 20, 18, 0.96);
   border: 1px solid #d7b15a;
   color: #efe6d2;
@@ -662,11 +664,30 @@ body,
   font-size: 20px;
 }
 
+.quest-panel-header {
+  flex: 0 0 auto;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid #3d4a38;
+}
+
+.quest-panel-empty {
+  flex: 1 1 auto;
+  padding: 12px 14px;
+}
+
+.quest-panel-footer {
+  flex: 0 0 auto;
+  padding: 8px 14px 10px;
+  border-top: 1px solid #3d4a38;
+  background: rgba(16, 20, 18, 0.98);
+}
+
 .quest-panel button {
   pointer-events: auto;
   font: inherit;
   font-size: 13px;
-  padding: 4px 10px;
+  line-height: 16px;
+  padding: 3px 10px;
   background: #24301f;
   border: 1px solid #6c8a50;
   color: #efe6d2;
@@ -674,15 +695,23 @@ body,
 }
 
 .quest-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   list-style: none;
-  margin: 12px 0;
-  padding: 0;
+  margin: 0;
+  padding: 10px 14px;
+  scroll-padding: 8px 0;
 }
 
 .quest-list li {
   margin-bottom: 10px;
   padding: 8px 10px;
   border: 1px solid #3d4a38;
+}
+
+.quest-list li:last-child {
+  margin-bottom: 0;
 }
 
 .quest-list li[data-status='ready'] {
@@ -698,8 +727,39 @@ body,
   font-size: 13px;
 }
 
-.quest-title {
+.quest-list p:last-child {
+  margin-bottom: 0;
+}
+
+.quest-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.quest-head .quest-title {
+  margin: 0;
+  font-size: 14px;
   font-weight: 600;
+  line-height: 24px;
+}
+
+.quest-head button {
+  flex: 0 0 auto;
+}
+
+.quest-panel .quest-head button.quest-action-clipped {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.quest-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
 }
 
 .quest-status {
@@ -1238,4 +1298,141 @@ body.on-title #caption {
   color: #b7c0ad;
   font-size: 13px;
   line-height: 1.4;
+}
+
+/* M9: mount summon/dismiss button (touch and click), bottom right. */
+.mount-button {
+  position: fixed;
+  right: 16px;
+  bottom: 56px;
+  z-index: 20;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 236, 200, 0.5);
+  border-radius: 8px;
+  background: rgba(24, 18, 12, 0.82);
+  color: #fff6e4;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mount-button-on {
+  border-color: #d7b15a;
+  background: rgba(70, 52, 20, 0.88);
+}
+
+.mount-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sheet-mount {
+  margin: 6px 0;
+  font-size: 13px;
+}
+
+.char-sheet {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  z-index: 3;
+}
+
+.char-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 14px 12px;
+}
+
+.char-sheet-cols {
+  display: block;
+}
+
+.char-sheet .sheet-actions {
+  position: static;
+  flex: 0 0 auto;
+  padding: 8px 14px 10px;
+  border-top: 1px solid #314033;
+  background: rgba(16, 20, 18, 0.98);
+}
+
+.char-sheet .sheet-class {
+  margin: 6px 0 8px;
+}
+
+.char-sheet .equip-slots {
+  margin: 6px 0 8px;
+}
+
+.char-sheet .sheet-xp {
+  margin: 6px 0 0;
+}
+
+.char-sheet .sheet-stats {
+  margin: 8px 0 10px;
+}
+
+.char-sheet .sheet-stats li {
+  margin-bottom: 3px;
+}
+
+@media (min-width: 680px) {
+  .char-sheet {
+    top: 176px;
+    width: min(700px, calc(100vw - 32px));
+    max-height: calc(100vh - 192px);
+  }
+
+  .char-sheet-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .char-sheet .sheet-xp {
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 500px) {
+  .quest-panel {
+    top: 12px;
+    max-height: calc(100vh - 24px);
+  }
+
+  .quest-panel-header {
+    padding: 8px 12px;
+  }
+
+  .quest-panel-footer {
+    padding: 6px 12px;
+  }
+
+  .char-sheet {
+    top: 12px;
+    left: 12px;
+    transform: none;
+    width: min(740px, calc(100vw - 104px));
+    max-height: calc(100vh - 24px);
+  }
+
+  .char-sheet-body {
+    padding: 10px 12px;
+  }
+
+  .char-sheet-cols {
+    gap: 12px;
+  }
+
+  .char-sheet .sheet-actions {
+    padding: 6px 12px 8px;
+  }
 }

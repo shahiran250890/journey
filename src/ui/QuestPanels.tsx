@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   anyPanelOpen,
   closePanel,
@@ -39,6 +39,112 @@ function usePanelOpen(id: 'quest-log' | 'quest-giver'): boolean {
   return open;
 }
 
+/** True when the whole quest title is inside the visible list. */
+function titleFullyVisible(list: HTMLElement, head: Element): boolean {
+  const title = head.querySelector('.quest-title');
+  if (!title) return false;
+  const sr = list.getBoundingClientRect();
+  const top = sr.top + list.clientTop;
+  const left = sr.left + list.clientLeft;
+  const tr = title.getBoundingClientRect();
+  return (
+    tr.top >= Math.max(top, 0) - 0.5 &&
+    tr.bottom <= Math.min(top + list.clientHeight, window.innerHeight) + 0.5 &&
+    tr.left >= Math.max(left, 0) - 0.5 &&
+    tr.right <= Math.min(left + list.clientWidth, window.innerWidth) + 0.5
+  );
+}
+
+function actionHead(target: EventTarget | null): HTMLElement | null {
+  if (!(target instanceof Element)) return null;
+  return target.closest('.quest-head button')?.closest<HTMLElement>('.quest-head') ?? null;
+}
+
+function revealHead(list: HTMLElement, head: HTMLElement): void {
+  if (titleFullyVisible(list, head)) return;
+  const top = list.getBoundingClientRect().top + list.clientTop;
+  const hr = head.getBoundingClientRect();
+  if (hr.top < top || hr.height > list.clientHeight) {
+    list.scrollTop -= top - hr.top + 4;
+  } else {
+    list.scrollTop += hr.bottom - (top + list.clientHeight) + 4;
+  }
+}
+
+function updateQuestActions(list: HTMLElement | null): void {
+  if (!list) return;
+  for (const head of list.querySelectorAll<HTMLElement>('.quest-head')) {
+    const clipped = !titleFullyVisible(list, head);
+    for (const button of head.querySelectorAll('button')) {
+      button.classList.toggle('quest-action-clipped', clipped);
+    }
+  }
+}
+
+/**
+ * A quest action is hidden and inert unless its own quest title is fully visible.
+ * The button remains focusable, and keyboard focus scrolls its title into view.
+ */
+function QuestList(props: { children: preact.ComponentChildren }) {
+  const ref = useRef<HTMLUListElement>(null);
+
+  useLayoutEffect(() => {
+    updateQuestActions(ref.current);
+  });
+
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const update = () => updateQuestActions(list);
+    const resize = new ResizeObserver(update);
+    const observe = () => {
+      resize.observe(list);
+      for (const child of list.children) resize.observe(child);
+    };
+    observe();
+    const mutations = new MutationObserver(() => {
+      observe();
+      update();
+    });
+    mutations.observe(list, { childList: true, subtree: true, characterData: true });
+
+    const onFocus = (event: FocusEvent) => {
+      const head = actionHead(event.target);
+      if (head) {
+        revealHead(list, head);
+        update();
+      }
+    };
+    const onClick = (event: MouseEvent) => {
+      const head = actionHead(event.target);
+      if (!head || titleFullyVisible(list, head)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      // Keyboard and assistive-technology activation: show the quest first.
+      if (event.detail === 0) revealHead(list, head);
+      update();
+    };
+    list.addEventListener('scroll', update, { passive: true });
+    list.addEventListener('focusin', onFocus);
+    list.addEventListener('click', onClick, true);
+    window.addEventListener('resize', update);
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+      list.removeEventListener('scroll', update);
+      list.removeEventListener('focusin', onFocus);
+      list.removeEventListener('click', onClick, true);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  return (
+    <ul ref={ref} className="quest-list">
+      {props.children}
+    </ul>
+  );
+}
+
 /** L toggles the quest log anywhere. */
 export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
   const open = usePanelOpen('quest-log');
@@ -56,21 +162,30 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
   const taken = quests.quests.filter((quest) => quest.status !== 'available');
   return (
     <FocusPanel className="quest-panel" label="Quest log">
-      <header className="debug-heading">
+      <header className="debug-heading quest-panel-header">
         <p className="debug-kicker">Journal</p>
         <h1>Quest log</h1>
         <p className="debug-note">L toggles this log. Esc closes it. Gold: {quests.gold}</p>
       </header>
       {taken.length === 0 ? (
-        <p className="debug-note">
-          No quests yet. Talk to {quests.giverName || 'the quest giver'} in town (E).
-        </p>
+        <div className="quest-panel-empty">
+          <p className="debug-note">
+            No quests yet. Talk to {quests.giverName || 'the quest giver'} in town (E).
+          </p>
+        </div>
       ) : (
-        <ul className="quest-list">
+        <QuestList>
           {taken.map((quest) => (
             <li key={quest.id} data-status={quest.status} aria-label={quest.title}>
-              <p className="quest-title">
-                {quest.title}{' '}
+              <div className="quest-head">
+                <p className="quest-title">{quest.title}</p>
+                {quest.status === 'active' ? (
+                  <button type="button" onClick={() => props.onAbandon(quest.id)}>
+                    Abandon
+                  </button>
+                ) : null}
+              </div>
+              <p className="quest-meta">
                 <span className="quest-status">
                   {classlessOnly(quest, quests.classed)
                     ? 'Classless only'
@@ -80,11 +195,6 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
               <p className="quest-summary">{quest.summary}</p>
               <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
               <p className="quest-reward">Reward: {rewardText(quest)}</p>
-              {quest.status === 'active' ? (
-                <button type="button" onClick={() => props.onAbandon(quest.id)}>
-                  Abandon
-                </button>
-              ) : null}
               {quest.status === 'ready' ? (
                 <p className="quest-note">
                   Objective met. Turn it in to {quests.giverName || 'the quest giver'}; it can no
@@ -93,11 +203,13 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
               ) : null}
             </li>
           ))}
-        </ul>
+        </QuestList>
       )}
-      <button type="button" onClick={() => closePanel('quest-log')}>
-        Close
-      </button>
+      <div className="quest-panel-footer">
+        <button type="button" onClick={() => closePanel('quest-log')}>
+          Close
+        </button>
+      </div>
     </FocusPanel>
   );
 }
@@ -131,18 +243,41 @@ export function QuestGiverRoot(props: {
   if (!open) return null;
   return (
     <FocusPanel className="quest-panel" label={quests.giverName}>
-      <header className="debug-heading">
+      <header className="debug-heading quest-panel-header">
         <p className="debug-kicker">Quest giver</p>
         <h1>{quests.giverName}</h1>
         <p className="debug-note">
           “The wilds have grown restless. Help us and you will be paid.” E or Esc closes this.
         </p>
       </header>
-      <ul className="quest-list">
+      <QuestList>
         {quests.quests.map((quest) => (
           <li key={quest.id} data-status={quest.status} aria-label={quest.title}>
-            <p className="quest-title">
-              {quest.title}{' '}
+            <div className="quest-head">
+              <p className="quest-title">{quest.title}</p>
+              {quest.status === 'available' ? (
+                <button
+                  type="button"
+                  disabled={levelLocked(quest, quests.level)}
+                  onClick={() => props.onAccept(quest.id)}
+                >
+                  Accept
+                </button>
+              ) : null}
+              {quest.status === 'ready' ? (
+                <button
+                  type="button"
+                  disabled={
+                    (quests.bagFull && rewardNeedsBag(quest)) ||
+                    (quest.requiresClassless && quests.classed)
+                  }
+                  onClick={() => props.onTurnIn(quest.id)}
+                >
+                  Turn in
+                </button>
+              ) : null}
+            </div>
+            <p className="quest-meta">
               <span className="quest-status">
                 {classlessOnly(quest, quests.classed)
                   ? 'Classless only'
@@ -162,15 +297,6 @@ export function QuestGiverRoot(props: {
                 Requires level {quest.minLevel}. You are level {quests.level}.
               </p>
             ) : null}
-            {quest.status === 'available' ? (
-              <button
-                type="button"
-                disabled={levelLocked(quest, quests.level)}
-                onClick={() => props.onAccept(quest.id)}
-              >
-                Accept
-              </button>
-            ) : null}
             {quest.status === 'ready' && quest.requiresClassless && quests.classed ? (
               <p className="quest-warning" role="alert">
                 You already have a class. Use a Class Change item to become classless, then turn
@@ -182,24 +308,14 @@ export function QuestGiverRoot(props: {
                 Your bag is full. Make room for the reward (I opens the bag), then turn this in.
               </p>
             ) : null}
-            {quest.status === 'ready' ? (
-              <button
-                type="button"
-                disabled={
-                  (quests.bagFull && rewardNeedsBag(quest)) ||
-                  (quest.requiresClassless && quests.classed)
-                }
-                onClick={() => props.onTurnIn(quest.id)}
-              >
-                Turn in
-              </button>
-            ) : null}
           </li>
         ))}
-      </ul>
-      <button type="button" onClick={() => closePanel('quest-giver')}>
-        Close
-      </button>
+      </QuestList>
+      <div className="quest-panel-footer">
+        <button type="button" onClick={() => closePanel('quest-giver')}>
+          Close
+        </button>
+      </div>
     </FocusPanel>
   );
 }

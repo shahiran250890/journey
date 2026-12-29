@@ -90,133 +90,141 @@ function CharacterSheet(props: {
   return (
     <aside
       ref={sheetRef}
-      className="sheet"
+      className="sheet char-sheet"
       role="dialog"
       aria-label="Character sheet"
       tabIndex={-1}
       data-blocks-gameplay="true"
     >
-      <header className="debug-heading">
-        <p className="debug-kicker">Character</p>
-        <h1>Level {props.hud.level}</h1>
-        <p className="debug-note">
-          {classLabel(props.classView)}. C toggles this sheet. Esc closes it.
-        </p>
-      </header>
-      <ClassSection tickHz={props.tickHz} />
-      <p className="sheet-xp">
-        XP {xpLabel}
-        {props.hud.unspent > 0 ? ` · Unspent ${props.hud.unspent - pendingCost}` : ''}
-      </p>
-      <ul className="equip-slots" aria-label="Equipped gear">
-        {EQUIPPED_SLOTS.map((slot) => {
-          const item = props.hud.items.find(
-            (candidate) => candidate.equipped && candidate.slot === slot,
-          );
-          return (
-            <li key={slot} data-slot={slot}>
-              <span className="equip-slot-name">{slot}</span>
-              <span style={item ? { color: item.color } : undefined}>
-                {item ? `${item.rarity} ${item.name}` : 'Empty'}
-              </span>
-              {item ? (
-                <button type="button" onClick={() => props.onUnequip(slot)}>
-                  Unequip
-                </button>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
-      {props.hud.mountGrade ? (
-        <p className="sheet-mount" aria-label="Mount">
-          Mount: {props.hud.mountName} · {props.hud.mounted ? 'riding' : 'not riding'} · bonus
-          always on:{' '}
-          {STAT_IDS.filter((id) => props.hud.mountStats[id] > 0)
-            .map((id) => `${id} +${props.hud.mountStats[id]}`)
-            .join(', ')}
-        </p>
-      ) : null}
-      <ul className="sheet-stats">
-        {STAT_IDS.map((id) => (
-          <li key={id} aria-label={`${id} ${shown[id]}`}>
-            <span className="sheet-stat-id">{id}</span>
-            <span className="sheet-stat-value">{shown[id]}</span>
-            <span className="sheet-pending">
-              {pending[id] > 0 ? `+${pending[id]} pending` : ''}
-              {props.hud.gearStats[id] > 0 ? ` gear +${props.hud.gearStats[id]}` : ''}
-              {props.classView.bonus[id] > 0 ? ` class +${props.classView.bonus[id]}` : ''}
-              {props.hud.mountStats[id] > 0 ? ` mount +${props.hud.mountStats[id]}` : ''}
-            </span>
-            <button
-              type="button"
-              aria-label={`Decrease ${id}`}
-              disabled={pending[id] <= 0}
-              onClick={() =>
-                setPending((current) => stepPending(current, id, -1, props.hud.unspent))
-              }
-            >
-              −
-            </button>
-            <button
-              type="button"
-              aria-label={`Increase ${id}`}
-              disabled={pendingCost >= props.hud.unspent}
-              onClick={() =>
-                setPending((current) => stepPending(current, id, 1, props.hud.unspent))
-              }
-            >
-              +
-            </button>
-          </li>
-        ))}
-      </ul>
-      <dl className="sheet-derived">
-        <div>
-          <dt>HP</dt>
-          <dd>{derived.maxHp}</dd>
+      <div className="char-sheet-body">
+        <div className="char-sheet-cols">
+          <div className="char-sheet-info">
+            <header className="debug-heading">
+              <p className="debug-kicker">Character</p>
+              <h1>Level {props.hud.level}</h1>
+              <p className="debug-note">
+                {classLabel(props.classView)}. C toggles this sheet. Esc closes it.
+              </p>
+            </header>
+            <ClassSection tickHz={props.tickHz} />
+            {props.hud.mountGrade ? (
+              <p className="sheet-mount" aria-label="Mount">
+                Mount: {props.hud.mountName} · {props.hud.mounted ? 'riding' : 'not riding'} · bonus
+                always on:{' '}
+                {STAT_IDS.filter((id) => props.hud.mountStats[id] > 0)
+                  .map((id) => `${id} +${props.hud.mountStats[id]}`)
+                  .join(', ')}
+              </p>
+            ) : null}
+            <ul className="equip-slots" aria-label="Equipped gear">
+              {EQUIPPED_SLOTS.map((slot) => {
+                const item = props.hud.items.find(
+                  (candidate) => candidate.equipped && candidate.slot === slot,
+                );
+                return (
+                  <li key={slot} data-slot={slot}>
+                    <span className="equip-slot-name">{slot}</span>
+                    <span style={item ? { color: item.color } : undefined}>
+                      {item ? `${item.rarity} ${item.name}` : 'Empty'}
+                    </span>
+                    {item ? (
+                      <button type="button" onClick={() => props.onUnequip(slot)}>
+                        Unequip
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="char-sheet-stats-col">
+            <p className="sheet-xp">
+              XP {xpLabel}
+              {props.hud.unspent > 0 ? ` · Unspent ${props.hud.unspent - pendingCost}` : ''}
+            </p>
+            <ul className="sheet-stats">
+              {STAT_IDS.map((id) => (
+                <li key={id} aria-label={`${id} ${shown[id]}`}>
+                  <span className="sheet-stat-id">{id}</span>
+                  <span className="sheet-stat-value">{shown[id]}</span>
+                  <span className="sheet-pending">
+                    {pending[id] > 0 ? `+${pending[id]} pending` : ''}
+                    {props.hud.gearStats[id] > 0 ? ` gear +${props.hud.gearStats[id]}` : ''}
+                    {props.classView.bonus[id] > 0 ? ` class +${props.classView.bonus[id]}` : ''}
+                    {props.hud.mountStats[id] > 0 ? ` mount +${props.hud.mountStats[id]}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={`Decrease ${id}`}
+                    disabled={pending[id] <= 0}
+                    onClick={() =>
+                      setPending((current) => stepPending(current, id, -1, props.hud.unspent))
+                    }
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Increase ${id}`}
+                    disabled={pendingCost >= props.hud.unspent}
+                    onClick={() =>
+                      setPending((current) => stepPending(current, id, 1, props.hud.unspent))
+                    }
+                  >
+                    +
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <dl className="sheet-derived">
+              <div>
+                <dt>HP</dt>
+                <dd>{derived.maxHp}</dd>
+              </div>
+              <div>
+                <dt>Melee</dt>
+                <dd>{formatAmount(derived.melee)}</dd>
+              </div>
+              <div>
+                <dt>Ranged</dt>
+                <dd>{formatAmount(derived.ranged)}</dd>
+              </div>
+              <div>
+                <dt>Magic</dt>
+                <dd>{formatAmount(derived.magic)}</dd>
+              </div>
+              <div>
+                <dt>Crit</dt>
+                <dd>{percent(extras.critChance)}</dd>
+              </div>
+              <div>
+                <dt>Crit damage</dt>
+                <dd>{multiplierLabel(extras.critDamage)}</dd>
+              </div>
+              <div>
+                <dt>Lifesteal</dt>
+                <dd>{percent(extras.lifesteal)}</dd>
+              </div>
+              <div>
+                <dt>Kill heal bonus</dt>
+                <dd>+{formatAmount(extras.healOnKillBonus)}</dd>
+              </div>
+              <div>
+                <dt>Move speed</dt>
+                <dd>{speedLabel(extras.moveSpeed)}</dd>
+              </div>
+              <div>
+                <dt>Defence</dt>
+                <dd>{formatAmount(derived.defence)}</dd>
+              </div>
+            </dl>
+            <p className="debug-note">
+              DEX does not change accuracy or cast speed. Hits land when they touch a body. Confirm
+              is final. I opens the inventory.
+            </p>
+          </div>
         </div>
-        <div>
-          <dt>Melee</dt>
-          <dd>{formatAmount(derived.melee)}</dd>
-        </div>
-        <div>
-          <dt>Ranged</dt>
-          <dd>{formatAmount(derived.ranged)}</dd>
-        </div>
-        <div>
-          <dt>Magic</dt>
-          <dd>{formatAmount(derived.magic)}</dd>
-        </div>
-        <div>
-          <dt>Crit</dt>
-          <dd>{percent(extras.critChance)}</dd>
-        </div>
-        <div>
-          <dt>Crit damage</dt>
-          <dd>{multiplierLabel(extras.critDamage)}</dd>
-        </div>
-        <div>
-          <dt>Lifesteal</dt>
-          <dd>{percent(extras.lifesteal)}</dd>
-        </div>
-        <div>
-          <dt>Kill heal bonus</dt>
-          <dd>+{formatAmount(extras.healOnKillBonus)}</dd>
-        </div>
-        <div>
-          <dt>Move speed</dt>
-          <dd>{speedLabel(extras.moveSpeed)}</dd>
-        </div>
-        <div>
-          <dt>Defence</dt>
-          <dd>{formatAmount(derived.defence)}</dd>
-        </div>
-      </dl>
-      <p className="debug-note">
-        DEX does not change accuracy or cast speed. Hits land when they touch a body. Confirm is
-        final. I opens the inventory.
-      </p>
+      </div>
       <div className="sheet-actions">
         <button
           type="button"

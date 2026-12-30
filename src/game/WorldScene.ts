@@ -118,6 +118,13 @@ export class WorldScene extends Phaser.Scene {
   private shownHiddenOpen = false;
   /** Drawn directly, outside the baked prop layer. */
   private hiddenThreshold: Phaser.GameObjects.Graphics | null = null;
+  /**
+   * M10 fix: foreground trees south-east of the hidden entrance, drawn outside
+   * the baked layer so they can fade while the player is at the entrance.
+   * Their collision is unchanged.
+   */
+  private entranceForeground: Phaser.GameObjects.Sprite[] = [];
+  private entranceSite: { x: number; y: number } | null = null;
   private mountDropView: {
     beam: Phaser.GameObjects.Graphics;
     label: Phaser.GameObjects.Text;
@@ -402,6 +409,7 @@ export class WorldScene extends Phaser.Scene {
     const position = sim.interpolatePlayer(alpha);
     const jumped = Math.hypot(position.x - this.rendered.x, position.y - this.rendered.y) > 1.5;
     this.placePlayer(alpha, zoneChanged || jumped);
+    this.frameHiddenEntrance(state, zoneChanged || jumped);
     this.paintPlayer(state);
     this.syncMonsters(state, alpha);
     this.propBaker?.setOwners(this.actors.values());
@@ -502,6 +510,9 @@ export class WorldScene extends Phaser.Scene {
     this.scenery = [];
     this.hiddenThreshold?.destroy();
     this.hiddenThreshold = null;
+    for (const sprite of this.entranceForeground) sprite.destroy();
+    this.entranceForeground = [];
+    this.entranceSite = null;
     for (const { text } of this.signLabels) text.destroy();
     this.signLabels = [];
     for (const herb of this.herbs.values()) herb.destroy();
@@ -529,7 +540,23 @@ export class WorldScene extends Phaser.Scene {
         openArt &&
         tile.x === entrance.properties.tileX &&
         tile.y === entrance.properties.tileY;
-      this.scenery.push(this.addTile(tile.x, tile.y, opened ? openArt.id : tile.tileId, depth));
+      const sprite = this.addTile(tile.x, tile.y, opened ? openArt.id : tile.tileId, depth);
+      const art = artById.get(tile.tileId);
+      if (
+        this.hiddenRulesZone(zoneId) &&
+        art &&
+        /(tree|pine)[.]png$/.test(art.image) &&
+        tile.x >= ENTRANCE_FOREGROUND.column &&
+        tile.y >= ENTRANCE_FOREGROUND.row
+      ) {
+        this.entranceForeground.push(sprite);
+      } else {
+        this.scenery.push(sprite);
+      }
+    }
+    if (this.hiddenRulesZone(zoneId)) {
+      const site = map.markers.find((marker) => marker.kind === 'hidden-entrance');
+      if (site) this.entranceSite = { x: site.x, y: site.y };
     }
     if (entrance) {
       const glow = this.add.graphics();
@@ -647,6 +674,69 @@ export class WorldScene extends Phaser.Scene {
     sprite.setOrigin(art.originX, art.originY);
     sprite.setDepth(depth);
     return sprite;
+  }
+
+  /**
+   * M10 fix: from the south side of the hollow, phone landscape cut off the top
+   * of the stone and phone portrait cut off its right side, and the foreground
+   * trees covered the lower edge. While the player is near the entrance, shift
+   * the camera toward the stone so the stone and its label fit, and fade the
+   * foreground trees. Only the view changes; positions and collision do not.
+   */
+  private frameHiddenEntrance(state: WorldState, snap: boolean): void {
+    const camera = this.cameras.main;
+    const site = this.entranceSite;
+    const near =
+      !!site &&
+      state.vitals.alive &&
+      Math.hypot(state.player.x - site.x, state.player.y - site.y) <= ENTRANCE_FRAME_RADIUS;
+    for (const tree of this.entranceForeground) {
+      tree.setAlpha(near ? ENTRANCE_FOREGROUND_ALPHA : 1);
+    }
+    let offsetX = 0;
+    let offsetY = 0;
+    if (near && site) {
+      const zoom = camera.zoom;
+      const viewW = camera.width / zoom;
+      const viewH = camera.height / zoom;
+      const player = isoProject(state.player.x, state.player.y, this.metrics);
+      // Stone sprite: 120x112, foot at the tile's bottom corner. Label sits above it.
+      const foot = isoProject(site.x, site.y, this.metrics);
+      const left = foot.x - 60 - 8;
+      const right = foot.x + 60 + 8;
+      const top = foot.y - 150;
+      const bottom = Math.max(foot.y, player.y) + 8;
+      const playerLeft = player.x - 28;
+      const playerRight = player.x + 28;
+      const playerTop = player.y - 90;
+      let cx = player.x;
+      let cy = player.y;
+      if (right - left <= viewW) {
+        if (cx + viewW / 2 < right) cx = right - viewW / 2;
+        if (cx - viewW / 2 > left) cx = left + viewW / 2;
+        // Keep the player on screen if both fit.
+        if (playerRight - playerLeft <= viewW) {
+          if (cx - viewW / 2 > playerLeft) cx = playerLeft + viewW / 2;
+          if (cx + viewW / 2 < playerRight) cx = playerRight - viewW / 2;
+        }
+      }
+      if (bottom - top <= viewH) {
+        if (cy - viewH / 2 > top) cy = top + viewH / 2;
+        if (cy + viewH / 2 < bottom) cy = bottom - viewH / 2;
+        if (player.y - playerTop <= viewH) {
+          if (cy + viewH / 2 < player.y + 8) cy = player.y + 8 - viewH / 2;
+          if (cy - viewH / 2 > playerTop) cy = playerTop + viewH / 2;
+        }
+      }
+      offsetX = player.x - cx;
+      offsetY = player.y - cy;
+    }
+    const current = camera.followOffset;
+    if (snap) {
+      current.set(offsetX, offsetY);
+      return;
+    }
+    current.set(current.x + (offsetX - current.x) * 0.15, current.y + (offsetY - current.y) * 0.15);
   }
 
   private placePlayer(alpha: number, snapCamera: boolean): void {
@@ -1353,15 +1443,33 @@ export class WorldScene extends Phaser.Scene {
     const name = mountGradeDef(sim.getMountRules(), effect.grade)?.name ?? effect.grade;
     const screen = isoProject(effect.x, effect.y, this.metrics);
     const { beam, label } = this.mountDropView;
+    // M10 fix: a drop at the player's feet used to draw its beam and label over
+    // the player. Draw the beam and its label beside the drop, to the screen
+    // right and behind the actors, with the label just below the drop.
+    const bx =
+      screen.x +
+      (this.scale.width < 500 ? MOUNT_DROP_BEAM_OFFSET_X : MOUNT_DROP_BEAM_OFFSET_X + 36);
+    const by = screen.y + MOUNT_DROP_BEAM_OFFSET_Y;
+    const foot = footDepth(effect.x, effect.y, this.metrics.tileHeight);
+    beam.setDepth(foot - 0.2);
+    label.setDepth(foot + 1.5);
     beam.setVisible(true);
     beam.clear();
     beam.fillStyle(color, 0.45);
-    beam.fillRect(screen.x - 9, screen.y - 70, 18, 70);
+    beam.fillRect(bx - 9, by - 70, 18, 70);
     beam.fillStyle(color, 0.8);
-    beam.fillEllipse(screen.x, screen.y, 38, 16);
+    beam.fillEllipse(bx, by, 38, 16);
     label.setText(name + ' mount drop');
     label.setColor('#' + color.toString(16).padStart(6, '0'));
-    label.setPosition(screen.x, screen.y - 74);
+    // Narrow portrait screens cannot fit the label beside the player, so it
+    // goes just below the feet. Wider screens put it above the side beam.
+    if (this.scale.width < 500) {
+      label.setOrigin(0.5, 0);
+      label.setPosition(screen.x, screen.y + MOUNT_DROP_LABEL_DROP);
+    } else {
+      label.setOrigin(0.5, 1);
+      label.setPosition(bx, by - 76);
+    }
     label.setVisible(true);
   }
 
@@ -1515,6 +1623,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     bagFull: !sim.bagHasRoom(),
     classed: state.characterClass !== null || state.classChoicePending,
     level: state.progress.level,
+    mountGrade: state.mountGrade,
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive
@@ -1645,3 +1754,17 @@ function classView(sim: Simulation, state: WorldState): ClassState {
 
 /** M9: screen pixels (at sprite scale 1.25) the rider is lifted while mounted. */
 const MOUNT_RIDER_LIFT = 26;
+/**
+ * M10 fix (proposed): trees and pines at or beyond this column and row in the
+ * entrance zone stand in front of the hidden entrance from the south and fade
+ * while the player is near it.
+ */
+const ENTRANCE_FOREGROUND = { column: 37, row: 6 };
+const ENTRANCE_FOREGROUND_ALPHA = 0.3;
+/** M10 fix: camera framing applies within this distance (tiles) of the entrance marker. */
+const ENTRANCE_FRAME_RADIUS = 6;
+/** M10 fix: mount-drop beam drawn beside the drop (screen px), behind the actors. */
+const MOUNT_DROP_BEAM_OFFSET_X = 64;
+const MOUNT_DROP_BEAM_OFFSET_Y = 6;
+/** M10 fix: mount-drop label drawn just below the drop, under the player's feet. */
+const MOUNT_DROP_LABEL_DROP = 14;

@@ -13,6 +13,7 @@ import {
   levelLocked,
   questObjective,
   rewardNeedsBag,
+  questSummaryText,
   rewardText,
   subscribeQuests,
   type QuestState,
@@ -192,9 +193,9 @@ export function QuestLogRoot(props: { onAbandon: (questId: string) => void }) {
                     : STATUS_LABEL[quest.status]}
                 </span>
               </p>
-              <p className="quest-summary">{quest.summary}</p>
+              <p className="quest-summary">{questSummaryText(quest, quests.mountGrade)}</p>
               <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
-              <p className="quest-reward">Reward: {rewardText(quest)}</p>
+              <p className="quest-reward">Reward: {rewardText(quest, quests.mountGrade)}</p>
               {quest.status === 'ready' ? (
                 <p className="quest-note">
                   Objective met. Turn it in to {quests.giverName || 'the quest giver'}; it can no
@@ -287,11 +288,11 @@ export function QuestGiverRoot(props: {
               {quest.category === 'class' ? <span className="quest-tag"> Class quest</span> : null}
               {quest.category === 'mount' ? <span className="quest-tag"> Mount quest</span> : null}
             </p>
-            <p className="quest-summary">{quest.summary}</p>
+            <p className="quest-summary">{questSummaryText(quest, quests.mountGrade)}</p>
             {quest.status === 'active' ? (
               <p className="quest-progress">{questObjective(quest, quests.classed)}</p>
             ) : null}
-            <p className="quest-reward">Reward: {rewardText(quest)}</p>
+            <p className="quest-reward">Reward: {rewardText(quest, quests.mountGrade)}</p>
             {quest.status === 'available' && levelLocked(quest, quests.level) ? (
               <p className="quest-warning" role="note">
                 Requires level {quest.minLevel}. You are level {quests.level}.

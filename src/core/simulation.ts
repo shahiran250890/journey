@@ -107,6 +107,14 @@ export const BAG_FULL_TURN_IN =
 /** Shown when a classed player tries to turn in the special class quest. */
 /** A refused skill (no mana) is announced at most once per this many ticks. */
 const MANA_NOTICE_TICKS = 20;
+/**
+ * M10 fix (proposed): characters below this level get a warning before and on
+ * entering Whispering Hollow. It is a warning only; entry is never blocked.
+ * QA: a level 5 character died in 12.6 s there versus 18.9 s in the regular dungeon.
+ */
+export const HIDDEN_WARN_BELOW_LEVEL = 8;
+export const HIDDEN_LEVEL_WARNING =
+  'Warning: the monsters in Whispering Hollow are much stronger than in the regular dungeon. You can still enter, but be ready to retreat.';
 
 export const CLASSED_TURN_IN =
   'You already have a class. Use a Class Change item to become classless, then turn this in.';
@@ -1078,6 +1086,8 @@ export class Simulation {
     nearEntrance: boolean;
     nearClue: boolean;
     clue: string;
+    /** M10 fix: the character is below the proposed warning level (a warning, not a lock). */
+    lowLevel: boolean;
   } | null {
     const rules = this.hiddenRules;
     if (!rules || this.state.zoneId !== rules.entrance.fromZone || !this.state.vitals.alive)
@@ -1097,6 +1107,7 @@ export class Simulation {
       nearEntrance,
       nearClue,
       clue: rules.entrance.clue,
+      lowLevel: this.state.progress.level < HIDDEN_WARN_BELOW_LEVEL,
     };
   }
 
@@ -1189,6 +1200,15 @@ export class Simulation {
       };
     }
     this.dismountIfDungeon(this.state.tick + 1);
+    // M10 fix: the same one-per-entry warning for a debug teleport into the Hollow.
+    if (
+      this.hiddenRules &&
+      command.zoneId === this.hiddenRules.zone.id &&
+      fromZone !== command.zoneId &&
+      this.state.progress.level < HIDDEN_WARN_BELOW_LEVEL
+    ) {
+      this.notify(this.state.tick + 1, HIDDEN_LEVEL_WARNING);
+    }
   }
 
   private enterZone(zoneId: string, spawnId: string, tick: number): void {
@@ -1204,6 +1224,15 @@ export class Simulation {
     this.session?.clearTransient(this.slice());
     this.state.lastTransition = { fromZone, toZone: zoneId, spawnId, tick };
     this.dismountIfDungeon(tick);
+    // M10 fix: warn a low-level character once per entry. Entry is never blocked.
+    if (
+      this.hiddenRules &&
+      zoneId === this.hiddenRules.zone.id &&
+      fromZone !== zoneId &&
+      this.state.progress.level < HIDDEN_WARN_BELOW_LEVEL
+    ) {
+      this.notify(tick, HIDDEN_LEVEL_WARNING);
+    }
   }
 
   /**

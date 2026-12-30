@@ -6,6 +6,8 @@ export interface HiddenEntranceView {
   nearEntrance: boolean;
   nearClue: boolean;
   clue: string;
+  /** M10 fix: below the proposed warning level. A warning only, never a lock. */
+  lowLevel: boolean;
 }
 
 let current: HiddenEntranceView | null = null;
@@ -48,6 +50,12 @@ export function HiddenEntrance(props: { onOpen: () => void }) {
       ) : null}
       {view.nearEntrance && view.open ? (
         <p>The passage is open. Walk into the glowing threshold to enter Whispering Hollow.</p>
+      ) : null}
+      {view.nearEntrance && view.lowLevel ? (
+        <p className="hidden-entrance-warning" role="note">
+          Warning: the monsters in Whispering Hollow are much stronger than in the regular dungeon.
+          You can still enter, but be ready to retreat.
+        </p>
       ) : null}
       {!view.nearEntrance && view.open ? <p>The sealed stone to the north is now open.</p> : null}
     </div>

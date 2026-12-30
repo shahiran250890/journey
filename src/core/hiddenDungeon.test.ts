@@ -142,6 +142,7 @@ describe('M10 hidden dungeon entrance and travel', () => {
       nearEntrance: false,
       nearClue: true,
       clue: hidden.entrance.clue,
+      lowLevel: true,
     });
     command(sim, { type: 'open-hidden-dungeon' });
     expect(sim.getState().hiddenDungeonOpen).toBe(false);

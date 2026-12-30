@@ -1463,6 +1463,11 @@ body.on-title #caption {
   margin: 0;
 }
 
+.hidden-entrance .hidden-entrance-warning {
+  color: #ffd27a;
+  font-weight: 700;
+}
+
 .hidden-entrance button {
   pointer-events: auto;
   font: inherit;
@@ -1476,8 +1481,8 @@ body.on-title #caption {
 @media (max-height: 500px) {
   .hidden-entrance {
     bottom: 12px;
-    left: auto;
-    right: 12px;
+    left: 12px;
+    right: auto;
     transform: none;
     width: min(360px, calc(100vw - 24px));
     padding: 6px 10px;

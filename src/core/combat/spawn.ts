@@ -1,6 +1,7 @@
 import { circleHitsAny, circleHitsShape } from '../world/collision.ts';
 import type { Shape, Vec, ZoneMap } from '../world/types.ts';
 import { SeededRng } from '../rng.ts';
+import { monsterForZone, type ZoneMonsterScaling } from '../hiddenDungeon.ts';
 import { actorFromDef, type CampSite, type MonsterActor, type MonsterDef } from './types.ts';
 
 export function spawnCampMonsters(
@@ -10,15 +11,19 @@ export function spawnCampMonsters(
   seed: number,
   spawnSalt: number,
   gridStep: number,
+  zoneScaling?: Readonly<Record<string, ZoneMonsterScaling>>,
 ): MonsterActor[] {
   const byId = new Map(defs.map((def) => [def.id, def]));
   const rng = new SeededRng((seed + spawnSalt) >>> 0);
   const actors: MonsterActor[] = [];
-  const ordered = [...camps].sort((a, b) =>
-    `${a.zoneId}:${a.id}`.localeCompare(`${b.zoneId}:${b.id}`),
+  // Scaled M10 zones spawn last, so existing zones keep their monster positions.
+  const scaled = (camp: CampSite): number => (zoneScaling?.[camp.zoneId] ? 1 : 0);
+  const ordered = [...camps].sort(
+    (a, b) => scaled(a) - scaled(b) || (a.zoneId + ':' + a.id).localeCompare(b.zoneId + ':' + b.id),
   );
   for (const camp of ordered) {
-    const def = byId.get(camp.monsterId);
+    const base = byId.get(camp.monsterId);
+    const def = base ? monsterForZone(base, zoneScaling?.[camp.zoneId], camp) : undefined;
     if (!def) throw new Error(`camp ${camp.id} uses unknown monster ${camp.monsterId}`);
     const zone = zones.get(camp.zoneId);
     if (!zone) throw new Error(`camp ${camp.id} is in unknown zone ${camp.zoneId}`);

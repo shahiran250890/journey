@@ -26,6 +26,12 @@
       "role": "open-zone",
       "status": "proposed",
       "map": "maps/wilds.tmj"
+    },
+    {
+      "id": "hidden-dungeon",
+      "role": "dungeon",
+      "status": "proposed",
+      "map": "maps/hidden-dungeon.tmj"
     }
   ]
 }

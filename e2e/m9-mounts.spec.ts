@@ -182,7 +182,7 @@ test('M9: save version 10 keeps the mount, and a version 9 save loads with no mo
   await expect.poll(async () => (await readSlot(page))?.data.mountGrade).toBe('common');
   const stored = await readSlot(page);
   expect(stored?.version).toBe(SAVE_VERSION);
-  expect(SAVE_VERSION).toBe(10);
+  expect(SAVE_VERSION).toBe(11);
   expect(stored?.data.mounted).toBe(true);
 
   await page.reload();
@@ -191,7 +191,7 @@ test('M9: save version 10 keeps the mount, and a version 9 save loads with no mo
   await expect.poll(async () => (await probe9(page)).mountGrade).toBe('common');
   expect((await probe9(page)).mounted).toBe(true);
 
-  // A version 9 record migrates to version 10 with no mount.
+  // A version 9 record migrates to the current version with no mount.
   const current = await readSlot(page);
   if (!current) throw new Error('no save');
   await leaveGame(page);
@@ -199,7 +199,7 @@ test('M9: save version 10 keeps the mount, and a version 9 save loads with no mo
   await page.goto('/?debug=1');
   await start(page);
   await holdSim(page, true);
-  await expect.poll(async () => (await readSlot(page))?.version).toBe(10);
+  await expect.poll(async () => (await readSlot(page))?.version).toBe(11);
   expect((await probe9(page)).mountGrade).toBeNull();
   expect((await readSlot(page))?.data.mountGrade).toBeNull();
 });

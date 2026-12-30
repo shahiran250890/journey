@@ -17,7 +17,7 @@ function loadMaps(): {
 } {
   const tilesetJson = JSON.parse(readFileSync('content/maps/journey-iso.tsj', 'utf8')) as unknown;
   const tileset = parseTileset(tilesetJson);
-  const maps = ['town', 'overworld', 'dungeon', 'wilds'].map((name) => {
+  const maps = ['town', 'overworld', 'dungeon', 'wilds', 'hidden-dungeon'].map((name) => {
     const json = JSON.parse(readFileSync(`content/maps/${name}.tmj`, 'utf8')) as unknown;
     return parseTiledMap(json, { 'journey-iso.tsj': tilesetJson });
   });
@@ -679,15 +679,19 @@ describe('Milestone 8: new region and overworld expansion', () => {
     expect(site?.kind).toBe('reserved-site');
     expect(site?.properties.status).toBe('proposed');
     if (site) targets.push({ name: site.id, point: { x: 35, y: 6.5 } });
-    // No entrance or dungeon exists yet: the reserved site is not an exit.
+    // M10: the Wilds exit to town and the overworld, plus the gated hidden dungeon entrance.
     expect(wilds.triggers.map((trigger) => trigger.targetZone).sort()).toEqual([
+      'hidden-dungeon',
       'overworld',
       'town',
     ]);
     for (const spawn of wilds.spawns) {
       for (const target of targets) {
+        // The hidden entrance sits against the back wall of the hollow. The approach keeps
+        // two-tile clearance (the site target above); the threshold itself fits the player.
+        const required = target.name === 'to-hidden-dungeon' ? RADIUS : clearance;
         expect(
-          pathBetween(wilds, spawn, target.point, clearance),
+          pathBetween(wilds, spawn, target.point, required),
           `${spawn.id} cannot reach ${target.name} with two-tile clearance`,
         ).not.toBeNull();
       }

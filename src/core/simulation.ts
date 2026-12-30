@@ -1,3 +1,5 @@
+import { rollHiddenMount, type HiddenDungeonRules, type MountDropEffect } from './hiddenDungeon.ts';
+import { SAVE_LIMITS } from './save/character.ts';
 import { withArticle } from './text.ts';
 import { CombatSession, type CombatSlice } from './combat/session.ts';
 import {
@@ -74,7 +76,7 @@ import {
   type ProgressionRules,
   type Stats,
 } from './progression.ts';
-import type { CharacterSave } from './save/character.ts';
+import { CHARACTER_SAVE_VERSION, type CharacterSave } from './save/character.ts';
 import {
   circleHitsAny,
   circleHitsShape,
@@ -153,6 +155,9 @@ export type Command =
   | { type: 'set-extra-skill-unlock'; enabled: boolean }
   | { type: 'refill-mana' }
   | { type: 'spawn-class-change'; rarity: string }
+  | { type: 'open-hidden-dungeon' }
+  /** Debug: award a hidden-dungeon mount drop of the given grade. */
+  | { type: 'debug-hidden-mount'; grade: 'rare' | 'epic' | 'legendary' }
   | { type: 'toggle-mount' }
   /** Debug/tests: set the best owned mount grade directly (null removes the mount). */
   | { type: 'set-mount-grade'; grade: MountGrade | null };
@@ -221,6 +226,10 @@ export interface WorldState {
   mountGrade: MountGrade | null;
   /** M9: riding the mount now. Riding adds only speed. */
   mounted: boolean;
+  /** M10: the character has opened the hidden dungeon entrance. Permanent. */
+  hiddenDungeonOpen: boolean;
+  /** M10: short visual for the latest mount drop; not saved. */
+  mountDropEffect: MountDropEffect | null;
 }
 
 export interface SimulationOptions {
@@ -239,6 +248,7 @@ export interface SimulationOptions {
   quests?: QuestRules;
   classes?: ClassRules;
   mounts?: MountRules;
+  hiddenDungeon?: HiddenDungeonRules;
 }
 
 type Queued = Exclude<Command, { type: 'move' } | { type: 'aim' }>;
@@ -265,6 +275,9 @@ export class Simulation {
   private readonly questRules: QuestRules | undefined;
   private readonly classRules: ClassRules | undefined;
   private readonly mountRules: MountRules | undefined;
+  private readonly hiddenRules: HiddenDungeonRules | undefined;
+  /** After opening, wait until the player steps off the threshold before it leads inside. */
+  private hiddenEntryHeld = false;
   private state: WorldState;
   private previous: WorldState;
   private pendingMove: { x: number; y: number } | null = null;
@@ -309,6 +322,7 @@ export class Simulation {
     this.questRules = options.quests;
     this.classRules = options.classes;
     this.mountRules = options.mounts;
+    this.hiddenRules = options.hiddenDungeon;
     const startingStats = options.combat?.stats ?? {
       STR: 10,
       AGI: 10,
@@ -335,6 +349,7 @@ export class Simulation {
               options.seed,
               options.combat.spawnSalt,
               options.combat.spawnGridStep,
+              options.combat.zoneScaling,
             ),
             ...(options.combat.boss ? [createBossActor(options.combat.boss)] : []),
           ]
@@ -363,6 +378,8 @@ export class Simulation {
       skillRefused: null,
       mountGrade: null,
       mounted: false,
+      hiddenDungeonOpen: false,
+      mountDropEffect: null,
     };
     this.state.nearQuestGiver = this.computeNearGiver();
     this.previous = structuredClone(this.state);
@@ -636,6 +653,7 @@ export class Simulation {
     this.session?.step(this.slice(), resolvedTick, this.zoneMaps);
     const kills = this.collectKills();
     this.resolveLoot(resolvedTick, kills);
+    this.resolveHiddenMountDrops(resolvedTick, kills);
     this.resolveQuests(resolvedTick, kills);
     this.noteBossChanges(resolvedTick);
     this.resolveLevels(resolvedTick);
@@ -670,7 +688,7 @@ export class Simulation {
       if (readyAt > tick) skillCooldowns[id] = readyAt - tick;
     }
     return {
-      revision: 10,
+      revision: CHARACTER_SAVE_VERSION,
       level: this.state.progress.level,
       xp: this.state.vitals.xp,
       baseStats: { ...this.state.progress.baseStats },
@@ -702,6 +720,7 @@ export class Simulation {
       playTicks: this.playTicksAt(tick),
       mountGrade: this.state.mountGrade,
       mounted: this.state.mounted,
+      hiddenDungeonOpen: this.state.hiddenDungeonOpen,
     };
   }
 
@@ -771,6 +790,9 @@ export class Simulation {
     for (const [id, left] of Object.entries(save.skillCooldowns)) {
       if (known.has(id) && left > 0) this.state.vitals.skillReadyAt[id] = this.state.tick + left;
     }
+    this.state.hiddenDungeonOpen = save.hiddenDungeonOpen === true;
+    this.state.mountDropEffect = null;
+    this.hiddenEntryHeld = false;
     this.state.mountGrade = this.mountRules ? save.mountGrade : null;
     this.state.mounted =
       this.state.mountGrade !== null &&
@@ -848,6 +870,9 @@ export class Simulation {
     this.session?.clearSkillCooldowns(this.slice());
     this.state.mountGrade = null;
     this.state.mounted = false;
+    this.state.hiddenDungeonOpen = false;
+    this.state.mountDropEffect = null;
+    this.hiddenEntryHeld = false;
     this.syncClassStats();
     this.syncMountStats();
     this.session?.applyStats(this.slice(), this.state.progress.stats, true);
@@ -910,6 +935,18 @@ export class Simulation {
     if (this.applyClassCommand(command, tick)) return;
     if (command.type === 'toggle-mount') {
       this.toggleMount(tick);
+      return;
+    }
+    if (command.type === 'open-hidden-dungeon') {
+      this.openHiddenDungeon(tick);
+      return;
+    }
+    if (command.type === 'debug-hidden-mount') {
+      const rules = this.hiddenRules;
+      if (!rules || !this.mountRules || this.state.zoneId !== rules.zone.id) return;
+      if (rules.mountDrops.requiresExistingMount && this.state.mountGrade === null) return;
+      const drop = rules.mountDrops.grades.find((entry) => entry.grade === command.grade);
+      if (drop) this.applyHiddenMountDrop(tick, drop, this.state.player);
       return;
     }
     if (command.type === 'set-mount-grade') {
@@ -1015,11 +1052,117 @@ export class Simulation {
     const zone = this.zoneMaps.get(this.state.zoneId);
     if (!zone) return;
     for (const trigger of zone.triggers) {
+      const hidden = this.hiddenRules && trigger.targetZone === this.hiddenRules.zone.id;
+      if (hidden) {
+        const touching = circleHitsShape(this.state.player, this.bodyRadius, trigger.shape);
+        if (!this.state.hiddenDungeonOpen) continue;
+        if (this.hiddenEntryHeld) {
+          if (!touching) this.hiddenEntryHeld = false;
+          continue;
+        }
+      }
       if (circleHitsShape(this.state.player, this.bodyRadius, trigger.shape)) {
         this.enterZone(trigger.targetZone, trigger.targetSpawn, tick);
         return;
       }
     }
+  }
+
+  hiddenDungeonRules(): HiddenDungeonRules | undefined {
+    return this.hiddenRules;
+  }
+
+  /** What the player can see or do near the hidden entrance; null anywhere else. */
+  hiddenEntranceView(): {
+    open: boolean;
+    nearEntrance: boolean;
+    nearClue: boolean;
+    clue: string;
+  } | null {
+    const rules = this.hiddenRules;
+    if (!rules || this.state.zoneId !== rules.entrance.fromZone || !this.state.vitals.alive)
+      return null;
+    const map = this.zoneMaps.get(rules.entrance.fromZone);
+    const entrance = map?.markers.find((marker) => marker.kind === 'hidden-entrance');
+    const clue = map?.markers.find((marker) => marker.kind === 'hidden-clue');
+    if (!entrance) return null;
+    const player = this.state.player;
+    const nearEntrance =
+      Math.hypot(player.x - entrance.x, player.y - entrance.y) <= rules.entrance.interactRadius;
+    const nearClue =
+      !!clue && Math.hypot(player.x - clue.x, player.y - clue.y) <= rules.entrance.clueRadius;
+    if (!nearEntrance && !nearClue) return null;
+    return {
+      open: this.state.hiddenDungeonOpen,
+      nearEntrance,
+      nearClue,
+      clue: rules.entrance.clue,
+    };
+  }
+
+  private openHiddenDungeon(tick: number): void {
+    const rules = this.hiddenRules;
+    const view = this.hiddenEntranceView();
+    if (!rules || !view?.nearEntrance || this.state.hiddenDungeonOpen) return;
+    this.state.hiddenDungeonOpen = true;
+    const map = this.zoneMaps.get(this.state.zoneId);
+    this.hiddenEntryHeld =
+      map?.triggers.some(
+        (trigger) =>
+          trigger.targetZone === rules.zone.id &&
+          circleHitsShape(this.state.player, this.bodyRadius, trigger.shape),
+      ) ?? false;
+    this.notify(tick, 'The stone opens. Walk into the passage to enter ' + rules.zone.name + '.');
+  }
+
+  private resolveHiddenMountDrops(tick: number, kills: readonly KillSite[]): void {
+    const rules = this.hiddenRules;
+    if (!rules || !this.mountRules) return;
+    for (const kill of kills) {
+      if (kill.zoneId !== rules.zone.id) continue;
+      if (rules.mountDrops.requiresExistingMount && this.state.mountGrade === null) continue;
+      const drop = rollHiddenMount(rules, this.rng);
+      if (drop) this.applyHiddenMountDrop(tick, drop, kill);
+    }
+  }
+
+  private applyHiddenMountDrop(
+    tick: number,
+    drop: { grade: MountGrade; duplicateGold: number },
+    at: Vec,
+  ): void {
+    const rules = this.hiddenRules;
+    if (!rules) return;
+    const before = this.state.mountGrade;
+    const name = mountGradeDef(this.mountRules, drop.grade)?.name ?? drop.grade;
+    let text: string;
+    if (betterMount(before, drop.grade) !== before) {
+      this.state.mountGrade = drop.grade;
+      this.syncMountStats();
+      text =
+        'Mount drop: ' + name + ' mount! Its stats are always on. Leave the dungeon to ride it.';
+    } else {
+      const goldBefore = this.state.gold;
+      this.state.gold = Math.min(SAVE_LIMITS.gold, goldBefore + drop.duplicateGold);
+      const owned = mountGradeDef(this.mountRules, before)?.name ?? '';
+      text =
+        'Mount drop: ' +
+        name +
+        ' mount. You keep your ' +
+        owned +
+        ' mount and receive ' +
+        (this.state.gold - goldBefore) +
+        ' gold.';
+    }
+    this.state.mountDropEffect = {
+      zoneId: rules.zone.id,
+      x: at.x,
+      y: at.y,
+      grade: drop.grade,
+      until: tick + rules.mountDrops.effectTicks,
+      text,
+    };
+    this.loot?.notifyRarity(this.lootSlice(), tick, text, drop.grade);
   }
 
   private applyTeleport(command: Extract<Command, { type: 'teleport' }>): void {
@@ -1031,6 +1174,8 @@ export class Simulation {
     if (!zone) throw new Error(`unknown zone ${command.zoneId}`);
     const fromZone = this.state.zoneId;
     this.state.zoneId = command.zoneId;
+    if (this.hiddenRules && command.zoneId === this.hiddenRules.zone.id)
+      this.state.hiddenDungeonOpen = true;
     this.state.player = clampToMap({ x: command.x, y: command.y }, zone, this.bodyRadius);
     this.transitionLock = this.transitionLockTicks;
     this.snapInterpolation = true;
@@ -1048,6 +1193,9 @@ export class Simulation {
 
   private enterZone(zoneId: string, spawnId: string, tick: number): void {
     const fromZone = this.state.zoneId;
+    // A debug teleport into the zone opens the entrance too, keeping saves consistent.
+    if (this.hiddenRules && zoneId === this.hiddenRules.zone.id)
+      this.state.hiddenDungeonOpen = true;
     const point = this.spawnPoint(zoneId, spawnId);
     this.state.zoneId = zoneId;
     this.state.player = { x: point.x, y: point.y };

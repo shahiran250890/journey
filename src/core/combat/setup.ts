@@ -2,6 +2,7 @@ import type { ContentBundle } from '../content/load.ts';
 import type { StatId } from '../progression.ts';
 import { STAT_IDS } from '../progression.ts';
 import type { ZoneMap } from '../world/types.ts';
+import { zoneScalingFromContent } from '../hiddenDungeon.ts';
 import type { BossDef, CombatOptions, MonsterDef } from './types.ts';
 
 export function combatOptionsFromContent(
@@ -52,6 +53,7 @@ export function combatOptionsFromContent(
       attackWindupTicks: content.monsters.attackWindupTicks,
     })),
     camps,
+    ...(content.hiddenDungeon ? { zoneScaling: zoneScalingFromContent(content) } : {}),
     spawnSalt: content.monsters.spawnSalt,
     spawnGridStep: content.monsters.spawnGridStep,
     bossStatusMultiplier: content.classes.tuning.bossStatusMultiplier,

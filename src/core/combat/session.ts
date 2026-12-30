@@ -1,3 +1,4 @@
+import { monsterForZone } from '../hiddenDungeon.ts';
 import { emptyGearMods } from '../loot/roll.ts';
 import type { GearMods } from '../loot/types.ts';
 import { SeededRng } from '../rng.ts';
@@ -303,7 +304,8 @@ export class CombatSession {
   }
 
   spawnDebug(world: CombatSlice, monsterId: string): void {
-    const def = this.options.monsters.find((monster) => monster.id === monsterId);
+    const base = this.options.monsters.find((monster) => monster.id === monsterId);
+    const def = base ? monsterForZone(base, this.options.zoneScaling?.[world.zoneId]) : undefined;
     if (!def) throw new Error(`unknown monster ${monsterId}`);
     this.debugSerial += 1;
     const angle = this.debugSerial * 2.399963;

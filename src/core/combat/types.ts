@@ -1,3 +1,4 @@
+import type { ZoneMonsterScaling } from '../hiddenDungeon.ts';
 import type { StatId } from '../progression.ts';
 import type { Shape, Vec } from '../world/types.ts';
 
@@ -361,6 +362,7 @@ export interface CombatOptions {
   spawnSalt: number;
   spawnGridStep: number;
   boss?: BossDef;
+  zoneScaling?: Readonly<Record<string, ZoneMonsterScaling>>;
   /** Stun and slow on the boss last this share of their length. Default 1. */
   bossStatusMultiplier?: number;
   /** Mana from INT, per tick. Without it there is no mana and skills cost nothing. */

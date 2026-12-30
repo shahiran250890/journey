@@ -14,6 +14,7 @@ Milestone 9 (animal mounts) of a single-player, desktop-browser MMORPG proof of 
 - [x] M7: close-out (boss balance pass, polish, three save slots with a title screen, export and import, save version 9; QA against the definition of done is Laila's re-QA)
 - [ ] M8: new region, the Wilds (40×34), reached from a new town east gate and the overworld's East Road; modest overworld expansion to 48×40 (East Road and South Meadow); a spot reserved for the M10 hidden dungeon entrance. All M8 sizes and content are proposed.
 - [ ] M9: animal mounts (Elder Maren quest from level 5 grants the Common mount; M or the Mount button summons and dismisses it; mount stat bonus always on; save version 10) and a monster and Cave Warden rebalance. All M9 numbers are proposed.
+- [ ] M10: hidden dungeon, Whispering Hollow, behind a sealed stone in the north-east of the Wilds; stronger monsters, its own loot table, rare higher-grade mount drops; save version 11. All M10 numbers are proposed.
 
 Requirements v0.3 are the source of the content (earlier notes in this file and in `docs/tuning.md` that cite v0.2 describe what each milestone shipped against). Where Muhammad approved different numbers for a milestone, the JSON uses those numbers. Numbers the spec does not give are marked `"status": "proposed"` in content and listed in `docs/tuning.md`.
 

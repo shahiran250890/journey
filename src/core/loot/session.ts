@@ -121,6 +121,7 @@ export class LootSession {
         rules: this.rules,
         rng: this.rng,
         monsterId: kill.kind,
+        zoneId: kill.zoneId,
         luk,
         multiplier: this.dropRateMultiplier,
         forcedRarity: this.forcedRarity,
@@ -220,6 +221,11 @@ export class LootSession {
     }
   }
 
+  /** A coloured toast for a mount drop. */
+  notifyRarity(slice: LootSlice, tick: number, text: string, rarity: RarityId): void {
+    this.announce(slice, tick, text, rarity);
+  }
+
   /** An info toast (quest progress, boss phase). */
   notify(slice: LootSlice, tick: number, text: string): void {
     this.announce(slice, tick, text, 'info');
@@ -233,6 +239,7 @@ export class LootSession {
       rules: this.rules,
       rng: this.rng,
       monsterId,
+      zoneId: slice.zoneId,
       luk,
       multiplier: 1,
       forcedRarity: this.forcedRarity,

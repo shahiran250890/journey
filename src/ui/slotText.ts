@@ -5,6 +5,7 @@ const ZONE_LABEL: Record<string, string> = {
   overworld: 'Overworld',
   dungeon: 'Cave dungeon',
   wilds: 'The Wilds',
+  'hidden-dungeon': 'Whispering Hollow',
 };
 
 function titleCase(text: string): string {

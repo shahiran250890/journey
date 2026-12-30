@@ -1,0 +1,81 @@
+{
+  "status": "proposed",
+  "zone": {
+    "id": "hidden-dungeon",
+    "name": "Whispering Hollow",
+    "width": 18,
+    "height": 22
+  },
+  "entrance": {
+    "fromZone": "wilds",
+    "siteMarker": "hidden-dungeon-site",
+    "interactRadius": 3.2,
+    "clueRadius": 3,
+    "clue": "Scratched cairn: \"Cold wind breathes through the planked stone to the north. Lay a hand on it.\""
+  },
+  "monsters": {
+    "hpMultiplier": 1.8,
+    "damageMultiplier": 1.5,
+    "defenceBonus": 2,
+    "counts": {
+      "slime": 2,
+      "wolf": 2,
+      "bandit": 2,
+      "boar": 2
+    }
+  },
+  "rarity": [
+    {
+      "id": "common",
+      "weight": 3000,
+      "percent": 30
+    },
+    {
+      "id": "rare",
+      "weight": 3000,
+      "percent": 30
+    },
+    {
+      "id": "epic",
+      "weight": 2500,
+      "percent": 25
+    },
+    {
+      "id": "legendary",
+      "weight": 1100,
+      "percent": 11
+    },
+    {
+      "id": "mythical",
+      "weight": 350,
+      "percent": 3.5
+    },
+    {
+      "id": "unique",
+      "weight": 50,
+      "percent": 0.5
+    }
+  ],
+  "mountDrops": {
+    "chanceScale": 10000,
+    "requiresExistingMount": false,
+    "effectTicks": 100,
+    "grades": [
+      {
+        "grade": "rare",
+        "chance": 400,
+        "duplicateGold": 40
+      },
+      {
+        "grade": "epic",
+        "chance": 150,
+        "duplicateGold": 80
+      },
+      {
+        "grade": "legendary",
+        "chance": 50,
+        "duplicateGold": 160
+      }
+    ]
+  }
+}

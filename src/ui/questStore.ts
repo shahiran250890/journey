@@ -45,6 +45,8 @@ export interface QuestState {
   classed: boolean;
   /** M9: the player's level, for quests offered from a minimum level. */
   level: number;
+  /** M10 fix: the mount grade the player owns, so a mount reward can say it will not replace a better one. */
+  mountGrade: string | null;
   bossDefeated: boolean;
   /** Shown while the player is in the boss's zone and the fight is on. */
   boss: BossView | null;
@@ -60,6 +62,7 @@ let state: QuestState = {
   bagFull: false,
   classed: false,
   level: 1,
+  mountGrade: null,
   bossDefeated: false,
   boss: null,
 };
@@ -104,7 +107,43 @@ export function questObjective(quest: QuestView, classed = false): string {
   return `${quest.progress}/${quest.count} ${noun}`;
 }
 
-export function rewardText(quest: QuestView): string {
+const MOUNT_RANKS: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4 };
+
+/** M10 fix: the player already owns a mount better than the one this quest rewards. */
+export function keepsBetterMount(quest: QuestView, owned: string | null): boolean {
+  const reward = quest.rewards.mount;
+  if (!reward || !owned) return false;
+  return (MOUNT_RANKS[owned] ?? 0) > (MOUNT_RANKS[reward] ?? 0);
+}
+
+function gradeName(grade: string): string {
+  return grade.charAt(0).toUpperCase() + grade.slice(1);
+}
+
+/** M10 fix: quest text that does not promise a mount the turn-in will not grant. */
+export function questSummaryText(quest: QuestView, owned: string | null): string {
+  if (!keepsBetterMount(quest, owned) || !owned) return quest.summary;
+  const reward = gradeName(quest.rewards.mount ?? '');
+  const have = gradeName(owned);
+  if (quest.status === 'done') {
+    return (
+      'You already had a better mount (your ' +
+      have +
+      ' mount), so the ' +
+      reward +
+      " mount did not replace it. The quest's XP and gold were paid."
+    );
+  }
+  return (
+    'Elder Maren keeps a steady horse for a traveller who has proven themselves. You already have a better mount (your ' +
+    have +
+    ' mount), so the ' +
+    reward +
+    " mount will not replace it. Reach level 5 and drive off 5 boars to earn this quest's XP and gold."
+  );
+}
+
+export function rewardText(quest: QuestView, owned: string | null = null): string {
   const parts: string[] = [];
   if (quest.rewards.xp > 0) parts.push(`${quest.rewards.xp} XP`);
   if (quest.rewards.gold > 0) parts.push(`${quest.rewards.gold} gold`);
@@ -114,7 +153,12 @@ export function rewardText(quest: QuestView): string {
   if (quest.rewards.classChoice) parts.push('a class of your choice, Legendary or above');
   if (quest.rewards.mount) {
     const grade = quest.rewards.mount;
-    parts.push(`${grade.charAt(0).toUpperCase()}${grade.slice(1)} mount`);
+    const name = grade.charAt(0).toUpperCase() + grade.slice(1) + ' mount';
+    parts.push(
+      keepsBetterMount(quest, owned)
+        ? name + ' (not granted: you already have a better mount)'
+        : name,
+    );
   }
   return parts.join(' · ');
 }

@@ -3,7 +3,7 @@
   "margin": 0,
   "name": "journey-iso",
   "spacing": 0,
-  "tilecount": 21,
+  "tilecount": 25,
   "tileheight": 32,
   "tilewidth": 64,
   "type": "tileset",
@@ -373,6 +373,78 @@
       "image": "tiles/sealed-rock.png",
       "imagewidth": 120,
       "imageheight": 112,
+      "properties": [
+        {
+          "name": "originX",
+          "type": "float",
+          "value": 0.5
+        },
+        {
+          "name": "originY",
+          "type": "float",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "image": "tiles/hidden-open.png",
+      "imagewidth": 120,
+      "imageheight": 112,
+      "properties": [
+        {
+          "name": "originX",
+          "type": "float",
+          "value": 0.5
+        },
+        {
+          "name": "originY",
+          "type": "float",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "image": "tiles/clue-cairn.png",
+      "imagewidth": 48,
+      "imageheight": 58,
+      "properties": [
+        {
+          "name": "originX",
+          "type": "float",
+          "value": 0.5
+        },
+        {
+          "name": "originY",
+          "type": "float",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "image": "tiles/hidden-floor.png",
+      "imagewidth": 64,
+      "imageheight": 32,
+      "properties": [
+        {
+          "name": "originX",
+          "type": "float",
+          "value": 0.5
+        },
+        {
+          "name": "originY",
+          "type": "float",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "image": "tiles/hidden-floor-alt.png",
+      "imagewidth": 64,
+      "imageheight": 32,
       "properties": [
         {
           "name": "originX",

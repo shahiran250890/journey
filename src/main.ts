@@ -361,6 +361,7 @@ async function startGame(boot: Boot, slotId: SaveSlotId, mode: 'load' | 'new'): 
       simulation.enqueue({ type: 'set-god-mode', enabled });
     },
     onKillAll: () => simulation.enqueue({ type: 'kill-all' }),
+    onHiddenMountDrop: (grade) => simulation.enqueue({ type: 'debug-hidden-mount', grade }),
     onSpawnEach: () => {
       for (const monster of content.monsters.types) {
         simulation.enqueue({ type: 'spawn-monster', monsterId: monster.id });
@@ -386,6 +387,7 @@ async function startGame(boot: Boot, slotId: SaveSlotId, mode: 'load' | 'new'): 
     onUseItem: (itemId) => enqueueSafely(simulation, { type: 'use-item', itemId }),
     onUseSkill: (slot) => enqueueSafely(simulation, { type: 'use-skill', slot }),
     onToggleMount: () => enqueueSafely(simulation, { type: 'toggle-mount' }),
+    onOpenHiddenDungeon: () => enqueueSafely(simulation, { type: 'open-hidden-dungeon' }),
     onUnlockClass: (classId) => enqueueSafely(simulation, { type: 'unlock-class', classId }),
     onChooseClass: (classId) => enqueueSafely(simulation, { type: 'choose-class', classId }),
     onSetClass: (classId, rarity) =>

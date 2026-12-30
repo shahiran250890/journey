@@ -1139,6 +1139,14 @@ const worldSchema = z
           map: z.literal('maps/wilds.tmj'),
         })
         .strict(),
+      z
+        .object({
+          id: z.literal('hidden-dungeon'),
+          role: z.literal('dungeon'),
+          status: z.literal('proposed'),
+          map: z.literal('maps/hidden-dungeon.tmj'),
+        })
+        .strict(),
     ]),
   })
   .strict();
@@ -1155,6 +1163,86 @@ const statsSchema = z
     ]),
   })
   .strict();
+
+const hiddenCount = z.number().int().positive();
+const hiddenTier = z
+  .object({
+    id: z.enum(['common', 'rare', 'epic', 'legendary', 'mythical', 'unique']),
+    weight: z.number().int().positive(),
+    percent: z.number().positive(),
+  })
+  .strict();
+
+/** M10 hidden dungeon. Every number is proposed. */
+const hiddenDungeonSchema = z
+  .object({
+    status: z.literal('proposed'),
+    zone: z
+      .object({
+        id: z.literal('hidden-dungeon'),
+        name: z.string().min(1),
+        width: z.number().int().positive(),
+        height: z.number().int().positive(),
+      })
+      .strict(),
+    entrance: z
+      .object({
+        fromZone: z.literal('wilds'),
+        siteMarker: z.literal('hidden-dungeon-site'),
+        interactRadius: z.number().positive(),
+        clueRadius: z.number().positive(),
+        clue: z.string().min(1),
+      })
+      .strict(),
+    monsters: z
+      .object({
+        hpMultiplier: z.number().positive(),
+        damageMultiplier: z.number().positive(),
+        defenceBonus: z.number().nonnegative(),
+        counts: z
+          .object({ slime: hiddenCount, wolf: hiddenCount, bandit: hiddenCount, boar: hiddenCount })
+          .strict(),
+      })
+      .strict(),
+    rarity: z.array(hiddenTier).length(6),
+    mountDrops: z
+      .object({
+        chanceScale: z.number().int().positive(),
+        requiresExistingMount: z.boolean(),
+        effectTicks: z.number().int().positive(),
+        grades: z
+          .array(
+            z
+              .object({
+                grade: z.enum(['rare', 'epic', 'legendary']),
+                chance: z.number().int().nonnegative(),
+                duplicateGold: z.number().int().nonnegative(),
+              })
+              .strict(),
+          )
+          .min(1),
+      })
+      .strict(),
+  })
+  .strict()
+  .superRefine((hidden, context) => {
+    const ids = new Set(hidden.rarity.map((tier) => tier.id));
+    const sum = hidden.rarity.reduce((total, tier) => total + tier.weight, 0);
+    if (
+      ids.size !== 6 ||
+      sum !== 10000 ||
+      hidden.rarity.some((tier) => Math.round(tier.percent * 100) !== tier.weight)
+    ) {
+      context.addIssue({ code: 'custom', message: 'hidden dungeon rarity table is invalid' });
+    }
+    const drops = hidden.mountDrops.grades;
+    if (
+      new Set(drops.map((drop) => drop.grade)).size !== drops.length ||
+      drops.reduce((total, drop) => total + drop.chance, 0) > hidden.mountDrops.chanceScale
+    ) {
+      context.addIssue({ code: 'custom', message: 'hidden dungeon mount drops are invalid' });
+    }
+  });
 
 export const contentSchema = z
   .object({
@@ -1174,6 +1262,7 @@ export const contentSchema = z
     combat: combatSchema,
     monsters: monstersSchema,
     mounts: mountsSchema,
+    hiddenDungeon: hiddenDungeonSchema.optional(),
   })
   .strict()
   .superRefine((content, context) => {

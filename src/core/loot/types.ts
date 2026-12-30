@@ -101,6 +101,8 @@ export interface LootRules {
   drops: Readonly<Record<string, { chance: number; bases: readonly string[] }>>;
   artifacts: readonly ArtifactDef[];
   rarityTiers: readonly { id: RarityId; weight: number }[];
+  /** M10: rarity tables for specific zones. Zones not listed use rarityTiers. */
+  zoneRarityTiers?: Readonly<Record<string, readonly { id: RarityId; weight: number }[]>>;
   classChangeId: string;
   classChangeName: string;
   classChangeEnabled: boolean;

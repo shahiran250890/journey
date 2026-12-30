@@ -1436,3 +1436,60 @@ body.on-title #caption {
     padding: 6px 12px 8px;
   }
 }
+
+.hidden-entrance {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(16, 20, 18, 0.94);
+  border: 1px solid #68d6be;
+  color: #efe6d2;
+  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.hidden-entrance p {
+  margin: 0;
+}
+
+.hidden-entrance .hidden-entrance-warning {
+  color: #ffd27a;
+  font-weight: 700;
+}
+
+.hidden-entrance button {
+  pointer-events: auto;
+  font: inherit;
+  padding: 8px 10px;
+  background: #243f38;
+  border: 1px solid #68d6be;
+  color: #efe6d2;
+  cursor: pointer;
+}
+
+@media (max-height: 500px) {
+  .hidden-entrance {
+    bottom: 12px;
+    left: 12px;
+    right: auto;
+    transform: none;
+    width: min(360px, calc(100vw - 24px));
+    padding: 6px 10px;
+    gap: 5px;
+  }
+
+  .hidden-entrance button {
+    padding: 5px 8px;
+  }
+}

@@ -16,6 +16,8 @@ export interface SaveFingerprint {
   quests: string;
   /** Class, rarity, and a pending choice: a class pick or a Class Change saves at once. */
   characterClass: string;
+  hiddenDungeonOpen: boolean;
+  mountGrade: string | null;
 }
 
 export function fingerprint(save: CharacterSave): SaveFingerprint {
@@ -27,6 +29,8 @@ export function fingerprint(save: CharacterSave): SaveFingerprint {
     items: save.items.map((item) => item.instanceId).join(','),
     equipment: EQUIP_SLOTS.map((slot) => save.equipment[slot] ?? '').join(','),
     quests: `${save.quests.map((quest) => `${quest.id}:${quest.status}`).join(',')}|${save.world.bossKills}`,
+    hiddenDungeonOpen: save.hiddenDungeonOpen,
+    mountGrade: save.mountGrade,
     characterClass: `${save.class ? `${save.class.id}:${save.class.rarity}` : 'none'}|${String(save.classChoicePending)}`,
   };
 }
@@ -43,6 +47,8 @@ export function autosaveTrigger(
   if (next.unspent !== previous.unspent || next.allocated !== previous.allocated) return 'allocate';
   if (next.items !== previous.items || next.equipment !== previous.equipment) return 'loot';
   if (next.quests !== previous.quests) return 'quest';
+  if (next.hiddenDungeonOpen !== previous.hiddenDungeonOpen) return 'quest';
+  if (next.mountGrade !== previous.mountGrade) return 'loot';
   return null;
 }
 

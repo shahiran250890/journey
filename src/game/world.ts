@@ -1,3 +1,4 @@
+import hiddenDungeon from '../../content/maps/hidden-dungeon.tmj';
 import dungeon from '../../content/maps/dungeon.tmj';
 import overworld from '../../content/maps/overworld.tmj';
 import tileset from '../../content/maps/journey-iso.tsj';
@@ -15,7 +16,9 @@ import { parseTiledMap } from '../core/world/tiled.ts';
 
 export function createJourneySimulation(content: ContentBundle, seed: number): Simulation {
   const external = { 'journey-iso.tsj': tileset as Record<string, unknown> };
-  const maps = [town, overworld, dungeon, wilds].map((map) => parseTiledMap(map, external));
+  const maps = [town, overworld, dungeon, wilds, hiddenDungeon].map((map) =>
+    parseTiledMap(map, external),
+  );
   return new Simulation({
     seed,
     moveSpeedPerTick: content.world.moveSpeedPerTick,
@@ -31,5 +34,6 @@ export function createJourneySimulation(content: ContentBundle, seed: number): S
     quests: questRulesFromContent(content, maps),
     classes: classRulesFromContent(content),
     mounts: mountRulesFromContent(content),
+    ...(content.hiddenDungeon ? { hiddenDungeon: content.hiddenDungeon } : {}),
   });
 }

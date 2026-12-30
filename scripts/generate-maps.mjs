@@ -4,7 +4,7 @@
  * and PNGs are the assets the game loads; this script is how they are drawn.
  */
 import { crc32, deflateSync } from 'node:zlib';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -545,6 +545,66 @@ function drawSealedBoulder() {
   return { img, originX: 0.5, originY: 1 };
 }
 
+/** M10: the opened entrance, drawn over the sealed stone once the character opens it. */
+function drawHiddenOpen() {
+  const img = createImage(120, 112);
+  const footX = img.w / 2;
+  const footY = img.h - 1;
+  fillEllipse(img, footX, footY - 6, 46, 12, [0, 0, 0, 70]);
+  fillEllipse(img, footX, footY - 44, 48, 40, paint.rockDark);
+  fillEllipse(img, footX - 4, footY - 50, 42, 34, paint.rock);
+  fillEllipse(img, footX, footY - 45, 29, 37, [86, 214, 190, 255]);
+  fillEllipse(img, footX, footY - 43, 24, 32, [12, 16, 24, 255]);
+  fillPolygon(
+    img,
+    [
+      { x: footX - 24, y: footY - 40 },
+      { x: footX + 24, y: footY - 40 },
+      { x: footX + 27, y: footY - 8 },
+      { x: footX - 27, y: footY - 8 },
+    ],
+    [12, 16, 24, 255],
+  );
+  for (let i = 0; i < 3; i += 1) {
+    const y = footY - 22 + i * 7;
+    fillEllipse(img, footX, y, 18 + i * 3, 3, [70 + i * 25, 120 + i * 25, 130 + i * 20, 255]);
+  }
+  return { img, originX: 0.5, originY: 1 };
+}
+
+/** M10: carved cairn near the hollow; walk close to read its clue. */
+function drawClueCairn() {
+  const img = createImage(48, 58);
+  fillEllipse(img, 24, 52, 19, 5, [0, 0, 0, 70]);
+  fillEllipse(img, 24, 44, 17, 9, paint.rockDark);
+  fillEllipse(img, 24, 42, 15, 7, paint.rock);
+  fillPolygon(
+    img,
+    [
+      { x: 14, y: 40 },
+      { x: 13, y: 17 },
+      { x: 23, y: 7 },
+      { x: 34, y: 16 },
+      { x: 35, y: 40 },
+    ],
+    [150, 146, 132, 255],
+  );
+  fillPolygon(
+    img,
+    [
+      { x: 23, y: 14 },
+      { x: 29, y: 23 },
+      { x: 25, y: 23 },
+      { x: 25, y: 34 },
+      { x: 21, y: 34 },
+      { x: 21, y: 23 },
+      { x: 17, y: 23 },
+    ],
+    [104, 232, 204, 255],
+  );
+  return { img, originX: 0.5, originY: 1 };
+}
+
 function drawCave() {
   const img = createImage(150, 168);
   const footX = img.w / 2;
@@ -645,6 +705,10 @@ const id = {
   sealed: addTile('sealed', drawBuilding(2, 1, 58, paint.roofBrown, paint.stoneDark)),
   well: addTile('well', drawWell()),
   sealedRock: addTile('sealed-rock', drawSealedBoulder()),
+  hiddenOpen: addTile('hidden-open', drawHiddenOpen()),
+  clueCairn: addTile('clue-cairn', drawClueCairn()),
+  hiddenFloor: addTile('hidden-floor', drawGround([78, 104, 106, 255], 10)),
+  hiddenFloorAlt: addTile('hidden-floor-alt', drawGround([88, 112, 108, 255], 10)),
 };
 writeFileSync(
   path.join(tileDir, 'hero.png'),
@@ -1860,6 +1924,9 @@ function wilds() {
   ground[4][35] = 'grassAlt';
   props[4][35] = null;
   blocked[4][35] = false;
+  // M10: a non-blocking carved cairn just south-west of the hollow.
+  props[9][32] = 'clueCairn';
+  blocked[9][32] = false;
   clearTrail(
     ground,
     props,
@@ -1923,6 +1990,10 @@ function wilds() {
             { name: 'targetZone', type: 'string', value: 'overworld' },
             { name: 'targetSpawn', type: 'string', value: 'from-wilds' },
           ]),
+          polygonObject('to-hidden-dungeon', 'zone-exit', rectPoints(33.3, 5, 35.7, 5.6), rows, [
+            { name: 'targetZone', type: 'string', value: 'hidden-dungeon' },
+            { name: 'targetSpawn', type: 'string', value: 'default' },
+          ]),
         ],
         opacity: 1,
         type: 'objectgroup',
@@ -1938,6 +2009,7 @@ function wilds() {
           pointObject('default', 'spawn', 4.5, 15.5, rows),
           pointObject('from-town', 'spawn', 4.5, 15.5, rows),
           pointObject('from-overworld', 'spawn', 19.5, 29.5, rows),
+          pointObject('from-hidden-dungeon', 'spawn', 35, 7.3, rows),
         ],
         opacity: 1,
         type: 'objectgroup',
@@ -1951,8 +2023,15 @@ function wilds() {
         name: 'markers',
         objects: [
           polygonObject('hidden-dungeon-site', 'reserved-site', rectPoints(33, 4, 37, 8), rows, [
-            { name: 'label', type: 'string', value: 'Reserved for the hidden dungeon (M10)' },
+            { name: 'label', type: 'string', value: 'Hidden dungeon entrance (M10)' },
             { name: 'status', type: 'string', value: 'proposed' },
+          ]),
+          pointObject('hidden-dungeon-entrance', 'hidden-entrance', 34.5, 5, rows, [
+            { name: 'tileX', type: 'int', value: 34 },
+            { name: 'tileY', type: 'int', value: 4 },
+          ]),
+          pointObject('hidden-dungeon-clue', 'hidden-clue', 32.5, 9.5, rows, [
+            { name: 'label', type: 'string', value: 'Scratched cairn' },
           ]),
           pointObject('sign-to-town', 'sign', 3.5, 13.6, rows, [
             { name: 'label', type: 'string', value: 'To Town' },
@@ -1988,8 +2067,97 @@ function wilds() {
   writeFileSync(path.join(mapDir, 'wilds.tmj'), `${JSON.stringify(map, null, 2)}\n`);
 }
 
+/** M10: Whispering Hollow, a modest two-chamber dungeon with no boss (proposed size). */
+function hiddenDungeon() {
+  const hiddenSize = JSON.parse(
+    readFileSync(path.join(root, 'content', 'hidden-dungeon.json'), 'utf8'),
+  ).zone;
+  const width = hiddenSize.width;
+  const height = hiddenSize.height;
+  const ground = blank(width, height, 'hiddenFloor');
+  const props = blank(width, height, null);
+  const blocked = blank(width, height, true);
+  const open = (minX, minY, maxX, maxY) => {
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        blocked[y][x] = false;
+        if (hash(x + 3, y + 11) > 0.55) ground[y][x] = 'hiddenFloorAlt';
+      }
+    }
+  };
+  open(3, 12, 14, 19);
+  open(7, 10, 10, 11);
+  open(2, 2, 15, 9);
+  open(8, 20, 9, 21);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (!blocked[y][x]) continue;
+      let faces = false;
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          if (inMap(blocked, x + dx, y + dy) && !blocked[y + dy][x + dx]) faces = true;
+        }
+      }
+      props[y][x] = faces ? 'rock' : null;
+    }
+  }
+  for (const [x, y] of [
+    [3, 12],
+    [14, 12],
+    [2, 2],
+    [15, 2],
+    [9, 3],
+  ]) {
+    props[y][x] = 'pillar';
+    blocked[y][x] = true;
+  }
+  const objectLayer = (layerId, name, objects) => ({
+    draworder: 'topdown',
+    id: layerId,
+    name,
+    objects,
+    opacity: 1,
+    type: 'objectgroup',
+    visible: true,
+    x: 0,
+    y: 0,
+  });
+  const camp = (name, monster, label, rect, rows) =>
+    polygonObject(name, 'monster-spawn', rectPoints(...rect), rows, [
+      { name: 'monster', type: 'string', value: monster },
+      { name: 'label', type: 'string', value: label },
+    ]);
+  const map = buildMap(
+    'hidden-dungeon',
+    ground,
+    props,
+    blocked,
+    (rows) => [
+      objectLayer(4, 'triggers', [
+        polygonObject('to-wilds', 'zone-exit', rectPoints(7.5, 20.5, 10.5, 22), rows, [
+          { name: 'targetZone', type: 'string', value: 'wilds' },
+          { name: 'targetSpawn', type: 'string', value: 'from-hidden-dungeon' },
+        ]),
+      ]),
+      objectLayer(5, 'spawns', [pointObject('default', 'spawn', 9, 18.8, rows)]),
+      objectLayer(6, 'markers', [
+        pointObject('sign-to-wilds', 'sign', 7.5, 19.6, rows, [
+          { name: 'label', type: 'string', value: 'To the Wilds' },
+        ]),
+        camp('hollow-slimes', 'slime', 'Hollow Slimes', [4, 13, 7, 15], rows),
+        camp('hollow-wolves', 'wolf', 'Hollow Wolves', [11, 13, 14, 15], rows),
+        camp('hollow-bandits', 'bandit', 'Hollow Bandits', [3, 4, 7, 7], rows),
+        camp('hollow-boars', 'boar', 'Hollow Boars', [11, 4, 15, 7], rows),
+      ]),
+    ],
+    [{ name: 'status', type: 'string', value: 'proposed' }],
+  );
+  writeFileSync(path.join(mapDir, 'hidden-dungeon.tmj'), JSON.stringify(map, null, 2) + '\n');
+}
+
 town();
 overworld();
 dungeon();
 wilds();
-console.log(`wrote ${drawn.length} tiles and 4 maps`);
+hiddenDungeon();
+console.log(`wrote ${drawn.length} tiles and 5 maps`);

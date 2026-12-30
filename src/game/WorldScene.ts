@@ -13,6 +13,7 @@ import { passiveText } from '../core/loot/roll.ts';
 import { simProbeEnabled } from '../ui/debugQuery.ts';
 import { getDebugState, patchDebug } from '../ui/debugStore.ts';
 import { patchHud } from '../ui/hudStore.ts';
+import { setHiddenEntranceView } from '../ui/HiddenEntrance.tsx';
 import { setQuestState, type QuestView } from '../ui/questStore.ts';
 import { setClassState, type ClassState } from '../ui/classStore.ts';
 import { classBonusStats } from '../core/classes/rules.ts';
@@ -33,6 +34,9 @@ const ZONE_CAPTION: Record<string, string> = {
   dungeon:
     "Dungeon · the Warden's Hall lies north · step out of red circles · Space dodge · L quests · C character · I inventory",
 
+  'hidden-dungeon':
+    'Whispering Hollow · stronger monsters · rare mounts · walk south to return to the Wilds · Space dodge · C character · I inventory',
+
   wilds:
     'The Wilds · reached from the town east gate or the overworld East Road · click attacks · Space dodge · L quests · C character · I inventory',
 };
@@ -42,6 +46,7 @@ const ZONE_CLEAR: Record<string, string> = {
   overworld: '#3d8a48',
   dungeon: '#6c6876',
   wilds: '#4a7f3c',
+  'hidden-dungeon': '#304c4e',
 };
 
 const CAMP_LABEL: Record<string, string> = {
@@ -110,6 +115,20 @@ export class WorldScene extends Phaser.Scene {
   private capturesArmed = false;
   private herbs = new Map<string, Phaser.GameObjects.Sprite>();
   private giverMark: Phaser.GameObjects.Text | null = null;
+  private shownHiddenOpen = false;
+  /** Drawn directly, outside the baked prop layer. */
+  private hiddenThreshold: Phaser.GameObjects.Graphics | null = null;
+  /**
+   * M10 fix: foreground trees south-east of the hidden entrance, drawn outside
+   * the baked layer so they can fade while the player is at the entrance.
+   * Their collision is unchanged.
+   */
+  private entranceForeground: Phaser.GameObjects.Sprite[] = [];
+  private entranceSite: { x: number; y: number } | null = null;
+  private mountDropView: {
+    beam: Phaser.GameObjects.Graphics;
+    label: Phaser.GameObjects.Text;
+  } | null = null;
   private telegraphFx: Phaser.GameObjects.Graphics | null = null;
   private readonly onFocusIn = (event: FocusEvent): void => {
     this.syncKeyCapture(blocksGameplayInput(event.target) || anyPanelOpen());
@@ -209,6 +228,7 @@ export class WorldScene extends Phaser.Scene {
     document.addEventListener('focusout', this.onFocusOut);
     // M9: M summons or dismisses the mount (proposed key).
     window.addEventListener('keydown', this.onMountKey);
+    window.addEventListener('keydown', this.onHiddenKey);
     // Phaser cancels the canvas mousedown, so the browser never moves focus
     // off a debug field. Clicking the game releases it by hand.
     const canvas = this.game.canvas;
@@ -218,6 +238,8 @@ export class WorldScene extends Phaser.Scene {
       document.removeEventListener('focusin', this.onFocusIn);
       document.removeEventListener('focusout', this.onFocusOut);
       window.removeEventListener('keydown', this.onMountKey);
+      window.removeEventListener('keydown', this.onHiddenKey);
+      setHiddenEntranceView(null);
       const target = globalThis as { __journeyAdvance?: unknown };
       delete target.__journeyAdvance;
     });
@@ -380,9 +402,14 @@ export class WorldScene extends Phaser.Scene {
     const state = sim.getState();
     const zoneChanged = state.zoneId !== this.shownZone;
     if (zoneChanged) this.presentZone(state.zoneId);
+    else if (this.hiddenRulesZone(state.zoneId) && state.hiddenDungeonOpen !== this.shownHiddenOpen)
+      this.presentZone(state.zoneId);
+    this.syncMountDrop(state);
+    setHiddenEntranceView(sim.hiddenEntranceView());
     const position = sim.interpolatePlayer(alpha);
     const jumped = Math.hypot(position.x - this.rendered.x, position.y - this.rendered.y) > 1.5;
     this.placePlayer(alpha, zoneChanged || jumped);
+    this.frameHiddenEntrance(state, zoneChanged || jumped);
     this.paintPlayer(state);
     this.syncMonsters(state, alpha);
     this.propBaker?.setOwners(this.actors.values());
@@ -472,11 +499,20 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private hiddenRulesZone(zoneId: string): boolean {
+    return this.sim?.hiddenDungeonRules()?.entrance.fromZone === zoneId;
+  }
+
   private presentZone(zoneId: string): void {
     const sim = this.sim;
     if (!sim) return;
     for (const sprite of this.scenery) sprite.destroy();
     this.scenery = [];
+    this.hiddenThreshold?.destroy();
+    this.hiddenThreshold = null;
+    for (const sprite of this.entranceForeground) sprite.destroy();
+    this.entranceForeground = [];
+    this.entranceSite = null;
     for (const { text } of this.signLabels) text.destroy();
     this.signLabels = [];
     for (const herb of this.herbs.values()) herb.destroy();
@@ -490,9 +526,52 @@ export class WorldScene extends Phaser.Scene {
       rows: map.height,
     };
     for (const tile of map.ground) this.scenery.push(this.addTile(tile.x, tile.y, tile.tileId, 0));
+    const hiddenState = sim.getState();
+    this.shownHiddenOpen = hiddenState.hiddenDungeonOpen;
+    const entrance =
+      this.hiddenRulesZone(zoneId) && hiddenState.hiddenDungeonOpen
+        ? map.markers.find((marker) => marker.kind === 'hidden-entrance')
+        : undefined;
+    const openArt = tileset.tiles.find((tile) => tile.image.endsWith('/hidden-open.png'));
     for (const tile of map.props) {
       const depth = footDepth(tile.x + 1, tile.y + 1, map.tileHeight);
-      this.scenery.push(this.addTile(tile.x, tile.y, tile.tileId, depth));
+      const opened =
+        entrance &&
+        openArt &&
+        tile.x === entrance.properties.tileX &&
+        tile.y === entrance.properties.tileY;
+      const sprite = this.addTile(tile.x, tile.y, opened ? openArt.id : tile.tileId, depth);
+      const art = artById.get(tile.tileId);
+      if (
+        this.hiddenRulesZone(zoneId) &&
+        art &&
+        /(tree|pine)[.]png$/.test(art.image) &&
+        tile.x >= ENTRANCE_FOREGROUND.column &&
+        tile.y >= ENTRANCE_FOREGROUND.row
+      ) {
+        this.entranceForeground.push(sprite);
+      } else {
+        this.scenery.push(sprite);
+      }
+    }
+    if (this.hiddenRulesZone(zoneId)) {
+      const site = map.markers.find((marker) => marker.kind === 'hidden-entrance');
+      if (site) this.entranceSite = { x: site.x, y: site.y };
+    }
+    if (entrance) {
+      const glow = this.add.graphics();
+      glow.fillStyle(0x68e8cc, 0.55);
+      glow.lineStyle(2, 0xb8ffe9, 0.95);
+      const corners = [
+        isoProject(33.3, 5, this.metrics),
+        isoProject(35.7, 5, this.metrics),
+        isoProject(35.7, 5.6, this.metrics),
+        isoProject(33.3, 5.6, this.metrics),
+      ];
+      glow.fillPoints(corners, true);
+      glow.strokePoints(corners, true);
+      glow.setDepth(0.5);
+      this.hiddenThreshold = glow;
     }
     const giver = sim.getQuestRules()?.giver;
     if (giver && giver.zoneId === zoneId) {
@@ -523,19 +602,31 @@ export class WorldScene extends Phaser.Scene {
     // M8 QA: gate signs name where each exit leads, so the two town east
     // gates (to the Wilds, to the overworld) are not mixed up.
     for (const marker of map.markers) {
-      if (marker.kind !== 'sign') continue;
-      const label = marker.properties.label;
+      let label: unknown = marker.properties.label;
+      let lx = marker.x;
+      let ly = marker.y;
+      if (marker.kind === 'hidden-entrance') {
+        label = hiddenState.hiddenDungeonOpen ? 'Whispering Hollow' : 'Sealed stone';
+        lx = Number(marker.properties.tileX) + 0.5;
+        ly = Number(marker.properties.tileY) + 1.1;
+      } else if (marker.kind !== 'sign' && marker.kind !== 'hidden-clue') continue;
       if (typeof label !== 'string' || label === '') continue;
-      const screen = isoProject(marker.x, marker.y, this.metrics);
-      const sign = this.add.text(screen.x, screen.y - 10, label, {
-        fontFamily: 'Georgia, serif',
-        fontSize: '13px',
-        color: '#fff4d6',
-        backgroundColor: '#5a3a1c',
-        padding: { x: 5, y: 2 },
-        stroke: '#1a1208',
-        strokeThickness: 2,
-      });
+      const screen = isoProject(lx, ly, this.metrics);
+      const sign = this.add.text(
+        screen.x,
+        screen.y -
+          (marker.kind === 'hidden-entrance' ? 100 : marker.kind === 'hidden-clue' ? 48 : 10),
+        label,
+        {
+          fontFamily: 'Georgia, serif',
+          fontSize: '13px',
+          color: '#fff4d6',
+          backgroundColor: '#5a3a1c',
+          padding: { x: 5, y: 2 },
+          stroke: '#1a1208',
+          strokeThickness: 2,
+        },
+      );
       sign.setOrigin(0.5, 1);
       // M8 QA: sign labels are an overlay (above props and actors on both
       // renderers) and stay out of the baked prop layer, so their position can
@@ -583,6 +674,69 @@ export class WorldScene extends Phaser.Scene {
     sprite.setOrigin(art.originX, art.originY);
     sprite.setDepth(depth);
     return sprite;
+  }
+
+  /**
+   * M10 fix: from the south side of the hollow, phone landscape cut off the top
+   * of the stone and phone portrait cut off its right side, and the foreground
+   * trees covered the lower edge. While the player is near the entrance, shift
+   * the camera toward the stone so the stone and its label fit, and fade the
+   * foreground trees. Only the view changes; positions and collision do not.
+   */
+  private frameHiddenEntrance(state: WorldState, snap: boolean): void {
+    const camera = this.cameras.main;
+    const site = this.entranceSite;
+    const near =
+      !!site &&
+      state.vitals.alive &&
+      Math.hypot(state.player.x - site.x, state.player.y - site.y) <= ENTRANCE_FRAME_RADIUS;
+    for (const tree of this.entranceForeground) {
+      tree.setAlpha(near ? ENTRANCE_FOREGROUND_ALPHA : 1);
+    }
+    let offsetX = 0;
+    let offsetY = 0;
+    if (near && site) {
+      const zoom = camera.zoom;
+      const viewW = camera.width / zoom;
+      const viewH = camera.height / zoom;
+      const player = isoProject(state.player.x, state.player.y, this.metrics);
+      // Stone sprite: 120x112, foot at the tile's bottom corner. Label sits above it.
+      const foot = isoProject(site.x, site.y, this.metrics);
+      const left = foot.x - 60 - 8;
+      const right = foot.x + 60 + 8;
+      const top = foot.y - 150;
+      const bottom = Math.max(foot.y, player.y) + 8;
+      const playerLeft = player.x - 28;
+      const playerRight = player.x + 28;
+      const playerTop = player.y - 90;
+      let cx = player.x;
+      let cy = player.y;
+      if (right - left <= viewW) {
+        if (cx + viewW / 2 < right) cx = right - viewW / 2;
+        if (cx - viewW / 2 > left) cx = left + viewW / 2;
+        // Keep the player on screen if both fit.
+        if (playerRight - playerLeft <= viewW) {
+          if (cx - viewW / 2 > playerLeft) cx = playerLeft + viewW / 2;
+          if (cx + viewW / 2 < playerRight) cx = playerRight - viewW / 2;
+        }
+      }
+      if (bottom - top <= viewH) {
+        if (cy - viewH / 2 > top) cy = top + viewH / 2;
+        if (cy + viewH / 2 < bottom) cy = bottom - viewH / 2;
+        if (player.y - playerTop <= viewH) {
+          if (cy + viewH / 2 < player.y + 8) cy = player.y + 8 - viewH / 2;
+          if (cy - viewH / 2 > playerTop) cy = playerTop + viewH / 2;
+        }
+      }
+      offsetX = player.x - cx;
+      offsetY = player.y - cy;
+    }
+    const current = camera.followOffset;
+    if (snap) {
+      current.set(offsetX, offsetY);
+      return;
+    }
+    current.set(current.x + (offsetX - current.x) * 0.15, current.y + (offsetY - current.y) * 0.15);
   }
 
   private placePlayer(alpha: number, snapCamera: boolean): void {
@@ -1053,6 +1207,7 @@ export class WorldScene extends Phaser.Scene {
       ground: state.ground
         .filter((drop) => drop.zoneId === state.zoneId)
         .map((drop) => ({
+          instanceId: drop.item.instanceId,
           name: drop.item.name,
           rarity: drop.item.rarity,
           x: drop.x,
@@ -1081,6 +1236,13 @@ export class WorldScene extends Phaser.Scene {
       boss: bossProbe(state),
       mountGrade: state.mountGrade,
       mounted: state.mounted,
+      hiddenDungeonOpen: state.hiddenDungeonOpen,
+      mountDropEffect: state.mountDropEffect ? { ...state.mountDropEffect } : null,
+      monsterDefence: Object.fromEntries(
+        state.monsters
+          .filter((monster) => monster.zoneId === state.zoneId)
+          .map((monster) => [monster.id, monster.defence]),
+      ),
       moveSpeedMultiplier: this.sim?.moveSpeedMultiplier() ?? 1,
       monsterDamage: Object.fromEntries(
         state.monsters
@@ -1250,6 +1412,78 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  private syncMountDrop(state: WorldState): void {
+    const sim = this.sim;
+    const effect = state.mountDropEffect;
+    const visible =
+      !!sim && !!effect && effect.zoneId === state.zoneId && state.tick < effect.until;
+    if (!visible || !sim || !effect) {
+      this.mountDropView?.beam.setVisible(false);
+      this.mountDropView?.label.setVisible(false);
+      return;
+    }
+    if (!this.mountDropView) {
+      const beam = this.add.graphics();
+      const label = this.add.text(0, 0, '', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        backgroundColor: '#101412',
+        padding: { x: 5, y: 3 },
+        stroke: '#1a1208',
+        strokeThickness: 3,
+      });
+      label.setOrigin(0.5, 1);
+      label.setDepth(999_997);
+      beam.setDepth(999_995);
+      this.mountDropView = { beam, label };
+    }
+    const color = hexToNumber(sim.rarityColors()[effect.grade] ?? '#ffffff');
+    const name = mountGradeDef(sim.getMountRules(), effect.grade)?.name ?? effect.grade;
+    const screen = isoProject(effect.x, effect.y, this.metrics);
+    const { beam, label } = this.mountDropView;
+    // M10 fix: a drop at the player's feet used to draw its beam and label over
+    // the player. Draw the beam and its label beside the drop, to the screen
+    // right and behind the actors, with the label just below the drop.
+    const bx =
+      screen.x +
+      (this.scale.width < 500 ? MOUNT_DROP_BEAM_OFFSET_X : MOUNT_DROP_BEAM_OFFSET_X + 36);
+    const by = screen.y + MOUNT_DROP_BEAM_OFFSET_Y;
+    const foot = footDepth(effect.x, effect.y, this.metrics.tileHeight);
+    beam.setDepth(foot - 0.2);
+    label.setDepth(foot + 1.5);
+    beam.setVisible(true);
+    beam.clear();
+    beam.fillStyle(color, 0.45);
+    beam.fillRect(bx - 9, by - 70, 18, 70);
+    beam.fillStyle(color, 0.8);
+    beam.fillEllipse(bx, by, 38, 16);
+    label.setText(name + ' mount drop');
+    label.setColor('#' + color.toString(16).padStart(6, '0'));
+    // Narrow portrait screens cannot fit the label beside the player, so it
+    // goes just below the feet. Wider screens put it above the side beam.
+    if (this.scale.width < 500) {
+      label.setOrigin(0.5, 0);
+      label.setPosition(screen.x, screen.y + MOUNT_DROP_LABEL_DROP);
+    } else {
+      label.setOrigin(0.5, 1);
+      label.setPosition(bx, by - 76);
+    }
+    label.setVisible(true);
+  }
+
+  private readonly onHiddenKey = (event: KeyboardEvent): void => {
+    if (event.code !== 'KeyE' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (blocksGameplayInput(event.target) || anyPanelOpen() || isPanelOpen('game-menu')) return;
+    const view = this.sim?.hiddenEntranceView();
+    if (!view?.nearEntrance || view.open) return;
+    event.preventDefault();
+    this.sim?.enqueue({ type: 'open-hidden-dungeon' });
+  };
+
   private readonly onMountKey = (event: KeyboardEvent): void => {
     if (event.code !== 'KeyM' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
       return;
@@ -1389,6 +1623,7 @@ function questView(sim: Simulation, state: WorldState): Parameters<typeof setQue
     bagFull: !sim.bagHasRoom(),
     classed: state.characterClass !== null || state.classChoicePending,
     level: state.progress.level,
+    mountGrade: state.mountGrade,
     bossDefeated: state.world.bossDefeated,
     boss:
       boss?.boss && state.vitals.alive
@@ -1519,3 +1754,17 @@ function classView(sim: Simulation, state: WorldState): ClassState {
 
 /** M9: screen pixels (at sprite scale 1.25) the rider is lifted while mounted. */
 const MOUNT_RIDER_LIFT = 26;
+/**
+ * M10 fix (proposed): trees and pines at or beyond this column and row in the
+ * entrance zone stand in front of the hidden entrance from the south and fade
+ * while the player is near it.
+ */
+const ENTRANCE_FOREGROUND = { column: 37, row: 6 };
+const ENTRANCE_FOREGROUND_ALPHA = 0.3;
+/** M10 fix: camera framing applies within this distance (tiles) of the entrance marker. */
+const ENTRANCE_FRAME_RADIUS = 6;
+/** M10 fix: mount-drop beam drawn beside the drop (screen px), behind the actors. */
+const MOUNT_DROP_BEAM_OFFSET_X = 64;
+const MOUNT_DROP_BEAM_OFFSET_Y = 6;
+/** M10 fix: mount-drop label drawn just below the drop, under the player's feet. */
+const MOUNT_DROP_LABEL_DROP = 14;

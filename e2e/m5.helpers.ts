@@ -230,7 +230,7 @@ export async function gameReady(page: Page): Promise<void> {
 }
 
 /** The save version this build writes. */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 /** A current save's data turned back into version 8 data (no save time, no time played). */
 /** A current save's data turned back into version 9 data (no mount). */
@@ -238,6 +238,7 @@ export function asVersion9(data: Record<string, unknown>): Record<string, unknow
   const old: Record<string, unknown> = { ...data, revision: 9 };
   delete old.mountGrade;
   delete old.mounted;
+  delete old.hiddenDungeonOpen;
   return old;
 }
 

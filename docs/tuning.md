@@ -469,7 +469,7 @@ The overworld grows only east and south, so no existing tile coordinate moves. T
 
 ### Reserved for M10
 
-The north-east hollow of the Wilds (tiles 32–37, 3–8) is kept clear, ringed with rocks, with a sealed stone at its back. A marker `hidden-dungeon-site` (`reserved-site`, status proposed) covers tiles 33–37, 4–8. It is not an exit and nothing is built there.
+The north-east hollow of the Wilds (tiles 32–37, 3–8) is kept clear, ringed with rocks, with a sealed stone at its back. A marker `hidden-dungeon-site` (`reserved-site`, status proposed) covers tiles 33–37, 4–8. It is not an exit and nothing is built there. M10 later built the hidden dungeon entrance here; see Milestone 10 below.
 
 ### Saves
 
@@ -517,3 +517,62 @@ The existing per-level scaling (0.30 HP / 0.10 damage per level) is unchanged. O
 ### Saves
 
 Save version 10 adds `mountGrade` (null or common/rare/epic/legendary) and `mounted` (riding state is saved, proposed choice). Version 9 saves migrate with no mount. An unknown grade, a missing field, or `mounted: true` with no mount is refused as damaged, on load and on import. A save that loads mounted inside a dungeon loads dismounted.
+
+## Milestone 10: hidden dungeon (all new values proposed)
+
+Shahiran approved starting M10 on Dec 30 at 13:41 MYT. Every new value is **proposed** in `content/hidden-dungeon.json` (`"status": "proposed"`), `content/world.json` and this section. Existing approved numbers are unchanged.
+
+### Entrance
+
+- In the Wilds' north-east hollow (tiles 32–37, 3–8), at the former reserved marker `hidden-dungeon-site`. The sealed stone stays at tile (34, 4).
+- A non-blocking scratched cairn at tile (32, 9) shows its clue within 3 tiles: "Cold wind breathes through the planked stone to the north. Lay a hand on it."
+- Within 3.2 tiles of the foot of the stone, E, a click or a tap opens it permanently. There is no level, quest or mount requirement. Opening while standing on the threshold requires stepping off and back on.
+- Walking into the threshold (x 33.3–35.7, y 5–5.6) enters Whispering Hollow. The Wilds now exit to town, the overworld and the hidden dungeon.
+
+### Whispering Hollow
+
+- 18×22 tiles, two chambers joined by a passage. No boss.
+- Four camps of 2 monsters each: slimes and wolves in the south chamber, bandits and boars in the north chamber (8 total).
+- Enter at (9, 18.8). Walking south through the exit returns to the Wilds at (35, 7.3), south of the entrance.
+- Dungeon role: entering auto-dismounts, and mounts cannot be summoned inside, as approved for M9.
+
+### Monsters
+
+Applied to the M9 values: ×1.8 HP, ×1.5 damage, +2 defence. XP, counts outside this zone, AI and respawn times are unchanged.
+
+| Monster | M9 HP / damage / defence | Hidden dungeon HP / damage / defence |
+| ------- | ------------------------ | ------------------------------------ |
+| Slime   | 24 / 6.5 / 0             | 43.2 / 9.75 / 2                      |
+| Wolf    | 39 / 9.7 / 0             | 70.2 / 14.55 / 2                     |
+| Bandit  | 56 / 14 / 2              | 100.8 / 21 / 4                       |
+| Boar    | 77 / 17.3 / 3            | 138.6 / 25.95 / 5                    |
+
+Every hidden dungeon monster is stronger than the same type in the regular boss dungeon.
+
+### Loot rarity
+
+| Table                         | Common | Rare | Epic | Legendary | Mythical | Unique |
+| ----------------------------- | ------ | ---- | ---- | --------- | -------- | ------ |
+| Hidden dungeon (proposed)     | 30%    | 30%  | 25%  | 11%       | 3.5%     | 0.5%   |
+| Other zones (approved global) | 55%    | 28%  | 12%  | 4%        | 0.9%     | 0.1%   |
+
+Epic or better is 40% in the hidden dungeon. The existing LUK shift still applies on top of the selected table. The chance that a kill drops an item at all is unchanged.
+
+### Mount drops
+
+Each hidden dungeon monster kill has one independent, mutually exclusive mount roll. A drop is awarded immediately, with no inventory space needed.
+
+| Grade     | Chance per kill | Gold if the grade is equal to or lower than the owned one |
+| --------- | --------------- | --------------------------------------------------------- |
+| Rare      | 4%              | 40                                                        |
+| Epic      | 1.5%            | 80                                                        |
+| Legendary | 0.5%            | 160                                                       |
+
+- Total 6% per kill. LUK does not change these chances. The drop effect lasts 100 ticks (5 seconds).
+- A higher grade replaces the owned one. An equal or lower grade leaves the mount unchanged and gives the gold above.
+- Players with no mount can receive these drops (`requiresExistingMount: false`). Elder Maren still offers the Common mount through the same quest, and turning it in never downgrades a better mount.
+- The M9 rules remain: always-on stats from the best grade only, riding adds only speed, total speed is capped at ×2, and the Cave Warden scales with the best grade.
+
+### Save version 11
+
+Adds `hiddenDungeonOpen` (boolean). Version 10 saves migrate with the entrance closed and keep their location and mount. Invalid values, and a save inside the hidden dungeon with the entrance closed, are refused on load and import. Debug-teleporting into the hidden dungeon also opens the entrance so the resulting save is valid. Opening the entrance and changing mount grade trigger an autosave.

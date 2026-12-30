@@ -28,6 +28,8 @@ export interface DebugActions {
   onToggleHitboxes: (show: boolean) => void;
   onGodMode: (enabled: boolean) => void;
   onKillAll: () => void;
+  /** M10 QA: teleporting to the cairn does not open the entrance. */
+  onHiddenMountDrop?: (grade: 'rare' | 'epic' | 'legendary') => void;
   onSpawnEach: () => void;
   onSetHp: (hp: number) => void;
   onRespawn: () => void;
@@ -263,6 +265,35 @@ function DebugPanel(
           >
             The Wilds
           </button>
+        </div>
+        <p className="debug-note">Hidden dungeon</p>
+        <div className="debug-presets">
+          <button
+            type="button"
+            onClick={() =>
+              props.onTeleport({ kind: 'spawn', zoneId: 'wilds', spawnId: 'from-hidden-dungeon' })
+            }
+          >
+            Hidden entrance
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onTeleport({ kind: 'spawn', zoneId: 'hidden-dungeon', spawnId: 'default' })
+            }
+          >
+            Whispering Hollow
+          </button>
+          {(['rare', 'epic', 'legendary'] as const).map((grade) => (
+            <button
+              key={grade}
+              type="button"
+              disabled={props.zoneId !== 'hidden-dungeon'}
+              onClick={() => props.onHiddenMountDrop?.(grade)}
+            >
+              {grade[0]?.toUpperCase() + grade.slice(1) + ' mount drop'}
+            </button>
+          ))}
         </div>
         <div className="debug-presets">
           {quests.map((quest) => (

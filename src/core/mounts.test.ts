@@ -118,7 +118,7 @@ describe('M9 mount content', () => {
     ]);
     expect(mounts.speedCapMultiplier).toBe(2);
     expect(mounts.dungeon).toEqual({ autoDismountOnEnter: true, allowSummonInside: false });
-    expect(mounts.dungeonZoneIds).toEqual(['dungeon']);
+    expect(mounts.dungeonZoneIds).toEqual(['dungeon', 'hidden-dungeon']);
   });
 
   it('raises regular monster HP and damage by 5 to 10 percent', () => {
@@ -411,13 +411,13 @@ describe('M9 Cave Warden scaling by best owned mount grade', () => {
 
 describe('M9 save version 10', () => {
   it('is version 10 and stores the best owned grade and riding state', () => {
-    expect(CHARACTER_SAVE_VERSION).toBe(10);
+    expect(CHARACTER_SAVE_VERSION).toBe(11);
     const sim = world();
     sim.enqueue({ type: 'set-mount-grade', grade: 'common' });
     sim.enqueue({ type: 'toggle-mount' });
     run(sim);
     const save = sim.toSave();
-    expect(save.revision).toBe(10);
+    expect(save.revision).toBe(11);
     expect(save.mountGrade).toBe('common');
     expect(save.mounted).toBe(true);
     const loaded = world();
@@ -430,6 +430,7 @@ describe('M9 save version 10', () => {
     const v9: Record<string, unknown> = { ...freshCharacterSave(), revision: 9, gold: 9 };
     delete v9.mountGrade;
     delete v9.mounted;
+    delete v9.hiddenDungeonOpen;
     const migrated = applyMigrations({ version: 9, data: v9 }, characterMigrations, 10);
     expect(migrated.version).toBe(10);
     expect(migrated.data).toMatchObject({
@@ -451,7 +452,10 @@ describe('M9 save version 10', () => {
     for (const bad of ['mythic', 'Common', '', 3, true]) {
       const data = { ...freshCharacterSave(), mountGrade: bad };
       expect(() => parseCharacterSave(data, rules)).toThrow();
-      const result = readSaveFile(exportSaveFile({ version: 10, data }, new Date()), rules);
+      const result = readSaveFile(
+        exportSaveFile({ version: CHARACTER_SAVE_VERSION, data }, new Date()),
+        rules,
+      );
       expect(result.ok).toBe(false);
     }
     const missing: Record<string, unknown> = { ...freshCharacterSave() };

@@ -37,6 +37,12 @@ export function unusableSaveReason(save: CharacterSave, refs: ImportRefs): strin
   if (save.placed && !refs.zoneIds.has(save.zoneId)) {
     return `${damaged}: it is in an unknown zone (${save.zoneId}).`;
   }
+  if (
+    typeof save.hiddenDungeonOpen !== 'boolean' ||
+    (save.placed && save.zoneId === 'hidden-dungeon' && !save.hiddenDungeonOpen)
+  ) {
+    return `${damaged}: its hidden dungeon state is invalid.`;
+  }
   for (const drop of save.ground) {
     if (!refs.zoneIds.has(drop.zoneId)) {
       return `${damaged}: a dropped item is in an unknown zone (${drop.zoneId}).`;

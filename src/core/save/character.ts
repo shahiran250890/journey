@@ -23,7 +23,7 @@ import { NewerSaveError } from './migrate.ts';
 import { m0Migrations, parseM0Save } from './m0.ts';
 import type { Migration, SaveStore } from './types.ts';
 
-export const CHARACTER_SAVE_VERSION = 10;
+export const CHARACTER_SAVE_VERSION = 11;
 /** The three save slots (M7). Slot 1 keeps the key every earlier version used. */
 export const SAVE_SLOT_IDS = ['slot-1', 'slot-2', 'slot-3'] as const;
 export type SaveSlotId = (typeof SAVE_SLOT_IDS)[number];
@@ -347,7 +347,7 @@ const characterSaveV9Schema = characterSaveSchema;
  * Version 10 (M9) stores the best owned mount grade and whether the player is
  * riding. An invalid grade is refused (the save is damaged), never clamped.
  */
-const characterSaveV10Schema = z
+const characterSaveV10BaseSchema = z
   .object({
     revision: z.literal(10),
     ...characterSaveSchema.omit({ revision: true }).shape,
@@ -356,19 +356,35 @@ const characterSaveV10Schema = z
     /** Riding now. Only meaningful with a mount. */
     mounted: z.boolean(),
   })
+  .strict();
+
+const characterSaveV10Schema = characterSaveV10BaseSchema.refine(
+  (save) => save.mountGrade !== null || !save.mounted,
+  { message: 'save is mounted with no mount' },
+);
+
+/** Version 11 (M10) stores whether the character opened the hidden dungeon. */
+const characterSaveV11Schema = characterSaveV10BaseSchema
+  .extend({
+    revision: z.literal(11),
+    hiddenDungeonOpen: z.boolean(),
+  })
   .strict()
   .refine((save) => save.mountGrade !== null || !save.mounted, {
     message: 'save is mounted with no mount',
+  })
+  .refine((save) => !(save.placed && save.zoneId === 'hidden-dungeon') || save.hiddenDungeonOpen, {
+    message: 'save is in the hidden dungeon but its entrance is not open',
   });
 
-export type CharacterSave = z.infer<typeof characterSaveV10Schema>;
+export type CharacterSave = z.infer<typeof characterSaveV11Schema>;
 
 const STARTING_STATS: Stats = { STR: 10, AGI: 10, INT: 10, VIT: 10, DEX: 10, LUK: 10 };
 
 /** A level-1 character with no position yet. Migrated stubs land here. */
 export function freshCharacterSave(): CharacterSave {
   return {
-    revision: 10,
+    revision: 11,
     level: 1,
     xp: 0,
     baseStats: { ...STARTING_STATS },
@@ -397,6 +413,7 @@ export function freshCharacterSave(): CharacterSave {
     playTicks: 0,
     mountGrade: null,
     mounted: false,
+    hiddenDungeonOpen: false,
   };
 }
 
@@ -422,7 +439,7 @@ function version2Character(): z.infer<typeof characterSaveV2Schema> {
  * points agree with the progression rules. Anything else is corrupt.
  */
 export function parseCharacterSave(data: unknown, rules: ProgressionRules): CharacterSave {
-  const save = characterSaveV10Schema.parse(data);
+  const save = characterSaveV11Schema.parse(data);
   const built = progressAtLevel(save.level, save.baseStats, save.allocated, rules);
   if (built.level !== save.level) throw new Error('save level is outside the curve');
   if (built.droppedAllocation) throw new Error('save allocations do not fit the level');
@@ -584,6 +601,21 @@ export const characterMigrations: readonly Migration[] = [
       // Version 10 (M9) adds mounts. A version 9 character owns no mount.
       const save = characterSaveV9Schema.parse(data);
       return { ...save, revision: 10 as const, mountGrade: null, mounted: false };
+    },
+  },
+  {
+    fromVersion: 10,
+    toVersion: 11,
+    migrate(data) {
+      // Version 11 (M10) adds the hidden dungeon. A version 10 character has not opened it.
+      const save = characterSaveV10Schema.parse(data);
+      if (
+        save.zoneId === 'hidden-dungeon' ||
+        save.ground.some((d) => d.zoneId === 'hidden-dungeon')
+      ) {
+        throw new Error('version 10 save refers to the hidden dungeon');
+      }
+      return { ...save, revision: 11 as const, hiddenDungeonOpen: false };
     },
   },
 ];

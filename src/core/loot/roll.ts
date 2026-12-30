@@ -49,6 +49,16 @@ export function lootRulesFromContent(content: ContentBundle): LootRules {
       id: tier.id,
       weight: tier.weight,
     })),
+    ...(content.hiddenDungeon
+      ? {
+          zoneRarityTiers: {
+            [content.hiddenDungeon.zone.id]: content.hiddenDungeon.rarity.map((tier) => ({
+              id: tier.id,
+              weight: tier.weight,
+            })),
+          },
+        }
+      : {}),
     classChangeId: loot.classChange.id,
     classChangeName: loot.classChange.name,
     classChangeEnabled: loot.classChange.enabled,
@@ -236,6 +246,8 @@ export interface DropRollInput {
   nextId: () => string;
   /** Skip the chance roll and always build an item when the monster has a table. */
   guarantee?: boolean;
+  /** Zone of the kill; selects a zone rarity table when there is one. */
+  zoneId?: string;
 }
 
 /** One kill's loot roll. Ordinary monsters never drop Class Change (approved). */
@@ -246,7 +258,8 @@ export function rollDrop(input: DropRollInput): ItemInstance | null {
     const chance = dropChanceFor(input.rules, input.monsterId, input.luk, input.multiplier);
     if (input.rng.next() >= chance) return null;
   }
-  const rarity = input.forcedRarity ?? rollLootRarity(input.rules, input.rng, input.luk);
+  const rarity =
+    input.forcedRarity ?? rollLootRarity(input.rules, input.rng, input.luk, input.zoneId);
   if (input.rng.next() < input.rules.artifactDropChance) {
     const artifact = input.rules.artifacts[input.rng.nextInt(0, input.rules.artifacts.length)];
     if (!artifact) throw new Error('artifact catalog is empty');
@@ -355,9 +368,21 @@ export function isClassChangeItem(rules: LootRules, item: ItemInstance): boolean
   return item.slot === 'consumable' && item.baseId === rules.classChangeId;
 }
 
-export function rollLootRarity(rules: LootRules, rng: SeededRng, luk: number): RarityId {
+export function rarityTiersForZone(
+  rules: LootRules,
+  zoneId: string | undefined,
+): readonly { id: RarityId; weight: number }[] {
+  return (zoneId !== undefined ? rules.zoneRarityTiers?.[zoneId] : undefined) ?? rules.rarityTiers;
+}
+
+export function rollLootRarity(
+  rules: LootRules,
+  rng: SeededRng,
+  luk: number,
+  zoneId?: string,
+): RarityId {
   const tiers = rarityTiersForLuk(
-    rules.rarityTiers,
+    rarityTiersForZone(rules, zoneId),
     luk,
     rules.lukRarityShiftPerPoint,
     rules.lukBaseline,
